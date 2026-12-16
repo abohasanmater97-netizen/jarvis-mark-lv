@@ -24,7 +24,8 @@ def show_3d(parameters, player=None):
             reference = f" Reference CAD: {ASSETS[part.asset]}." if part.asset else ""
             links = [f"{link.label or link.id}: {link.start} → {link.end}"
                      for link in scene.links if ident in (link.start, link.end)]
-            return (f"{part.label} ({part.id}), {part.shape}, at {part.position}. {part.detail} "
+            shape = "reconstructed mesh" if part.id in dict(scene.surfaces) else part.shape
+            return (f"{part.label} ({part.id}), {shape}, at {part.position}. {part.detail} "
                     f"{reference} "
                     f"Connections: {', '.join(links) or 'none'}.")
         parts = ", ".join(f"{part.id} ({part.label}) at ({part.x:g}, {part.y:g}, {part.z:g})"
@@ -32,17 +33,27 @@ def show_3d(parameters, player=None):
         links = ", ".join(f"{link.id}: {link.start} → {link.end}" for link in scene.links)
         return f"{scene.title}, revision {scene.revision}. Parts: {parts}. Connections: {links or 'none'}."
     try:
-        if operation == "generate":
-            from core.scene_generator import generate_scene
-
+        if operation in {"generate", "sketch"}:
             revision = player.scene_state.revision
-            image_path = player.current_file if parameters.get("from_image") is True else None
-            if parameters.get("from_image") is True and not image_path:
+            wants_photo = operation == "generate" and parameters.get("from_image") is True
+            image_path = player.current_file if wants_photo else None
+            if wants_photo and not image_path:
                 return "Add a reference photo to the dashboard first, then ask me to turn it into 3D."
-            if hasattr(player, "write_log"):
-                player.write_log("SYS: Building an illustrative 3D model.")
-            data = generate_scene(parameters.get("subject"), image_path=image_path)
-            scene, reset = player.scene_state.apply(data, expected_revision=revision)
+            subject = parameters.get("subject")
+            if operation == "generate":
+                from core.scene_reconstruction import create_scene
+
+                if hasattr(player, "write_log"):
+                    player.write_log("SYS: Reconstructing the attached photo locally." if wants_photo else
+                                     "SYS: Generating a reference image, then building the 3D mesh. Allow several minutes.")
+                scene = create_scene(subject, image_path=image_path)
+                scene = player.scene_state.navigate("install", scene=scene, expected_revision=revision)
+                reset = True
+            else:
+                from core.scene_generator import generate_scene
+
+                data = generate_scene(subject)
+                scene, reset = player.scene_state.apply(data, expected_revision=revision)
         elif operation in {"undo", "redo", "drill", "clear"}:
             blank = Scene("Empty workspace", "Open a model or undo to restore your scene.", ()) if operation == "clear" else None
             scene = player.scene_state.navigate("install" if blank else operation, ident=parameters.get("part_id"),
@@ -55,7 +66,7 @@ def show_3d(parameters, player=None):
     player.show_scene(scene, reset=reset)
     if parameters.get("holo"):
         player.show_holo()
-    if operation == "generate":
+    if operation in {"generate", "sketch"}:
         return f"Opened {scene.title}. {scene.description}"
     parts = ", ".join(part.id for part in scene.parts[:12])
     action = "Opened" if reset else "Updated"
@@ -84,7 +95,8 @@ TOOL = {
     "name": "show_3d",
     "description": (
         "Show an interactive 3D object, layout, diagram or teaching model in the central display. For any new "
-        "subject outside the presets, use operation=generate with subject set to the requested object and details. "
+        "subject outside the presets or a realistic request, use operation=generate to reconstruct a detailed mesh. "
+        "Set subject to the requested object and details. Use operation=sketch for a quick editable block model when asked. "
         "Set from_image=true only when the user asks to turn their attached dashboard photo into 3D. "
         "Use preset=human-hand for an illustrative anatomical hand, or supply custom parts and links for a precise "
         "structured scene. For a PCB, use "
@@ -100,7 +112,7 @@ TOOL = {
         "Describe guessed details as illustrative."
     ),
     "parameters": {"type": "OBJECT", "properties": {
-        "operation": {"type": "STRING", "enum": ["generate", "replace", "update", "inspect", "drill", "undo", "redo", "clear", "close", "holo", "strings"]},
+        "operation": {"type": "STRING", "enum": ["generate", "sketch", "replace", "update", "inspect", "drill", "undo", "redo", "clear", "close", "holo", "strings"]},
         "subject": STRING,
         "from_image": {"type": "BOOLEAN"},
         "base_revision": {"type": "INTEGER"}, "part_id": STRING,

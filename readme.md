@@ -30,7 +30,7 @@ Read the full response, open an image, or step through earlier briefs. Use voice
 
 Rotate, pan, and zoom a hardware model. Select a part to see its details, or spread the layers of an exploded model to see how the parts fit together.
 
-Describe the object, colors, and parts you want to see. JARVIS combines editable shapes into an illustrative scene. With local Ollama vision, you can also add a reference photo and say **“Turn this photo into a 3D model.”** [3D commands and controls](docs/windows-guide.md#interactive-3d-models)
+Describe an object to reconstruct a detailed, surface-colored mesh, or add a reference photo and say **“Turn this photo into a 3D model.”** Both modes run locally with the optional 3D dependencies. For editable diagrams and assemblies, use a hardware preset or `/3d-sketch`. [3D commands and controls](docs/windows-guide.md#interactive-3d-models)
 
 ![Exploded desktop CPU in JARVIS with the compute die selected and details shown in the inspector](docs/images/cpu-cutaway.png)
 

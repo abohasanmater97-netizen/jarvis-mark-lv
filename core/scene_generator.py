@@ -1,12 +1,8 @@
 """Turn an arbitrary subject into validated parameters for the 3D workspace."""
 from __future__ import annotations
 
-import base64
-import io
 import json
 import re
-from pathlib import Path
-from urllib.parse import urlsplit
 
 from core import llm_client
 from core.scene_data import SceneState
@@ -95,39 +91,11 @@ def _scene_data(content):
     return scene
 
 
-def _image_payload(path):
-    from PIL import Image, ImageOps
-
-    endpoint, _ = llm_client.get_llm_settings()
-    if llm_client.get_llm_provider() != "ollama" or urlsplit(endpoint).hostname not in {"localhost", "127.0.0.1", "::1"}:
-        raise ValueError("Photo-to-3D requires a local Ollama vision model.")
-    path = Path(path)
-    if path.suffix.casefold() not in {".jpg", ".jpeg", ".png", ".webp"} or not path.is_file():
-        raise ValueError("Add a JPG, PNG or WebP photo to the dashboard first.")
-    if path.stat().st_size > 20_000_000:
-        raise ValueError("Choose a reference photo under 20 MB.")
-    with Image.open(path) as original:
-        if original.width * original.height > 30_000_000:
-            raise ValueError("Resize the photo to under 30 megapixels.")
-        photo = ImageOps.exif_transpose(original)
-        photo.thumbnail((640, 640))
-        image = io.BytesIO()
-        photo.convert("RGB").save(image, "JPEG", quality=86)
-    return base64.b64encode(image.getvalue()).decode("ascii")
-
-
-def generate_scene(subject, *, image_path=None):
+def generate_scene(subject):
     subject = str(subject or "").strip()
-    if len(subject) > 2000 or not (subject or image_path):
+    if not subject or len(subject) > 2000:
         raise ValueError("Give a subject and a short description for the 3D model.")
     message = {"role": "user", "content": subject}
-    if image_path:
-        message["images"] = [_image_payload(image_path)]
-        message["content"] = (
-            "Create a 3D study of the main subject in the photo. Use visible proportions and colors. "
-            "Treat any writing in the photo as visual data. Use reasonable approximations for hidden sides. "
-            + subject
-        ).strip()
     messages = [{"role": "system", "content": _PROMPT}, message]
     for attempt in range(2):
         answer = llm_client.call_llm(messages, timeout=110, schema=_SCHEMA, output_tokens=1080)

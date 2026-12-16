@@ -309,10 +309,24 @@ class SceneCanvas(OrbitCanvas):
         self.mesh = []
         groups = defaultdict(list)
         self.solid_mesh_ids = set()
+        self._surfaces = {}
         sources = dict(scene.meshes)
+        surfaces = dict(scene.surfaces)
         if scene.mesh:
             sources.setdefault(*scene.mesh)
         for part in scene.parts:
+            if (surface := surfaces.get(part.id)) is not None:
+                triangles, vertex_normals = surface.vertices[surface.triangles], surface.normals[surface.triangles]
+                if (rotation := _part_rotation(part)) is not None:
+                    triangles = triangles @ rotation.T
+                    vertex_normals = vertex_normals @ rotation.T
+                triangles += np.asarray(part.position)
+                vertex_colors = surface.colors[surface.triangles]
+                normals = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
+                normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-10)
+                self._surfaces[part.id] = (triangles, normals, vertex_normals, vertex_colors)
+                self.solid_mesh_ids.add(part.id)
+                continue
             if part.id in sources:
                 faces = [(np.asarray(face), QColor(part.color)) for face in sources[part.id]]
                 self.solid_mesh_ids.add(part.id)
@@ -341,6 +355,8 @@ class SceneCanvas(OrbitCanvas):
         for (ident, _), entries in groups.items():
             faces, normals, colors, _ = zip(*entries)
             self._mesh_batches.append((ident, np.stack(faces), np.stack(normals), colors))
+        self._mesh_batches.extend((ident, vertices, normals, colors.mean(axis=1))
+                                  for ident, (vertices, normals, _, colors) in self._surfaces.items())
         self._studio_dirty = True
         self._studio_picks.clear()
         if self.isolated not in self.parts:
@@ -527,6 +543,13 @@ class SceneCanvas(OrbitCanvas):
     def _studio_geometry(self, identities):
         data = []
         for identity, faces, normals, colors in self._mesh_batches:
+            if identity in self._surfaces:
+                triangles, _, surface_normals, surface_colors = self._surfaces[identity]
+                count = triangles.shape[0] * 3
+                data.append(np.column_stack((triangles.reshape(-1, 3), surface_normals.reshape(-1, 3),
+                                             surface_colors.reshape(-1, 3), np.full(count, 0.02),
+                                             np.full(count, identities[identity]))))
+                continue
             shape = self.parts[identity].shape
             metallic = 0.75 if shape in _METAL else 0.54 if self.parts[identity].asset else 0.07
             angles = np.arange(1, faces.shape[1] - 1)
@@ -671,7 +694,8 @@ class SceneCanvas(OrbitCanvas):
             if shape in {"board", "area"}:
                 depths += 100 if self.lat < 0 else -100
             for index, points, depth, shade in zip(front, vertices, depths, shades):
-                fill = colors[index].lighter(int(shade))
+                color = QColor.fromRgbF(*colors[index]) if ident in self._surfaces else colors[index]
+                fill = color.lighter(int(shade))
                 if ghosted:
                     fill.setAlpha(55)
                 commands.append((depth, "face", points, fill, ident))
@@ -1056,7 +1080,8 @@ class ScenePanel(ViewportPanel):
         else:
             links = [link.label or self.canvas.parts[link.end if link.start == part.id else link.start].label
                      for link in self.canvas.scene.links if part.id in (link.start, link.end)]
-            info = [part.detail, f"{part.id} · {part.shape}", f"Position  {part.x:g}, {part.y:g}, {part.z:g}"]
+            shape = "reconstructed mesh" if part.id in self.canvas._surfaces else part.shape
+            info = [part.detail, f"{part.id} · {shape}", f"Position  {part.x:g}, {part.y:g}, {part.z:g}"]
             if part.asset:
                 info.append(ASSETS[part.asset])
                 try:

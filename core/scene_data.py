@@ -5,8 +5,12 @@ import math
 import re
 import threading
 from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING
 
 from core.reference_models import ASSETS
+
+if TYPE_CHECKING:
+    from numpy import ndarray
 
 SHAPES = ("sphere", "ellipsoid", "capsule", "cone", "torus", "wedge", "box", "board", "chip", "cylinder", "connector", "area",
           "heat-spreader", "substrate", "die", "contact-array", "bracket", "fan", "heatsink", "header", "passive-bank")
@@ -51,6 +55,14 @@ class Link:
     waypoints: tuple[tuple[float, float, float], ...] = ()
 
 
+@dataclass(frozen=True, eq=False)
+class Surface:
+    vertices: ndarray
+    triangles: ndarray
+    normals: ndarray
+    colors: ndarray
+
+
 @dataclass(frozen=True)
 class Scene:
     title: str
@@ -64,6 +76,7 @@ class Scene:
     mesh: tuple[str, tuple] | None = None
     meshes: tuple[tuple[str, tuple], ...] = ()
     view: tuple[float, float] | None = None
+    surfaces: tuple[tuple[str, Surface], ...] = ()
 
 
 def _ring(radius, tilt=0.0):
@@ -485,8 +498,10 @@ class SceneState:
             del self._undo[:-32]
         self._redo.clear()
 
-    def navigate(self, action, *, ident=None, expected=None, scene=None):
+    def navigate(self, action, *, ident=None, expected=None, scene=None, expected_revision=None):
         with self._lock:
+            if expected_revision is not None and expected_revision != self._revision:
+                raise ValueError("The workspace changed while I built the model. Try the request again.")
             if expected is not None and (self._scene is None or self._scene.revision != expected):
                 raise ValueError("The scene changed. Try the action again.")
             if action in {"undo", "redo"}:
@@ -560,6 +575,7 @@ class SceneState:
                 title=_text(data, "title", starting.title, 80) or starting.title,
                 description=_text(data, "description", starting.description, 320),
                 parts=tuple(parts.values()), links=tuple(links.values()),
+                surfaces=tuple((ident, surface) for ident, surface in starting.surfaces if ident in parts),
                 stages=bool(data.get("stages", starting.stages)),
                 separated=_number(data.get("separated", starting.separated), 0, 1, "Exploded view"),
             )

@@ -130,7 +130,8 @@ def _model_phrase(request):
         return re.sub(r"^(?:an? |the |my )", "", text, flags=re.IGNORECASE)
 
     topic = without_article(intro[1])
-    topic = re.sub(r"^(?:professional |detailed )", "", topic, flags=re.IGNORECASE)
+    realistic = re.search(r"\b(?:realistic|photorealistic)\b", topic, re.IGNORECASE)
+    topic = re.sub(r"^(?:(?:realistic|photorealistic|detailed|professional) )+", "", topic, flags=re.IGNORECASE)
     if not topic or re.search(r"\b(?:export|printable|stl|step file)\b", topic, re.IGNORECASE):
         return None
     three_d = r"(?:3[ -]?d|three[- ]dimensional)"
@@ -147,8 +148,11 @@ def _model_phrase(request):
     topic = without_article(topic.strip()).strip()
     if not topic:
         return None
-    if topic.casefold() in VISUAL_PRESETS:
-        return "/3d " + VISUAL_PRESETS[topic.casefold()]
+    preset_name = VISUAL_PRESETS.get(topic.casefold())
+    if preset_name:
+        if realistic or (preset_name == "human-hand" and (prefix or suffix or standalone)):
+            return "/3d-real " + topic
+        return "/3d " + preset_name
     if re.match(r"^(?:map|globe)\s+of\s+", topic, re.IGNORECASE):
         return None
     return "/3d " + topic if prefix or suffix or standalone else None
@@ -409,7 +413,8 @@ class TextAssistant:
                     "/note <title> | <text>, /send <app> <recipient> | <message>, "
                     "/study <question>, /look <question>, /watch-screen, /stop-screen, /screen-status, "
                     "/voice [name], /style [jarvis|natural|warm|concise], /accent [druze|off], "
-                    "/3d <subject|preset|undo|redo|clear>, /3d-photo [details], /scene <JSON>, /holo, /strings, /desk, /freeze, "
+                    "/3d <subject|preset|undo|redo|clear>, /3d-real <subject>, /3d-photo, /3d-sketch <subject>, "
+                    "/scene <JSON>, /holo, /strings, /desk, /freeze, "
                     "/inventory [scan|save|list], /cad <JSON>, /schematic <esp32|PDF>, /clap [enable|disable], "
                     "/draft callback, /map <JSON>, /routine [name|JSON], /jobs, /job <id|JSON>, /projects, "
                     "/devices, /hud [display|camera|close], /air [mouse|touchpad|stop], /galaxy, /predict, "
@@ -526,6 +531,9 @@ class TextAssistant:
         if command == "/3d-photo":
             return self.registry.run("show_3d", {"operation": "generate", "subject": value, "from_image": True},
                                      {"player": self.player})
+        if command in {"/3d-real", "/3d-sketch"}:
+            operation = "generate" if command == "/3d-real" else "sketch"
+            return self.registry.run("show_3d", {"operation": operation, "subject": value}, {"player": self.player})
         if command == "/workspace":
             name, separator, apps = value.partition("|")
             action = "save_workspace" if separator else "open_workspace" if name else "workspaces"
