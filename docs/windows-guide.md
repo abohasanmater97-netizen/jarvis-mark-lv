@@ -1,0 +1,186 @@
+# JARVIS Windows guide
+
+[Project overview and installation](../readme.md)
+
+## Local voice and commands
+
+Double-click **Start JARVIS.cmd** for local mode, or **Start JARVIS Live.cmd** for the Gemini voice session using your own configured key. Local chat uses Ollama and the `qwen3.5:2b` vision model by default. Install Ollama and run `ollama pull qwen3.5:2b` on a new PC. You can override `llm_model`, `llm_url` and `llm_provider` in `config/api_keys.json`. Offline generation has no provider-imposed daily quota. Speed, accuracy and supported languages depend on the model and hardware.
+
+For a fresh Python 3.13 setup, run `py -3.13 -m pip install -r requirements.txt -r requirements-personal.txt`. The first use of local speech recognition downloads a multilingual Whisper model. With the laptop microphone unmuted, speak normally and pause at the end of a sentence. JARVIS recognizes the turn locally and replies through the Windows speakers. The existing push-to-talk and wake-word controls remain optional. You can set `whisper_model`, `speech_language` and `windows_voice` in `config/api_keys.json`.
+
+| Try in the command box | What it does |
+| --- | --- |
+| `/help` | Lists commands that are available even while the local model starts. |
+| `/open Calculator` | Opens an installed app. English app names, exact Start menu names, and full paths to executables or shortcuts work on Windows. |
+| `/study Explain quadratic equations` | Gives a worked example and a practice question. |
+| `/look What windows are on my screen?` | Analyzes a single screen capture with the local vision model. You can also ask to look through the camera. |
+| `/globe London` | Centers the offline globe on London. Click **Enable hand controls**, pinch with one hand and drag to turn it, or pinch with both hands and spread them to zoom. Mouse drag and scroll work too. |
+| `/accent druze` | Selects Druze-style Levantine Arabic. Use `druze-suweida`, `druze-chouf`, or `druze-galilee` for a regional prompt. Use `/accent off` to restore automatic language matching. |
+| `/say يا هلا، كيف حالك؟` | Plays a local Arabic voice sample. |
+| `/brief` and `/calls` | Read your configured briefing sources and saved phone messages. |
+
+### Situation briefing
+
+Ask a question by voice or text to see answer highlights, source excerpts, related images and muted video previews in the main dashboard. Try **“What causes aurora borealis?”** or open a briefing directly with `/briefing aurora borealis`.
+
+Select **Read full answer** to read or copy the reply, click an image to enlarge it, and use **Previous brief** and **Next brief** once you have more than one. JARVIS keeps up to eight briefings in memory for the current session. The panel fits next to a 3D model when there is one. An animated recap fills the video area while previews load or when no clip can play. Use `/briefing off` to pause automatic briefings or `/briefing on` to resume them.
+
+Say **“Next brief,” “Previous brief,” “Pause the videos,” “Resume the videos,”** or **“Open the first photo.”** Say **“Enable photo hand controls”** to start the camera and open the first image if none is open. Pinch thumb and index finger on both hands, then spread them apart to zoom in or move them closer to zoom out. Move both pinches together to pan. Say **“Reset photo zoom”** or **“Close the photo.”** Closing the photo stops its hand camera. The mouse wheel also zooms the enlarged photo.
+
+For hands-free navigation, say **“Enable briefing hand controls.”** Swipe one open hand left or right to change briefs. Let your hand relax between swipes. Swipe up or down to scroll. Point at a photo or playback button and tap a pinch when the target lights up. Swipe down to close an enlarged photo and keep browsing. The camera turns off when the briefing closes.
+
+### Windows and device shortcuts
+
+The Windows **Auto-start** switch starts JARVIS at sign-in and restores its window on unlock. Say **“Hey JARVIS”** or double-clap to bring the running dashboard forward.
+
+| Command | What it does |
+| --- | --- |
+| `/pair-phone` | Shows the QR code for the phone dashboard. Scan it from each phone on the local network. |
+| `/phone-link` or `/playstation` | Opens Phone Link or Sony PS Remote Play. Complete device pairing in the corresponding app. |
+| `/health` or `/inspect-app Chrome` | Reports local PC and JARVIS health or running process details. |
+| `/duplicates <folder>` | Finds exact duplicate contents in a local folder. |
+| `/mail-cleanup` | Opens a review of old, large promotional messages in personal Gmail. |
+| `/mail-cleanup daily 18:00` | Schedules a daily Gmail review reminder. Use `/mail-cleanup off` to cancel it. |
+| `/recall [topic]` or `/learning-profile [preference]` | Reviews stored conversation summaries or sets a preference for study answers. |
+| `/simulate <project>` | Reviews a local project and previews the test and build steps. |
+
+### Android phone controls
+
+The remote dashboard QR gives each phone access to JARVIS on Windows. To control an Android from JARVIS, connect it using a USB data cable, enable USB debugging and approve the prompt on the phone. For Wi-Fi, say **“Pair Android wirelessly”** and enter the pairing address and code in the desktop window.
+
+Say **“Android devices”** to see connected devices. Name each one, for example **“Name Android device 1 old phone.”** JARVIS remembers the hardware identity to keep commands aimed at the same phone after reconnecting.
+
+| Try | Result |
+| --- | --- |
+| **“Mirror my old phone”** | Opens a Windows window where you can see and operate the phone. |
+| **“Open Settings on my old phone”** | Opens an Android app on the named phone. |
+| **“Go back on my old phone”** | Sends Android Back. |
+| **“What’s on my old phone?”** | Analyzes one Android screenshot with the local Ollama vision model. |
+| `/android apps old phone \| chrome` | Lists matching launchable app package names. |
+| `/android tap old phone \| 100 220` | Taps a pixel position on the named phone. |
+| **“Type hello on my old phone”** | Types ASCII text into the focused Android field. |
+
+### Projects, phone controls and devices
+
+Say **“Show my jobs”** or use `/jobs`. To start a local review, say **“Run an overnight project job for Mark-LV-main and review the code”**. A job can review source, prepare a plan, run a project's existing Python or npm tests and builds, and pause for an owner decision. Use `/job <number>` for its report. JARVIS checkpoints finished steps, and an interrupted test or build waits for a decision before restarting.
+
+The paired phone dashboard has **Jobs** for approving or declining pending steps and **Pointer** for a touchpad. Secure mobile browser sessions with motion sensors can use **Use phone tilt**. **Enable alert sound** rings for urgent updates while the phone dashboard remains connected. Regular outbound phone calls still depend on the calling setup.
+
+| Command | What it opens |
+| --- | --- |
+| `/air mouse` or `/air touchpad` | Webcam pointer and relative touchpad. Press **Ctrl+Alt+F10** to stop. |
+| `/hud 2` or `/hud camera` | Project the HUD onto an active external display or open the live camera HUD. |
+| `/devices` | Active displays, local Cast discovery, and configured smart devices. |
+| `/galaxy` | An interactive 3D view of local projects, notes, indexed documents, and jobs. |
+| `/predict` | Upcoming local jobs, calendar entries, approvals, and failed work. |
+| `/health` or `/health audio` | Check available services or reopen the audio streams. |
+
+JARVIS can index selected PDF, DOCX, XLSX, CSV, Markdown and text files locally. Ask it to fact-check a claim against those sources, list what is uncertain, compare decisions, or compare workshop parts against the saved inventory. Select **Calm mode**, **Focus mode**, or **Normal mode** to change the dashboard's conversation cues.
+
+Projectors used as an external Windows display work through **HUD**. Network control uses the configured PJLink address (`MARK_LV_PROJECTOR_HOST`), or Home Assistant (`MARK_LV_HOME_ASSISTANT_URL` and `MARK_LV_HOME_ASSISTANT_TOKEN`). Cast discovery uses the local network. Live driving directions can open in Maps. Automatic traffic delay alerts use `MARK_LV_TOMTOM_KEY` only when configured. Scheduled meeting links open at their due time. Jitsi guest mode joins as **JARVIS assistant** with the camera and microphone off when the room admits the guest.
+
+The Arabic text uses the selected regional prompt. Gemini Live attempts the selected style in speech. Local playback uses Piper's Jordanian Arabic Kareem voice as an approximation shared by the regional options. Run these PowerShell commands to install the voice on a new PC.
+
+```powershell
+$voiceFolder = Join-Path $env:LOCALAPPDATA 'MARK LV\voices'
+New-Item -ItemType Directory -Force -Path $voiceFolder | Out-Null
+py -3.13 -m piper_tts.download_voices ar_JO-kareem-medium --download-dir $voiceFolder
+```
+
+### Voices and speaking style
+
+Say **“Use the JARVIS speaking style”** or type `/style jarvis` for a composed British delivery and brief replies. Use `/style natural`, `/style warm`, or `/style concise` for other styles. Say **“Switch the voice to Charon”**, use the voice picker, or type `/voice Kore` to select a Gemini Live voice. The picker offers Charon, Kore, Puck, Fenrir, Aoede, Orus, Leda, and Iapetus.
+
+Say **“Use the offline voice Alan”** or type `/voice Alan` to use Piper in local mode. Alan and Cori are British English voices. Select `/voice system` to use Windows speech. To install the two Piper voices on a new PC, run `py -3.13 -m piper_tts.download_voices --download-dir $voiceFolder en_GB-alan-medium en_GB-cori-medium`. [Piper](https://github.com/OHF-Voice/piper1-gpl)
+
+JARVIS also supports quick unit conversions for length, temperature, mass, speed, and time. Try **“Convert ten miles to kilometres.”** This feature adapts the unit-conversion idea from [sukeesh/Jarvis](https://github.com/sukeesh/Jarvis). Phone commands use [python-phonenumbers](https://github.com/daviddrysdale/python-phonenumbers) to standardise international numbers.
+
+### Interactive 3D models
+
+![ESP32 board in JARVIS with the module selected in the parts inspector](images/esp32-inspector.png)
+
+Ask for a circuit board, PC hardware layout, connected system, floor plan, or geographic map. JARVIS opens it in the central display it uses for videos. Try `/3d pcb`, `/3d hardware`, `/3d system`, `/3d floor-plan`, or `/globe London`. The solar system, atom, and square pyramid also have presets. Use **Top view** for an overhead view, **Parts** to show or hide the inspector, and `/3d close` to return to the avatar.
+
+- Say **“Show me a detailed 3D CPU”** or try `/3d gpu`, `/3d motherboard`, `/3d ram`, or `/3d ssd`. Use **Explode** for layered models. Double-click a component to explore it, or select it with a quick pinch and spread two pinches from the selected part. Use **Undo** to go back.
+- **Move parts** enables drag or pinch to reposition components. Drop a part on **Remove** to delete it. **Step mode** reveals components one at a time with **Next** or a held pinch. **Holo Desk** shows the laptop camera behind the model. **Strings** is the hand-controlled instrument.
+- Open any local schematic PDF beside a model or map, or say **“Open the ESP32 schematic”** for the linked Espressif example. A board part can include a `reference` matching the exact designation in a PDF. Starting a video with a model open docks the video in the reference pane.
+- Say **“Create an 80 by 55 by 4 millimeter plate called Desk Plate”**, then **“Show print preview for Desk Plate.”** CAD changes create local STEP and STL revisions under `memory/workshop`. The print preview uses a generic local slice. Select the actual printer and material in the slicer to make a physical print. Local STEP, STL and BREP files can also be opened for inspection.
+- Say **“Show my desk,” “Freeze the camera,” “What am I holding?”** or **“Scan my parts.”** The inventory shows proposed counts before you say **“Save the inventory scan.”**
+- Open a map of London and say **“Switch to Paris.”** Map requests can show weather, air quality, elevation, or straight-line distance between two cities. **Back** and **Forward** revisit recent places.
+- Say **“Get me ready for school”** or **“Draft a callback message.”** The brief reads available sources and the draft is saved locally for review. Double-clap wake uses the laptop microphone. Say **“Go to sleep”** and clap twice, or use `/wake`.
+
+### Workshop and task controls
+
+- **Display** in the 3D panel offers Studio shading, Wireframe, Ghost unselected parts, and part labels. Select a part and choose **Isolate selected part** to inspect it by itself. Studio shading uses the local OpenGL renderer when available. [ModernGL](https://github.com/moderngl/moderngl)
+- **“Show me an ESP32”** displays an illustrative board with KiCad component CAD. **“Show me a Framework expansion card”** opens the published enclosure geometry. Select an imported component for its source dimensions and provenance. [Reference asset sources and licences](../core/assets/reference_meshes/SOURCES.md)
+- Open a local self-contained `.glb` file to inspect its individual mesh nodes and base materials. STEP, STL, and BREP remain supported. The 3D camera pointer uses speed-adaptive smoothing. [Trimesh](https://github.com/mikedh/trimesh) · [1€ filter](https://github.com/casiez/OneEuroFilter)
+- **“List routines”** shows named routines, including **Daily brief**, **Study setup**, and **Electronics bench**. Say **“Run routine Electronics bench”** to open the board and its schematic. To compose a custom one, say **“Save a routine named Hardware review that opens my saved Workshop workspace and shows a CPU.”**
+- **“Show recent activity”** opens the local session log with action durations and execution states. A returned action has supplied a response, which may include a failure or a request for confirmation. The log keeps tool names and timing for the current session.
+
+1. Open a scene and click **Enable hand controls**. Hold your thumb and index finger together and drag with one hand to rotate. Pinch with both hands and pull the pinches apart or together to zoom. Move both pinches together to pan.
+2. Point with one hand to move the yellow cursor. Pinch briefly and release without dragging to select the part under it. Part details appear in the side panel. You can also left-drag to rotate, right-drag to pan, scroll to zoom, and hover or click a part. **Reset view** returns to the fitted view.
+3. Ask JARVIS to rename or move a part, or to add a component and connect it. Updates keep the current rotation, pan, zoom, and selected part when it still exists.
+
+To test without waiting for a model, type `/3d pcb`, then paste this one-line command into the desktop input:
+
+```text
+/scene {"operation":"update","parts":[{"id":"mcu","label":"Control chip"},{"id":"sensor","label":"Temperature sensor","shape":"chip","x":1.2,"y":0.45,"z":0.2,"detail":"Reports temperature to the controller"}],"links":[{"id":"sensor-link","start":"mcu","end":"sensor","style":"trace","label":"Sensor data"}]}
+```
+
+Use `/scene` to inspect the current revision and IDs. In structured JSON, use `operation: "replace"` to open a fresh scene and `"update"` to edit the existing one. `parts` take a stable `id`, optional `label`, `detail`, `shape`, hex `color`, center `x/y/z`, and `width/depth/height`. Coordinates are relative diagram units with Z up. Shapes include `board`, `chip`, `connector`, `box`, `cylinder`, `sphere`, and `area`. `links` take an `id`, `start` and `end` part IDs, an optional `label`, and a `line` or `trace` style. Use `remove_parts` and `remove_links` for deletions. An optional `base_revision` rejects a stale update. Scenes support up to 64 parts and 120 connections.
+
+This command adds a geographic marker.
+
+```text
+/map {"place":"London","markers":[{"id":"paris","label":"Paris","longitude":2.3522,"latitude":48.8566,"detail":"Example destination"}]}
+```
+
+The globe uses public-domain [Natural Earth country and city data](https://www.naturalearthdata.com/). Gesture frames are processed on-device by the [MediaPipe Hand Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker). The geographic view covers borders and pins. The PCB view is a layout and explanation tool. It does not perform electrical validation or export production board files.
+
+### Connecting accounts and your phone
+
+#### Rehearse and test away mode
+
+1. Say **“Run the phone call test”** or type `/call-test`. The rehearsal shows what the caller hears, a callback question, and an example of the resulting note. It places no call.
+2. Say **“I’m outside. Take messages for me.”** to activate away mode. On the connected phone line, JARVIS says you’re out, identifies itself, tells the caller it will save a transcript, asks what to pass along, and asks about a callback. Say **“I’m back. Read my call notes”** when you return.
+3. For a real incoming test, connect a Twilio number to the HTTPS voice webhook at `/phone/incoming`, enable away mode, and call that number from another phone. Run the webhook against the same installation so its notes and settings are available in JARVIS. To test an outgoing call, say **“Call me to test the connection”**, give your number in international format if it is not already configured, then confirm. `MARK_LV_OWNER_NUMBER` or the `owner_phone_number` setting can supply your number. [Twilio Voice webhooks](https://www.twilio.com/docs/usage/webhooks/voice-webhooks)
+
+Use `/phone-status` to check whether the call service is configured. Carrier or provider charges can apply to real calls.
+
+#### WhatsApp Desktop voice calls
+
+On Windows, say **“Answer my WhatsApp voice calls”** or enter `/whatsapp-answer`. JARVIS opens WhatsApp Desktop if necessary, then tells you when it is ready to answer one incoming **voice** call. Keep Windows unlocked and WhatsApp Desktop open. The attendant uses the Steam Streaming Microphone already installed on this PC. It temporarily sets WhatsApp’s Windows input route and restores the previous route when it finishes. The greeting starts when WhatsApp activates the virtual mic. The caller hears an AI disclosure before JARVIS listens for a message. The message and any callback reply appear under `/calls`. Use `/whatsapp-stop` or say **“I’m back”** to stop the attendant. [Windows Capture](https://github.com/NiiightmareXD/windows-capture) · [Windows app audio routing](https://github.com/rostok2112/winappaudiorouter) · [Windows process audio capture](https://pypi.org/project/capture-system-or-process-audio/)
+
+After the greeting, speak when you hear the short tone. JARVIS waits 20 seconds after the first question, allows pauses while you speak, and gives one more chance to leave a message if it hears nothing. It saves a decoded message before asking about a callback. During the call it listens only to WhatsApp's audio, keeps the laptop assistant's usual microphone feed paused, and transcribes on this PC. In Gemini Live mode, the prompts use the voice selected in the dashboard from a local cache. JARVIS temporarily matches the Steam virtual input and output formats and then restores them. [Apollo’s Steam microphone format notes](https://github.com/logabell/apollo-microphone/blob/master/docs/remote_microphone.md) · [Gemini Live voice options](https://ai.google.dev/gemini-api/docs/live-guide#change-voice-and-language)
+
+To keep taking voice messages across multiple calls, say **“Start away mode for WhatsApp calls”** or enter `/whatsapp-away`. This runs until you stop it or close JARVIS.
+
+To check missed calls, keep WhatsApp Desktop’s **Calls** tab open to the **Recent** list. Say **“Check my missed WhatsApp calls”** or type `/whatsapp-calls`. JARVIS reads the visible English call list using on-device Windows OCR. The image stays in RAM. Instagram and Telegram calls require their own integrations. [Windows OCR](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr.ocrengine)
+
+#### Windows apps and workspaces
+
+Say **“List open windows”**, **“Switch to Calculator”**, or **“Find installed apps with Office in their name.”** You can save a named group with **“Save a workspace called Study with Notepad and Calculator”** and reopen it with **“Open my Study workspace.”** Each workspace stores the app names on this PC. Type `/apps Office`, `/windows-open`, `/switch Calculator`, or `/workspace Study | Notepad, Calculator` to use the same features from the command box.
+
+**Start JARVIS.cmd** opens local voice mode. **Start JARVIS Live.cmd** opens Gemini Live when you supply a Gemini key. The Windows integration opens the existing personal and school Chrome profiles in dedicated browser windows. JARVIS can watch the personal Gmail unread count and rows from a signed-in Bromcom homework view while those pages stay open. It uses the student's own portal access. It does not install a Chrome extension or read passwords or cookies.
+
+- **Browser and organizer.** `/inbox`, `/school`, `/schoolmail`, and `/windows` open the appropriate pages or show which views are available. `/note Title | Text` saves a private local note, `/notes` lists notes, and `/calendar` shows upcoming local events. Ask for a calendar event or call note in plain language. The organizer can export upcoming events to an ICS file.
+- **Windows messaging.** `/phone` opens Phone Link. SMS and dialing use its Windows link handler when it is already registered as the default for that protocol. `/send whatsapp +441234567890 | Message` sends only when the installed WhatsApp app exposes the exact active recipient, draft, and Send control. Otherwise it leaves the addressed draft open. Telegram uses an addressed @username draft. Normal mobile carrier charges, where applicable, still apply.
+- **Pairing.** Scan the dashboard QR from the phone while both devices are on the same network. Browser pairing survives JARVIS restarts for up to 90 days, and remains tied to the same dashboard address and browser.
+
+- **School and email.** Copy `config/personal.example.json` to `config/personal.json`. Enter a school iCalendar URL or local `.ics` path and the IMAP hostname and username if your mailbox supports app-password access. Supply `MARK_LV_IMAP_PASSWORD` to the process. JARVIS reads calendar events and tasks over the next 14 days, and the sender and subject of recent unread messages. Access to a school portal without an iCalendar feed requires a connector for that portal. Add Git project folders under `projects` to see the latest commits and working-tree changes.
+- **Automatic updates.** Set `poll_minutes` to a positive interval while JARVIS runs. The first check records a baseline. Later changes appear in the HUD and on a connected phone dashboard. To receive a call or SMS, set `alert_method` to `call` or `sms` and `alert_number` to your international phone number. The phone alert contains counts and categories. Read the full briefing in the app.
+- **Phone control.** Run `"Start JARVIS.cmd" --remote` from Command Prompt or `py -3.13 main.py --local --remote` from PowerShell. Use **Remote Control** in the desktop HUD to pair a phone on the same private Wi-Fi. Trust the locally generated HTTPS certificate on the phone if its browser requires it for microphone access. For local mode, tap the microphone again when finished speaking. Commands run on your awake, running PC. Away-from-home access requires a private connection such as a VPN. Keep the desktop-control dashboard private.
+- **SMS, calls and call notes.** Supply `MARK_LV_TWILIO_ACCOUNT_SID`, `MARK_LV_TWILIO_AUTH_TOKEN` and `MARK_LV_TWILIO_NUMBER` from your Twilio account. The app can request outbound SMS or calls that speak a supplied message, with on-screen confirmation. WhatsApp opens a prefilled draft addressed by phone number. For incoming calls, run `py -3.13 -m uvicorn telephony_app:app --host 127.0.0.1 --port 8002` with the same environment and an HTTPS reverse proxy dedicated to this service. Set `MARK_LV_TWILIO_PUBLIC_URL` to its public origin and your Twilio number's POST webhook to `/phone/incoming`. The service identifies itself, takes a message, asks about a callback and saves the speech transcripts on the PC. It is a message-taking service. `MARK_LV_TWILIO_LANGUAGE` defaults to `en-GB`. [Twilio Voice webhooks](https://www.twilio.com/docs/usage/webhooks/voice-webhooks)
+- **Consult another AI.** Ask JARVIS to write and send a specific question to Gemini, your local model, or OpenAI. Gemini uses your configured key. OpenAI needs `MARK_LV_OPENAI_API_KEY` and `MARK_LV_OPENAI_MODEL`. Hosted providers apply their own quotas and billing. [OpenAI API billing](https://developers.openai.com/api/docs/guides/production-best-practices)
+
+## Local data and connected services
+
+- Local mode runs speech recognition and Ollama on your PC. Public research and media requests make network calls. Gemini Live sends voice to Google while a Live session is active.
+- `config/api_keys.json` holds keys and plugin settings. `config/personal.json` holds optional local integrations. The phone dashboard creates its own certificate under `config/certs/`.
+- Notes, paired-device records, and local history live under `memory/`. Use your own accounts and credentials for phone, messaging, email, and console features.
+
+## Asset credits
+
+- The avatar uses [MediaPipe's canonical face geometry](https://github.com/google-ai-edge/mediapipe), licensed under Apache 2.0.
+- The globe uses [Natural Earth](https://www.naturalearthdata.com/) public-domain map data. Component meshes have their own [source and license notices](../core/assets/reference_meshes/SOURCES.md).
+- JARVIS uses the [MediaPipe Hand Landmarker](https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker) for webcam gestures.
