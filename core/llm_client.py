@@ -237,6 +237,9 @@ def call_llm(
     messages: list,
     tools:    list | None = None,
     timeout:  int = 120,
+    *,
+    schema: dict | None = None,
+    output_tokens: int = 1024,
 ) -> dict:
     """
     Non-streaming chat request.  Routes to Ollama or OpenAI-compatible backend.
@@ -253,8 +256,11 @@ def call_llm(
             "model":      model,
             "messages":   messages,
             "stream":     False,
-            "max_tokens": 1024,
+            "max_tokens": output_tokens,
         }
+        if schema is not None:
+            payload["response_format"] = {"type": "json_object"}
+            payload["temperature"] = 0
         if tools:
             payload["tools"]       = tools
             payload["tool_choice"] = "auto"
@@ -293,8 +299,11 @@ def call_llm(
         "messages":   messages,
         "stream":     False,
         "keep_alive": "10m",
-        "options":    {"num_predict": 1024},
+        "options":    {"num_predict": output_tokens},
     }
+    if schema is not None:
+        payload["format"] = schema
+        payload["options"]["temperature"] = 0
     if model.startswith(("qwen3:", "qwen3.5:")):
         payload["think"] = False
     if tools:

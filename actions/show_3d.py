@@ -32,18 +32,31 @@ def show_3d(parameters, player=None):
         links = ", ".join(f"{link.id}: {link.start} → {link.end}" for link in scene.links)
         return f"{scene.title}, revision {scene.revision}. Parts: {parts}. Connections: {links or 'none'}."
     try:
-        if operation in {"undo", "redo", "drill", "clear"}:
+        if operation == "generate":
+            from core.scene_generator import generate_scene
+
+            revision = player.scene_state.revision
+            image_path = player.current_file if parameters.get("from_image") is True else None
+            if parameters.get("from_image") is True and not image_path:
+                return "Add a reference photo to the dashboard first, then ask me to turn it into 3D."
+            if hasattr(player, "write_log"):
+                player.write_log("SYS: Building an illustrative 3D model.")
+            data = generate_scene(parameters.get("subject"), image_path=image_path)
+            scene, reset = player.scene_state.apply(data, expected_revision=revision)
+        elif operation in {"undo", "redo", "drill", "clear"}:
             blank = Scene("Empty workspace", "Open a model or undo to restore your scene.", ()) if operation == "clear" else None
             scene = player.scene_state.navigate("install" if blank else operation, ident=parameters.get("part_id"),
                                                expected=parameters.get("base_revision"), scene=blank)
             reset = True
         else:
             scene, reset = player.scene_state.apply(parameters)
-    except (ValueError, TypeError, AttributeError, KeyError) as exc:
+    except (ValueError, TypeError, AttributeError, KeyError, RuntimeError, OSError) as exc:
         return f"Could not display the 3D model: {exc}"
     player.show_scene(scene, reset=reset)
     if parameters.get("holo"):
         player.show_holo()
+    if operation == "generate":
+        return f"Opened {scene.title}. {scene.description}"
     parts = ", ".join(part.id for part in scene.parts[:12])
     action = "Opened" if reset else "Updated"
     return f"{action} {scene.title}, revision {scene.revision}. Parts: {parts}. {scene.description}"
@@ -57,6 +70,7 @@ PART = {"type": "OBJECT", "properties": {
     "shape": {"type": "STRING", "enum": list(SHAPES)},
     "x": NUMBER, "y": NUMBER, "z": NUMBER,
     "width": NUMBER, "depth": NUMBER, "height": NUMBER, "layer": NUMBER,
+    "rx": NUMBER, "ry": NUMBER, "rz": NUMBER,
 }, "required": ["id"]}
 LINK = {"type": "OBJECT", "properties": {
     "id": STRING, "start": STRING, "end": STRING, "label": STRING,
@@ -69,10 +83,13 @@ LINK = {"type": "OBJECT", "properties": {
 TOOL = {
     "name": "show_3d",
     "description": (
-        "Show an interactive 3D circuit board, hardware layout, spatial floor plan, system diagram or teaching model in the central display. "
-        "Use a preset for a representative topic or custom parts and links for a specific design. For a PCB, use "
+        "Show an interactive 3D object, layout, diagram or teaching model in the central display. For any new "
+        "subject outside the presets, use operation=generate with subject set to the requested object and details. "
+        "Set from_image=true only when the user asks to turn their attached dashboard photo into 3D. "
+        "Use preset=human-hand for an illustrative anatomical hand, or supply custom parts and links for a precise "
+        "structured scene. For a PCB, use "
         "a board, chips/cylinders/connectors and links with style=trace. Each part has a stable id, label, detail, "
-        "shape, x/y/z center and width/depth/height. For an edit, inspect if needed, then use operation=update "
+        "shape, x/y/z center, width/depth/height, and optional rx/ry/rz rotations in degrees. For an edit, inspect if needed, then use operation=update "
         "and the existing IDs. Omitted part fields stay as they are. Use replace for a different model. "
         "Use the cpu preset when showing a processor, esp32 for the DevKitC V4, or framework-card for Framework reference CAD. "
         "Use asset to place a known engineering reference component. Set reference to the exact part designation "
@@ -83,7 +100,9 @@ TOOL = {
         "Describe guessed details as illustrative."
     ),
     "parameters": {"type": "OBJECT", "properties": {
-        "operation": {"type": "STRING", "enum": ["replace", "update", "inspect", "drill", "undo", "redo", "clear", "close", "holo", "strings"]},
+        "operation": {"type": "STRING", "enum": ["generate", "replace", "update", "inspect", "drill", "undo", "redo", "clear", "close", "holo", "strings"]},
+        "subject": STRING,
+        "from_image": {"type": "BOOLEAN"},
         "base_revision": {"type": "INTEGER"}, "part_id": STRING,
         "separated": NUMBER, "holo": {"type": "BOOLEAN"},
         "preset": {"type": "STRING", "enum": list(PRESETS)},

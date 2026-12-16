@@ -14,7 +14,7 @@ Maintained by [@abohasanmater97-netizen](https://github.com/abohasanmater97-neti
 | --- | --- |
 | **Voice and Windows controls** | Say “Open Calculator.” Talk through your laptop microphone or type in the command box. Wake by name or double clap when enabled. |
 | **Situation Briefing** | Ask “What causes the northern lights?” to see answer highlights, sources, images, and media when available. |
-| **Interactive 3D** | Use `/3d cpu` to explore an exploded processor, `/3d esp32` to inspect a board, or `/globe London` to open a map. |
+| **Interactive 3D** | Say “Create a 3D model of a desk lamp with a curved stem” to build a custom model. Try `/3d human-hand`, `/3d cpu`, or `/globe London` for ready-made views. |
 | **Camera gestures** | Say “Enable briefing hand controls.” Swipe between briefs, point and pinch to open a photo, or use both hands to zoom. |
 | **Screen and document help** | Ask JARVIS to look at your displays or index a local document for later questions. |
 | **Phone controls** | Pair the phone dashboard to command the PC, or name an authorized Android device and say “Mirror my old phone.” |
@@ -30,9 +30,11 @@ Read the full response, open an image, or step through earlier briefs. Use voice
 
 Rotate, pan, and zoom a hardware model. Select a part to see its details, or spread the layers of an exploded model to see how the parts fit together.
 
+Describe the object, colors, and parts you want to see. JARVIS combines editable shapes into an illustrative scene. With local Ollama vision, you can also add a reference photo and say **“Turn this photo into a 3D model.”** [3D commands and controls](docs/windows-guide.md#interactive-3d-models)
+
 ![Exploded desktop CPU in JARVIS with the compute die selected and details shown in the inspector](docs/images/cpu-cutaway.png)
 
-[See the ESP32 board inspector](docs/windows-guide.md#interactive-3d-models).
+[See the hand anatomy model](docs/windows-guide.md#custom-objects-and-anatomy) · [See the ESP32 board inspector](docs/windows-guide.md#interactive-3d-models)
 
 ## Quick start
 

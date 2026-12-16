@@ -101,6 +101,15 @@ JARVIS also supports quick unit conversions for length, temperature, mass, speed
 
 Ask for a circuit board, PC hardware layout, connected system, floor plan, or geographic map. JARVIS opens it in the central display it uses for videos. Try `/3d pcb`, `/3d hardware`, `/3d system`, `/3d floor-plan`, or `/globe London`. The solar system, atom, and square pyramid also have presets. Use **Top view** for an overhead view, **Parts** to show or hide the inspector, and `/3d close` to return to the avatar.
 
+#### Custom objects and anatomy
+
+![Human hand model with finger segments and the index finger selected in the JARVIS inspector](images/human-hand.png)
+
+- Say **“Show me a 3D human hand”** or enter `/3d human-hand`. Select the palm, wrist, thumb, or a finger segment to inspect its name and position.
+- Say **“Create a 3D model of a desk lamp with a curved stem”** or enter `/3d a blue whale with a white belly and a broad tail`. A custom request uses your configured model to assemble an approximate scene from editable shapes. The more distinctive the parts and their positions are in your description, the more useful the model can be.
+- Drop a JPG, PNG, or WebP image into the dashboard and say **“Turn this photo into a 3D model”** or enter `/3d-photo`. This uses local Ollama vision to build an approximation of the visible subject.
+- Structured parts support optional `rx`, `ry`, and `rz` rotations in degrees. Shape choices also include ellipsoids, capsules, cones, rings (`torus`), and triangular prisms (`wedge`).
+
 - Say **“Show me a detailed 3D CPU”** or try `/3d gpu`, `/3d motherboard`, `/3d ram`, or `/3d ssd`. Use **Explode** for layered models. Double-click a component to explore it, or select it with a quick pinch and spread two pinches from the selected part. Use **Undo** to go back.
 - **Move parts** enables drag or pinch to reposition components. Drop a part on **Remove** to delete it. **Step mode** reveals components one at a time with **Next** or a held pinch. **Holo Desk** shows the laptop camera behind the model. **Strings** is the hand-controlled instrument.
 - Open any local schematic PDF beside a model or map, or say **“Open the ESP32 schematic”** for the linked Espressif example. A board part can include a `reference` matching the exact designation in a PDF. Starting a video with a model open docks the video in the reference pane.

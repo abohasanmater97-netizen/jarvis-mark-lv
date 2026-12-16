@@ -29,8 +29,9 @@ SYSTEM = (
     "or share private data when the user explicitly requested that specific action. "
     "A pending confirmation means the action is still waiting for the user."
     " When a circuit board, hardware layout, spatial map, or connected system is discussed, "
-    "show a relevant 3D visual as you explain. Use show_3d for layouts and globe for geography. "
-    "Use a preset for a general example or supply custom parts if the user describes a design. "
+    "show a relevant 3D visual as you explain. Use show_3d for models and globe for geography. "
+    "For a new object outside the presets, use show_3d with operation=generate and the user's subject. "
+    "For a specific structured design you can also supply custom parts. "
     "Use operation=update for edits to the current diagram; give new parts stable IDs."
 )
 
@@ -84,6 +85,9 @@ VISUAL_PRESETS = {
     "floor plan": "floor-plan", "room layout": "floor-plan",
     "system diagram": "system", "connected system": "system",
     "solar system": "solar-system", "atom": "atom", "pyramid": "pyramid",
+    "hand": "human-hand", "human hand": "human-hand", "right hand": "human-hand",
+    "right human hand": "human-hand", "hand anatomy": "human-hand",
+    "يد بشرية": "human-hand", "يد الإنسان": "human-hand",
 }
 
 ACTION_BUDGET = 6200
@@ -98,6 +102,56 @@ def is_return_phrase(text):
     return re.fullmatch(r"(?:jarvis[ ,]+)?i(?:'m| am) back(?:[ ,]+jarvis)?", phrase) is not None or re.fullmatch(
         r"(?:(?:يا )?[جڤف]ارفيس[، ,]+)?(?:أنا )?رجعت(?: عالبيت| على البيت| إلى البيت)?", phrase,
     ) is not None
+
+
+def _model_phrase(request):
+    photo = re.fullmatch(
+        r"(?:please )?(?:turn|convert|make) (?:this|(?:this |the |my )?(?:attached |uploaded )?"
+        r"(?:photo|image|picture)) (?:into|to) (?:a )?3[ -]?d(?: model)?"
+        r"|(?:make|create|build|generate) (?:a )?3[ -]?d model (?:from|of) "
+        r"(?:this |the |my )?(?:attached |uploaded )?(?:photo|image|picture)",
+        request, re.IGNORECASE,
+    )
+    if photo:
+        return "/3d-photo"
+    conversion = re.fullmatch(r"(?:please )?(?:turn|convert) (.+?) (?:into|to) (?:a )?3[ -]?d(?: model)?",
+                              request, re.IGNORECASE)
+    if conversion:
+        return "/3d " + conversion[1]
+    intro = re.fullmatch(
+        r"(?:(?:please|can you|could you|would you) )?"
+        r"(?:open|show|make|create|generate|display|draw|give|build|visualize|visualise)(?: me)? (.+)",
+        request.removesuffix(" please"), re.IGNORECASE,
+    )
+    if not intro:
+        return None
+
+    def without_article(text):
+        return re.sub(r"^(?:an? |the |my )", "", text, flags=re.IGNORECASE)
+
+    topic = without_article(intro[1])
+    topic = re.sub(r"^(?:professional |detailed )", "", topic, flags=re.IGNORECASE)
+    if not topic or re.search(r"\b(?:export|printable|stl|step file)\b", topic, re.IGNORECASE):
+        return None
+    three_d = r"(?:3[ -]?d|three[- ]dimensional)"
+    model = r"(?:model|scene|diagram|visuali[sz]ation|layout)"
+    prefix = re.match(rf"^{three_d}\s+(?:{model}\s+(?:of\s+)?)?", topic, re.IGNORECASE)
+    suffix = re.search(rf"\s+(?:in\s+|as\s+an?\s+)?{three_d}(?:\s+{model})?$", topic, re.IGNORECASE)
+    standalone = re.match(rf"^{model}\s+of\s+", topic, re.IGNORECASE)
+    if prefix:
+        topic = topic[prefix.end():]
+    elif suffix:
+        topic = topic[:suffix.start()]
+    elif standalone:
+        topic = topic[standalone.end():]
+    topic = without_article(topic.strip()).strip()
+    if not topic:
+        return None
+    if topic.casefold() in VISUAL_PRESETS:
+        return "/3d " + VISUAL_PRESETS[topic.casefold()]
+    if re.match(r"^(?:map|globe)\s+of\s+", topic, re.IGNORECASE):
+        return None
+    return "/3d " + topic if prefix or suffix or standalone else None
 
 
 def direct_phrase(text):
@@ -301,7 +355,7 @@ def direct_phrase(text):
     if match:
         return "/workspace " + match[1]
     match = re.fullmatch(r"open (calculator|notepad|file explorer|settings|whatsapp|chrome|paint)", lower)
-    return "/open " + match[1] if match else None
+    return "/open " + match[1] if match else _model_phrase(request)
 
 
 def _route_tool(tools):
@@ -355,7 +409,7 @@ class TextAssistant:
                     "/note <title> | <text>, /send <app> <recipient> | <message>, "
                     "/study <question>, /look <question>, /watch-screen, /stop-screen, /screen-status, "
                     "/voice [name], /style [jarvis|natural|warm|concise], /accent [druze|off], "
-                    "/3d <preset|undo|redo|clear>, /scene <JSON>, /holo, /strings, /desk, /freeze, "
+                    "/3d <subject|preset|undo|redo|clear>, /3d-photo [details], /scene <JSON>, /holo, /strings, /desk, /freeze, "
                     "/inventory [scan|save|list], /cad <JSON>, /schematic <esp32|PDF>, /clap [enable|disable], "
                     "/draft callback, /map <JSON>, /routine [name|JSON], /jobs, /job <id|JSON>, /projects, "
                     "/devices, /hud [display|camera|close], /air [mouse|touchpad|stop], /galaxy, /predict, "
@@ -457,8 +511,21 @@ class TextAssistant:
             name = {"/scene": "show_3d", "/map": "globe", "/cad": "cad_workshop", "/draft": "message_draft",
                     "/routine": "routine"}[command]
             return self.registry.run(name, data, {"player": self.player})
-        if command == "/3d" and not value:
-            return "Choose a preset: " + ", ".join(PRESETS) + "."
+        if command == "/3d":
+            if not value:
+                return "Give me a 3D subject or choose a preset: " + ", ".join(PRESETS) + "."
+            normalized = value.casefold()
+            preset_name = VISUAL_PRESETS.get(normalized, normalized.replace(" ", "-"))
+            if normalized in {"close", "undo", "redo", "clear"}:
+                data = {"operation": normalized}
+            elif preset_name in PRESETS:
+                data = {"preset": preset_name}
+            else:
+                data = {"operation": "generate", "subject": value}
+            return self.registry.run("show_3d", data, {"player": self.player})
+        if command == "/3d-photo":
+            return self.registry.run("show_3d", {"operation": "generate", "subject": value, "from_image": True},
+                                     {"player": self.player})
         if command == "/workspace":
             name, separator, apps = value.partition("|")
             action = "save_workspace" if separator else "open_workspace" if name else "workspaces"
@@ -536,8 +603,6 @@ class TextAssistant:
             "/style": ("speech_style", {"manner": value}),
             "/voice": ("speech_style", {"local_voice": value} if value.lower() in {"system", *speech_profiles.LOCAL_VOICES}
                        else {"voice": value}),
-            "/3d": ("show_3d", {"operation": value.casefold()} if value.casefold() in {"close", "undo", "redo", "clear"}
-                    else {"preset": value.casefold().replace(" ", "-")}),
         }
         if command in direct:
             name, args = direct[command]
@@ -593,11 +658,6 @@ class TextAssistant:
                                        {"value": conversion[1], "from_unit": conversion[2], "to_unit": conversion[3]})
             if " is " in result:
                 return result
-        short = re.fullmatch(r"(?:please )?(?:open|show|make|display|give)(?: me)? (?:an? |the |my )?"
-                             r"(?:professional |detailed )?(?:3[ -]?d |three[- ]dimensional )?"
-                             r"(?:model of (?:an? |the |my )?)?(.+?)(?: please)?", request)
-        if short and short[1] in VISUAL_PRESETS:
-            return self.command("/3d " + VISUAL_PRESETS[short[1]])
         rename = re.fullmatch(
             r"rename (?:the )?(?:part|component) ([\w.-]+) to (.+?)"
             r"(?: in the current (?:3D )?(?:circuit board|model|scene|diagram))?"

@@ -23,6 +23,9 @@ _CORNERS = np.array([
 ], dtype=float)
 _FACES = ((3, 2, 1, 0), (4, 5, 6, 7), (0, 1, 5, 4),
           (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7))
+_WEDGE = np.array([(-1, -1, -1), (1, -1, -1), (0, -1, 1),
+                   (-1, 1, -1), (1, 1, -1), (0, 1, 1)])
+_WEDGE_FACES = ((0, 1, 2), (5, 4, 3), (3, 4, 1, 0), (1, 4, 5, 2), (3, 0, 2, 5))
 _LIGHT = np.array([-0.34, 0.49, 0.804])
 _TRACE = QColor("#e4b467")
 _LINK = QColor("#8fbad2")
@@ -65,12 +68,71 @@ def _metal_lid(center, size):
     return [shell[0], *shell[2:], inset, *shoulder]
 
 
+def _rounded(center, size, *, capsule=False):
+    width, depth, height = (dimension / 2 for dimension in size)
+    cap = min(height, max(width, depth))
+    steps = np.linspace(-math.pi / 2, math.pi / 2, 12)[1:-1]
+    if capsule:
+        profile = [(math.cos(theta), math.sin(theta) * cap + math.copysign(height - cap, theta))
+                   for theta in steps]
+        if height > cap:
+            profile[5:5] = [(1, cap - height), (1, height - cap)]
+    else:
+        profile = [(math.cos(theta), math.sin(theta) * height) for theta in steps]
+    angles = np.arange(18) * math.tau / 18
+    x, y = width * np.cos(angles), depth * np.sin(angles)
+    rings = [np.array([x * radius, y * radius, np.full(x.size, z)]).T + center
+             for radius, z in profile]
+    faces = [np.array([a[i - 1], a[i], b[i], b[i - 1]]) for a, b in zip(rings, rings[1:]) for i in range(x.size)]
+    low, high = center - [0, 0, height], center + [0, 0, height]
+    for i in range(x.size):
+        faces.extend((np.array([low, rings[0][i], rings[0][i - 1]]),
+                      np.array([high, rings[-1][i - 1], rings[-1][i]])))
+    return faces
+
+
+def _cone(center, size):
+    ring = _cylinder(center, size)[0][::-1]
+    tip = center + [0, 0, size[2] / 2]
+    return [ring[::-1], *(np.array([ring[i - 1], ring[i], tip]) for i in range(len(ring)))]
+
+
+def _torus(center, size):
+    u = np.arange(24)[:, None] * math.tau / 24
+    v = np.arange(12)[None, :] * math.tau / 12
+    radius = .36 + .14 * np.cos(v)
+    points = np.stack((size[0] * np.cos(u) * radius, size[1] * np.sin(u) * radius,
+                       np.broadcast_to(size[2] * .5 * np.sin(v), (24, 12))), axis=-1) + center
+    return [points[[i - 1, i, i, i - 1], [j - 1, j - 1, j, j]]
+            for i in range(24) for j in range(12)]
+
+
+def _part_rotation(part):
+    if not (part.rx or part.ry or part.rz):
+        return None
+    x, y, z = np.radians((part.rx, part.ry, part.rz))
+    cx, cy, cz = np.cos((x, y, z))
+    sx, sy, sz = np.sin((x, y, z))
+    return np.array([[cz*cy, cz*sy*sx - sz*cx, cz*sy*cx + sz*sx],
+                     [sz*cy, sz*sy*sx + cz*cx, sz*sy*cx - cz*sx],
+                     [-sy, cy*sx, cy*cx]])
+
+
 def _primitives(part):
     center = np.array(part.position)
     size = part.width, part.depth, part.height
     color = QColor(part.color)
     if part.shape == "sphere":
         return []
+    if part.shape in {"ellipsoid", "capsule"}:
+        return [(face, color) for face in _rounded(center, size, capsule=part.shape == "capsule")]
+    if part.shape == "cone":
+        return [(face, color) for face in _cone(center, size)]
+    if part.shape == "torus":
+        return [(face, color) for face in _torus(center, size)]
+    if part.shape == "wedge":
+        points = _WEDGE * (np.asarray(size) / 2) + center
+        return [(points[list(face)], color) for face in _WEDGE_FACES]
     if part.shape == "cylinder":
         return [(face, color) for face in _cylinder(center, size)]
     if part.shape == "fan":
@@ -221,6 +283,8 @@ class SceneCanvas(OrbitCanvas):
             dimensions = np.array((part.width, part.depth, part.height))
             if part.shape == "sphere":
                 dimensions[:] = part.width
+            elif (rotation := _part_rotation(part)) is not None:
+                dimensions = np.abs(rotation) @ dimensions
             center = np.array(part.position)
             center[2] += part.layer * self.exploded
             upper.append(center + dimensions / 2)
@@ -239,7 +303,7 @@ class SceneCanvas(OrbitCanvas):
             self.exploded = scene.separated
             self.visible_parts = None
             self.isolated = None
-            self.orientation = (-62, 39) if any(part.layer for part in scene.parts) else (-62, 51)
+            self.orientation = scene.view or ((-62, 39) if any(part.layer for part in scene.parts) else (-62, 51))
         self.grab = self.grab_pose = None
         self.parts = {part.id: part for part in scene.parts}
         self.mesh = []
@@ -261,7 +325,11 @@ class SceneCanvas(OrbitCanvas):
                     self.solid_mesh_ids.add(part.id)
             else:
                 faces = _primitives(part)
+            rotation = _part_rotation(part)
+            center = np.asarray(part.position)
             for face, color in faces:
+                if rotation is not None:
+                    face = (face - center) @ rotation.T + center
                 normal = np.cross(face[1] - face[0], face[2] - face[0])
                 length = float(np.linalg.norm(normal))
                 if length:

@@ -8,10 +8,10 @@ from dataclasses import dataclass, replace
 
 from core.reference_models import ASSETS
 
-SHAPES = ("sphere", "box", "board", "chip", "cylinder", "connector", "area",
+SHAPES = ("sphere", "ellipsoid", "capsule", "cone", "torus", "wedge", "box", "board", "chip", "cylinder", "connector", "area",
           "heat-spreader", "substrate", "die", "contact-array", "bracket", "fan", "heatsink", "header", "passive-bank")
 PRESETS = ("pcb", "esp32", "framework-card", "hardware", "cpu", "gpu", "motherboard", "ram", "ssd",
-           "system", "floor-plan", "solar-system", "atom", "pyramid")
+           "system", "floor-plan", "solar-system", "atom", "pyramid", "human-hand")
 ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,39}")
 HEX = re.compile(r"#[0-9a-fA-F]{6}")
 
@@ -32,6 +32,9 @@ class Part:
     layer: float = 0
     reference: str = ""
     asset: str = ""
+    rx: float = 0
+    ry: float = 0
+    rz: float = 0
 
     @property
     def position(self):
@@ -60,6 +63,7 @@ class Scene:
     stages: bool = False
     mesh: tuple[str, tuple] | None = None
     meshes: tuple[tuple[str, tuple], ...] = ()
+    view: tuple[float, float] | None = None
 
 
 def _ring(radius, tilt=0.0):
@@ -345,10 +349,45 @@ def _teaching(name):
                  guides=(base + (base[0],), *((point, apex) for point in base)))
 
 
+def _human_hand():
+    def segment(ident, label, a, b, width, color, detail):
+        dx, dy, dz = (end - start for start, end in zip(a, b))
+        center = tuple((start + end) / 2 for start, end in zip(a, b))
+        tilt = -math.degrees(math.atan2(math.hypot(dx, dy), dz))
+        turn = math.degrees(math.atan2(dy, dx)) - 90
+        return Part(ident, label, *center, "capsule", width, width * .84,
+                    math.dist(a, b) + width * .55, color, detail, rx=tilt, rz=(turn + 180) % 360 - 180)
+
+    parts = [
+        Part("wrist", "Wrist", 0, -1.95, -.07, "capsule", 1.69, .65, 1.55, "#ba805f",
+             "The wrist connects the hand to the forearm.", rx=-90),
+        Part("palm", "Palm", 0, -.42, -.03, "ellipsoid", 2.82, 3.16, .86, "#cd9573",
+             "The metacarpal bones form the main structure of the palm."),
+        Part("thumb-base", "Thumb base", -.87, -.62, .015, "ellipsoid", 1.18, 1.96, .83, "#ca9270",
+             "The thumb's metacarpal joins the wrist at a joint that helps the thumb oppose the fingers.", rz=32),
+    ]
+    fingers = (
+        ("index", ((-.91, .60, .04), (-1.10, 1.73, .10), (-1.19, 2.55, .12), (-1.23, 3.16, .08)), .62),
+        ("middle", ((-.23, .80, .04), (-.29, 2.05, .11), (-.31, 2.96, .13), (-.31, 3.63, .09)), .65),
+        ("ring", ((.44, .72, .03), (.52, 1.88, .08), (.63, 2.70, .12), (.70, 3.27, .08)), .61),
+        ("little", ((1.03, .41, .01), (1.23, 1.35, .05), (1.38, 2.02, .08), (1.47, 2.48, .04)), .49),
+        ("thumb", ((-1.14, -.58, .02), (-1.85, .05, .08), (-2.34, .75, .09)), .72),
+    )
+    for name, joints, width in fingers:
+        labels = ("proximal", "distal") if name == "thumb" else ("proximal", "middle", "distal")
+        for index, (label, a, b) in enumerate(zip(labels, joints, joints[1:])):
+            parts.append(segment(f"{name}-{label}", f"{name.title()} · {label} phalanx",
+                                 a, b, width * (1 - .11 * index), ("#ce9473", "#dba682", "#e5b18e")[index],
+                                 f"The {label} phalanx is a bone in the {name} digit. This model marks its position on the outer hand."))
+    return Scene("Human hand · anatomy overview",
+                 "Illustrative hand with five digits. Select the palm, wrist or a finger segment to inspect it.",
+                 tuple(parts), view=(-90, 73))
+
+
 def preset(name):
     factory = {"pcb": _pcb, "esp32": _esp32, "framework-card": _framework_card, "hardware": _hardware, "cpu": _cpu, "gpu": _gpu,
                "motherboard": _motherboard, "ram": lambda: _module(False), "ssd": lambda: _module(True),
-               "system": _system, "floor-plan": _floor}.get(name)
+               "system": _system, "floor-plan": _floor, "human-hand": _human_hand}.get(name)
     return factory() if factory else _teaching(name)
 
 
@@ -394,10 +433,12 @@ def _part(item, previous):
     asset = _text(item, "asset", old.asset, 40)
     if asset and asset not in ASSETS:
         raise ValueError("Choose a known engineering reference asset.")
+    rotation = [_number(item.get(axis, getattr(old, axis)), -360, 360, axis)
+                for axis in ("rx", "ry", "rz")]
     return Part(ident, _text(item, "label", old.label, 64) or ident, *coords, raw_shape,
                 *dimensions, color, _text(item, "detail", old.detail, 600),
                 _number(item.get("layer", old.layer), -10, 10, "Exploded offset"),
-                _text(item, "reference", old.reference, 40), asset)
+                _text(item, "reference", old.reference, 40), asset, *rotation)
 
 
 def _link(item, previous):
@@ -428,6 +469,11 @@ class SceneState:
         with self._lock:
             return self._scene
 
+    @property
+    def revision(self):
+        with self._lock:
+            return self._revision
+
     def _commit(self, scene):
         self._revision += 1
         self._scene = replace(scene, revision=self._revision)
@@ -456,8 +502,10 @@ class SceneState:
             self._remember()
             return self._commit(scene)
 
-    def apply(self, data):
+    def apply(self, data, *, expected_revision=None):
         with self._lock:
+            if expected_revision is not None and expected_revision != self._revision:
+                raise ValueError("The workspace changed while I built the model. Try the request again.")
             operation = data.get("operation", "replace")
             if operation not in {"replace", "update"}:
                 raise ValueError("Choose replace, update, or inspect.")
