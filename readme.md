@@ -1,6 +1,8 @@
 # JARVIS for Windows · MARK LV
 
-This is a customized Windows build of [MARK LV by FatihMakes](https://github.com/FatihMakes/Mark-LV). It adds local voice, hand-controlled briefings, an Android device hub, and local Windows integrations. The original [CC BY-NC 4.0 license](LICENSE) and third-party asset notices are included.
+Maintained by [@abohasanmater97-netizen](https://github.com/abohasanmater97-netizen).
+
+JARVIS for Windows adds local voice, hand-controlled briefings, an Android device hub, and Windows integrations.
 
 ## Windows personal-assistant upgrade
 
@@ -170,8 +172,6 @@ On Windows the **JARVIS** desktop shortcut opens Gemini Live with the phone dash
 - **Phone control.** Run `"Start JARVIS.cmd" --remote` from Command Prompt or `py -3.13 main.py --local --remote` from PowerShell. Use **Remote Control** in the desktop HUD to pair a phone on the same private Wi-Fi. Trust the locally generated HTTPS certificate on the phone if its browser requires it for microphone access. For local mode, tap the microphone again when finished speaking. Commands run on your awake, running PC. Away-from-home access requires a private connection such as a VPN. Keep the desktop-control dashboard private.
 - **SMS, calls and call notes.** Supply `MARK_LV_TWILIO_ACCOUNT_SID`, `MARK_LV_TWILIO_AUTH_TOKEN` and `MARK_LV_TWILIO_NUMBER` from your Twilio account. The app can request outbound SMS or calls that speak a supplied message, with on-screen confirmation. WhatsApp opens a prefilled draft addressed by phone number. For incoming calls, run `py -3.13 -m uvicorn telephony_app:app --host 127.0.0.1 --port 8002` with the same environment and an HTTPS reverse proxy dedicated to this service. Set `MARK_LV_TWILIO_PUBLIC_URL` to its public origin and your Twilio number's POST webhook to `/phone/incoming`. The service identifies itself, takes a message, asks about a callback and saves the speech transcripts on the PC. It is a message-taking service. `MARK_LV_TWILIO_LANGUAGE` defaults to `en-GB`. [Twilio Voice webhooks](https://www.twilio.com/docs/usage/webhooks/voice-webhooks)
 - **Consult another AI.** Ask JARVIS to write and send a specific question to Gemini, your local model, or OpenAI. Gemini uses your configured key. OpenAI needs `MARK_LV_OPENAI_API_KEY` and `MARK_LV_OPENAI_MODEL`. Hosted providers apply their own quotas and billing. [OpenAI API billing](https://developers.openai.com/api/docs/guides/production-best-practices)
-
-> 📺 **[Watch the full setup video on YouTube](https://www.youtube.com/@FatihMakes)**
 
 A real-time voice AI that can hear, see, speak, and control your computer — on any OS. Supports Windows, macOS, and Linux. Built on the Gemini Live API for native audio streaming, delivering zero subscriptions and total digital autonomy.
 
@@ -552,19 +552,6 @@ Your voice is streamed to Google's Gemini Live API while a session is open; that
 
 ---
 
-## ⚠️ License
+## License and credits
 
-Personal and non-commercial use only.
-Licensed under **[Creative Commons BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)**.
-
----
-
-## 👤 Connect with the Creator
-
-Engineered by a developer building a real-world JARVIS-style assistant.
-⭐ **Star the repository to support the journey to Mark 100.**
-
-| Platform | Link |
-| --- | --- |
-| YouTube | [@FatihMakes](https://www.youtube.com/@FatihMakes) |
-| Instagram | [@fatihmakes](https://www.instagram.com/fatihmakes) |
+This Windows build adapts [MARK LV by FatihMakes](https://github.com/FatihMakes/Mark-LV). It is shared for non-commercial use under [CC BY-NC 4.0](LICENSE). Third-party assets retain their listed licenses.
