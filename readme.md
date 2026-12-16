@@ -443,9 +443,11 @@ It is held in memory only, deliberately: writing it to disk would make a fresh l
 
 ## Quick start on Windows
 
-Clone this repository, open its folder in PowerShell, and run the following with Python 3.13 and Ollama installed.
+Run these commands in PowerShell with Git, Python 3.13 and Ollama installed.
 
 ```powershell
+git clone https://github.com/abohasanmater97-netizen/jarvis-mark-lv.git
+cd jarvis-mark-lv
 py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-personal.txt
 ollama pull qwen3.5:2b
