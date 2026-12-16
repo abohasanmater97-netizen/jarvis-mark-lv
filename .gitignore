@@ -1,0 +1,64 @@
+# ── MARK LV — what never belongs in the repository ──────────────────────────
+# Everything listed here is created by the app on first run. A fresh clone with
+# none of it present boots straight to the setup screen, which is the intended
+# first experience — so nothing here needs to be committed, and some of it must
+# never be.
+
+# Keep only code and the shareable example in the configuration directory.
+/config/*
+!/config/__init__.py
+!/config/jarvis.ico
+!/config/personal.example.json
+
+# Account credentials and encryption keys.
+token*.json
+client_secret*.json
+*credentials*.json
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Keep only the implementation in the local memory directory.
+/memory/*
+!/memory/__init__.py
+!/memory/config_manager.py
+!/memory/memory_manager.py
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.session
+
+# ── Python build noise ────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# ── Virtual environments ──────────────────────────────────────────────────────
+.venv/
+venv/
+env/
+ENV/
+
+# ── Editors and operating systems ─────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── Runtime output ────────────────────────────────────────────────────────────
+*.log
+logs/
+downloads/
+screenshots/
+outputs/

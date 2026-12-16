@@ -1,0 +1,14 @@
+{
+  "projects": ["."],
+  "school_calendar": "",
+  "imap_host": "",
+  "imap_user": "",
+  "poll_minutes": 0,
+  "alert_method": "",
+  "alert_number": "",
+  "owner_phone_number": "",
+  "native_windows": false,
+  "windows_sources": [],
+  "windows_start_pages": [],
+  "dashboard_port": 8000
+}

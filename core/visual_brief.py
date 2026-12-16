@@ -1,0 +1,513 @@
+"""Collect an answer, attributed media and public source excerpts for the dashboard."""
+
+from __future__ import annotations
+
+import html
+import re
+import threading
+import time
+from dataclasses import dataclass, replace
+from queue import Empty, Queue
+from textwrap import shorten
+from urllib.parse import quote, unquote, urlsplit
+
+import requests
+
+from memory.config_manager import get_visual_brief_enabled, save_visual_brief_enabled
+
+_COMMONS = "https://commons.wikimedia.org/w/api.php"
+_MEDIA_HOST = "upload.wikimedia.org"
+_NASA_MEDIA_HOST = "images-assets.nasa.gov"
+_HEADERS = {"User-Agent": "JARVIS-Visual-Briefing/1.0 (personal desktop assistant; Mark-LV)"}
+_BOT_NAME = re.compile(r"^(?:hey\s+)?jarvis[ ,:]+", re.IGNORECASE)
+_ACTION = re.compile(
+    r"^(?:(?:please|can you|could you|would you)\s+)*(?:open|close|run|start|stop|watch|play|turn|send|"
+    r"write|type|call|record|delete|save|remind|create|build|move|click|mute|install|schedule|"
+    r"project|connect|show (?:me )?(?:my|the current|a 3d|a map|the hud)|what (?:did the (?:caller|last caller)|is on|are my)|"
+    r"what's (?:on|in) my)\b", re.IGNORECASE,
+)
+_INFORMATION = re.compile(
+    r"^(?:(?:please|can you|could you|would you)\s+)*(?:what|when|where|which|who|why|how|"
+    r"explain|describe|compare|define|research|find information|search|tell me about|give me an overview|"
+    r"is|are|does|do|شو|ما|ماذا|كيف|لماذا|اشرح|قارن|ابحث)\b", re.IGNORECASE,
+)
+_PERSONAL = re.compile(
+    r"\b(?:my|mine|our|ours|private|password|passcode|credential|school account|access token|"
+    r"call notes|screen capture)\b|(?:https?://|[A-Z]:[\\/]|[\w.+-]+@\w+\.|\.(?:pdf|docx|xlsx|csv)\b|"
+    r"\+?\d[\d ()-]{7,}\d)|(?:شاشتي|حسابي|بريدي|هاتفي|رقمي|ملفاتي)",
+    re.IGNORECASE,
+)
+_QUESTION_PREFIX = re.compile(
+    r"^(?:(?:please|can you|could you|would you)\s+)*(?:search (?:the web )?for|tell me about|"
+    r"give me an overview of|explain(?: to me)?|describe|define|research|what (?:is|are)|"
+    r"what(?:'|’)s|what causes|how (?:do|does|did|is|are)|why (?:do|does|is|are)|where (?:is|are))\s+", re.IGNORECASE,
+)
+_SPACE = re.compile(
+    r"\b(?:nasa|space|solar|spacecraft|shuttle|rocket|astronaut|planet|planetary|moon|lunar|"
+    r"mars|jupiter|saturn|venus|aurora|northern lights|southern lights|iss|hubble|webb|"
+    r"perseverance|asteroid|comet|galaxy|galaxies)\b", re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True)
+class Source:
+    title: str
+    excerpt: str
+    url: str
+
+
+@dataclass(frozen=True)
+class Asset:
+    title: str
+    credit: str
+    source: str
+    image: bytes = b""
+    video: str = ""
+
+
+@dataclass(frozen=True)
+class Brief:
+    number: int
+    title: str
+    summary: tuple[str, ...]
+    sources: tuple[Source, ...] = ()
+    images: tuple[Asset, ...] = ()
+    clips: tuple[Asset, ...] = ()
+    status: str = ""
+    alongside: bool = False
+    answer: str = ""
+
+
+def _plain(value):
+    cleaned = re.sub(r"<[^>]{1,350}>", "", str(value or ""))
+    return " ".join(html.unescape(cleaned).split())
+
+
+def _question(text):
+    return _BOT_NAME.sub("", str(text or "").strip(), count=1).strip()
+
+
+def information_request(text):
+    query = _question(text)
+    if len(query) < 9 or query.startswith("/") or _ACTION.match(query):
+        return False
+    return bool(_INFORMATION.match(query) or (len(query) >= 14 and query.endswith(("?", "؟"))))
+
+
+def _public_topic(text):
+    query = _question(text)
+    if not query or _PERSONAL.search(query) or len(query) > 200:
+        return ""
+    query = _QUESTION_PREFIX.sub("", query, count=1).strip(" ?؟.!،")
+    query = re.sub(r"\s+(?:please|and show me (?:pictures|images|videos?)(?: of it)?)$", "", query, flags=re.IGNORECASE)
+    query = re.sub(r"^(?:a|an|the)\s+", "", query, flags=re.IGNORECASE)
+    return " ".join(query.split()[:16])[:128]
+
+
+def _summary(text):
+    text = re.sub(r"\[([^\]]{1,150})\]\(https?://[^)]+\)", r"\1", str(text or "")[:4000])
+    text = re.sub(r"https?://\S+", "", text)
+    text = re.sub(r"[\x60*#]", "", text)
+    summaries = []
+    for paragraph in re.split(r"\n+", text):
+        line = re.sub(r"^\s*(?:[-•]|\d+[.)])\s+", "", paragraph).strip()
+        if not line:
+            continue
+        sentences = re.split(r"(?<=[.!?؟])\s+(?=[A-ZÀ-ÖØ-Þ\u0600-\u06ff])", line)
+        block = ""
+        for sentence in sentences:
+            if block and len(block) + len(sentence) > 290:
+                summaries.append(_plain(block)[:420])
+                block = ""
+            block = (block + " " + sentence).strip()
+        if block:
+            summaries.append(_plain(block)[:420])
+    return tuple(dict.fromkeys(summaries))[:4]
+
+
+def substantive_answer(text):
+    answer = str(text or "").strip().casefold()
+    if not answer:
+        return False
+    return not (len(answer) < 140 and answer.startswith(
+        ("i'll look", "i’ll look", "let me check", "let me look", "i'll search", "i’m checking", "i'm checking")
+    ))
+
+
+def _valid_link(value, host=None):
+    try:
+        url = urlsplit(str(value or ""))
+    except ValueError:
+        return False
+    return bool(url.scheme in ({"https"} if host else {"https", "http"})
+                and url.hostname and not url.username and not url.password
+                and (host is None or url.hostname == host))
+
+
+def _api(session, **parameters):
+    response = session.get(_COMMONS, params={"action": "query", "format": "json", "formatversion": 2, **parameters},
+                           timeout=(3.5, 6))
+    response.raise_for_status()
+    result = response.json()
+    if "error" in result:
+        raise ValueError("Wikimedia search is unavailable.")
+    pages = result.get("query", {}).get("pages", [])
+    return sorted(pages, key=lambda page: page.get("index", 99))
+
+
+def _attribution(page, info):
+    title = _plain(page["title"].removeprefix("File:").rsplit(".", 1)[0].replace("_", " "))[:155]
+    metadata = info.get("extmetadata", {})
+    credit = _plain(metadata.get("Artist", {}).get("value"))[:105]
+    licence = _plain(metadata.get("LicenseShortName", {}).get("value"))[:65]
+    if not licence:
+        return None
+    url = info.get("descriptionurl")
+    if not _valid_link(url, "commons.wikimedia.org"):
+        url = "https://commons.wikimedia.org/wiki/" + quote(page["title"].replace(" ", "_"), safe=":")
+    return Asset(title, " · ".join(filter(None, (credit, licence))), url)
+
+
+def _thumbnail(session, url):
+    if not _valid_link(url):
+        return b""
+    host = urlsplit(url).hostname
+    trusted_preview = host == "external-content.duckduckgo.com" or re.fullmatch(r"tse?[1-4]\.mm\.bing\.net", host)
+    if not _valid_link(url, host) or (host not in {_MEDIA_HOST, _NASA_MEDIA_HOST} and not trusted_preview):
+        return b""
+    with session.get(url, timeout=(3, 6), stream=True, allow_redirects=False) as response:
+        mime = response.headers.get("Content-Type", "").lower().split(";")[0]
+        if response.status_code != 200 or mime not in {"image/jpeg", "image/png", "image/webp", "image/gif"}:
+            return b""
+        data = bytearray()
+        for chunk in response.iter_content(32768):
+            data.extend(chunk)
+            if len(data) > 1_500_000:
+                return b""
+        return bytes(data)
+
+
+def public_images(query):
+    images = []
+    with requests.Session() as session:
+        session.headers.update(_HEADERS)
+        if _SPACE.search(query):
+            try:
+                for item in _nasa_results(session, query, "image"):
+                    urls = (_nasa_url(link.get("href")) for link in item.get("links", []) if link.get("rel") == "preview")
+                    preview = next((url for url in urls if url), "")
+                    image = _thumbnail(session, preview)
+                    asset = _nasa_asset(item)
+                    if image and asset:
+                        images.append(replace(asset, image=image))
+                    if len(images) >= 2:
+                        return tuple(images)
+            except (requests.RequestException, ValueError, TypeError):
+                pass
+        try:
+            pages = _api(session, generator="search", gsrnamespace=6, gsrlimit=5,
+                         gsrsearch=query + " filetype:bitmap", prop="imageinfo", iiprop="url|mime|extmetadata",
+                         iiurlwidth=500)
+        except (requests.RequestException, ValueError):
+            pages = []
+        for page in pages:
+            info = (page.get("imageinfo") or [{}])[0]
+            asset = _attribution(page, info)
+            if asset is None:
+                continue
+            try:
+                picture = _thumbnail(session, info.get("thumburl"))
+            except requests.RequestException:
+                continue
+            if picture and all(item.image != picture for item in images):
+                images.append(replace(asset, image=picture))
+            if len(images) == 2:
+                break
+        if len(images) < 2:
+            from actions.web_search import _get_ddgs
+
+            try:
+                with _get_ddgs()(timeout=6) as lookup:
+                    for hit in lookup.images(query, max_results=5):
+                        source = hit.get("url")
+                        title = _plain(hit.get("title"))[:150]
+                        if not title or not _valid_link(source):
+                            continue
+                        try:
+                            preview = _thumbnail(session, hit.get("thumbnail"))
+                        except requests.RequestException:
+                            continue
+                        if preview and all(item.source != source and item.image != preview for item in images):
+                            host = urlsplit(source).hostname.removeprefix("www.")
+                            images.append(Asset(title, f"Search preview · {host}", source, preview))
+                        if len(images) >= 2:
+                            break
+            except Exception:
+                pass
+    return tuple(images)
+
+
+def _nasa_results(session, query, kind):
+    match = _SPACE.search(query)
+    terms = dict.fromkeys((query, match.group(0).casefold() if match else query))
+    for term in terms:
+        search = session.get("https://images-api.nasa.gov/search",
+                             params={"q": term, "media_type": kind, "page_size": 4}, timeout=(3, 5))
+        search.raise_for_status()
+        items = search.json().get("collection", {}).get("items", [])
+        if items:
+            return items
+    return []
+
+
+def _nasa_url(url):
+    if not isinstance(url, str):
+        return ""
+    # NASA's asset manifest may advertise HTTP for its HTTPS media host.
+    url = url.replace("http://images-assets.nasa.gov/", "https://images-assets.nasa.gov/", 1)
+    return url if _valid_link(url, _NASA_MEDIA_HOST) else ""
+
+
+def _nasa_asset(item):
+    metadata = (item.get("data") or [{}])[0]
+    ident = metadata.get("nasa_id")
+    if not ident:
+        return None
+    author = _plain(metadata.get("photographer") or metadata.get("secondary_creator"))[:95]
+    credit = " · ".join(filter(None, (author, "NASA Image and Video Library")))
+    return Asset(_plain(metadata.get("title"))[:155], credit, "https://images.nasa.gov/details/" + quote(ident, safe=""))
+
+
+def _nasa_clips(query):
+    clips = []
+    with requests.Session() as session:
+        session.headers.update(_HEADERS)
+        for item in _nasa_results(session, query, "video"):
+            asset = _nasa_asset(item)
+            manifest = _nasa_url(item.get("href"))
+            if not asset or not manifest:
+                continue
+            try:
+                response = session.get(manifest, timeout=(3, 5), allow_redirects=False)
+                if response.status_code != 200:
+                    continue
+                variants = [safe for url in response.json() if (safe := _nasa_url(url))]
+            except (requests.RequestException, ValueError):
+                continue
+            clip = next((url for suffix in ("~preview.mp4", "~small.mp4")
+                         for url in variants if urlsplit(url).path.casefold().endswith(suffix)), "")
+            if clip:
+                clips.append(replace(asset, video=clip))
+            if len(clips) == 2:
+                break
+    return tuple(clips)
+
+
+def public_clips(query):
+    if _SPACE.search(query):
+        try:
+            space_clips = _nasa_clips(query)
+        except (requests.RequestException, ValueError, TypeError):
+            space_clips = ()
+        if space_clips:
+            return space_clips
+    clips = []
+    with requests.Session() as session:
+        session.headers.update(_HEADERS)
+        fields = {"prop": "imageinfo", "iiprop": "url|size|mime|extmetadata"}
+        try:
+            pages = _api(session, generator="search", gsrnamespace=6, gsrlimit=4,
+                         gsrsearch=query + " filetype:video", **fields)
+        except (requests.RequestException, ValueError):
+            pages = []
+        if not pages:
+            from actions.web_search import _get_ddgs
+
+            try:
+                with _get_ddgs()(timeout=6) as lookup:
+                    hits = lookup.text(f"{query} site:commons.wikimedia.org/wiki/File: webm", max_results=6)
+            except Exception:
+                hits = []
+            titles = []
+            for hit in hits:
+                href = hit.get("href")
+                if _valid_link(href, "commons.wikimedia.org"):
+                    path = unquote(urlsplit(href).path)
+                    if path.startswith("/wiki/File:") and path.lower().endswith((".webm", ".ogv", ".mp4")):
+                        titles.append(path.removeprefix("/wiki/").replace("|", ""))
+            if titles:
+                pages = _api(session, titles="|".join(dict.fromkeys(titles)), **fields)
+        for page in pages:
+            info = (page.get("imageinfo") or [{}])[0]
+            url = info.get("url")
+            if info.get("mime") not in {"video/webm", "video/ogg", "video/mp4"} or not _valid_link(url, _MEDIA_HOST):
+                continue
+            asset = _attribution(page, info)
+            if asset is None:
+                continue
+            if 0 < info.get("size", 0) <= 24_000_000:
+                clips.append(replace(asset, video=url))
+            elif not clips:
+                # Limit derivative lookups. The full file can be much larger than the preview.
+                try:
+                    videos = _api(session, titles=page["title"], prop="videoinfo", viprop="derivatives")
+                    variants = next(iter(videos), {}).get("videoinfo", [{}])[0].get("derivatives", [])
+                    candidate = next((item["src"] for item in variants
+                                      if str(item.get("type", "")).startswith("video/webm")
+                                      and isinstance(item.get("width"), int) and 240 <= item["width"] <= 640
+                                      and _valid_link(item.get("src"), _MEDIA_HOST)), "")
+                    if candidate:
+                        clips.append(replace(asset, video=candidate))
+                except (requests.RequestException, ValueError, IndexError):
+                    continue
+            if len(clips) == 2:
+                break
+    return tuple(clips)
+
+
+def public_sources(query):
+    from actions.web_search import _get_ddgs
+
+    sources = []
+    hosts = set()
+    words = set(re.findall(r"[\w]{3,}", query.casefold())) - {"and", "the", "about", "what", "does", "how"}
+    with _get_ddgs()(timeout=6) as lookup:
+        for term in (query, query + " overview"):
+            try:
+                hits = lookup.text(term, max_results=7)
+            except Exception:
+                hits = []
+            for hit in hits:
+                url = str(hit.get("href", ""))
+                title, excerpt = _plain(hit.get("title")), _plain(hit.get("body"))
+                subject = f"{title} {excerpt}".casefold()
+                if not _valid_link(url) or not title or not excerpt or (words and not any(word in subject for word in words)):
+                    continue
+                host = urlsplit(url).hostname.removeprefix("www.")
+                if host in hosts:
+                    continue
+                hosts.add(host)
+                sources.append(Source(shorten(title, width=145, placeholder="…"),
+                                      shorten(excerpt, width=240, placeholder="…"), url))
+                if len(sources) == 3:
+                    break
+            if len(sources) >= 2:
+                break
+    return tuple(sources)
+
+
+class VisualBriefs:
+    """Publish immediately, then enrich the latest briefing without blocking the assistant."""
+
+    def __init__(self, publish):
+        self._publish = publish
+        self._lock = threading.RLock()
+        self._work = threading.Condition(self._lock)
+        self._revision = 0
+        self._last_reset = 0
+        self._pending = None
+        self._worker = None
+        self._closed = False
+        self._enabled = bool(get_visual_brief_enabled())
+
+    @property
+    def enabled(self):
+        with self._lock:
+            return self._enabled
+
+    @property
+    def revision(self):
+        with self._lock:
+            return self._revision
+
+    def configure(self, enabled):
+        with self._lock:
+            save_visual_brief_enabled(enabled)
+            self._enabled = enabled
+            if not enabled:
+                self.invalidate()
+
+    def invalidate(self, *, artifact=False):
+        with self._lock:
+            self._revision += 1
+            if not artifact:
+                self._last_reset = self._revision
+            self._pending = None
+
+    def shutdown(self):
+        with self._lock:
+            self.invalidate()
+            self._closed = True
+            self._work.notify_all()
+
+    def present(self, question, answer="", *, revision=None, manual=False):
+        question = _question(question)
+        answer = str(answer or "").strip()
+        summary = _summary(answer)
+        if not question or (not manual and (not summary or not information_request(question))):
+            return False
+        if not manual and answer.casefold().startswith(
+            ("the request failed", "ollama http error", "unknown command", "i didn't hear any speech")
+        ):
+            return False
+        topic = _public_topic(question)
+        with self._lock:
+            stale = revision is not None and revision < self._last_reset
+            if self._closed or (not manual and not self._enabled) or stale:
+                return False
+            alongside = revision is not None and revision != self._revision
+            self.invalidate()
+            title = question.strip(" ?.؟")[:120]
+            status = "Looking up public sources and media…" if topic else ""
+            if not topic and not summary:
+                status = "Ask a question here for a briefing with your local context."
+            initial = Brief(self._revision, title, summary, status=status, alongside=alongside, answer=answer)
+            self._publish(initial)
+            if topic:
+                self._pending = (initial, topic)
+                if self._worker is None:
+                    self._worker = threading.Thread(target=self._run, name="visual-brief", daemon=True)
+                    self._worker.start()
+                self._work.notify()
+            return True
+
+    def _run(self):
+        while True:
+            with self._work:
+                self._work.wait_for(lambda: self._pending is not None or self._closed)
+                if self._closed:
+                    return
+                brief, topic = self._pending
+                self._pending = None
+            results = Queue()
+
+            def fetch(field, find, search_topic=topic, output=results):
+                try:
+                    value = find(search_topic)
+                except Exception:
+                    value = None
+                output.put((field, value))
+
+            lookups = (("sources", public_sources), ("images", public_images), ("clips", public_clips))
+            for field, find in lookups:
+                threading.Thread(target=fetch, args=(field, find), name=f"brief-{field}", daemon=True).start()
+            fields = {}
+            deadline = time.monotonic() + 23
+            received = 0
+            while received < len(lookups) and time.monotonic() < deadline:
+                try:
+                    field, value = results.get(timeout=.3)
+                except Empty:
+                    if self._closed:
+                        return
+                    continue
+                received += 1
+                if value is not None:
+                    fields[field] = value
+                with self._lock:
+                    if brief.number == self._revision and not self._closed:
+                        self._publish(replace(brief, **fields))
+            with self._lock:
+                if brief.number == self._revision and not self._closed:
+                    status = "" if fields.get("sources") else "Public source excerpts are unavailable for this topic."
+                    self._publish(replace(brief, **fields, status=status))

@@ -1,0 +1,178 @@
+"""Desktop HUD projection and hands-free pointer control."""
+
+from __future__ import annotations
+
+import sys
+import time
+
+from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtGui import QCursor, QPixmap
+from PyQt6.QtWidgets import QApplication, QLabel, QPushButton, QProgressBar, QVBoxLayout, QWidget
+
+from core.viewport import GestureCamera
+
+
+def screens():
+    primary = QApplication.primaryScreen()
+    return sorted(QApplication.screens(), key=lambda screen: (screen != primary, screen.name()))
+
+
+def pointer_position(movement, previous, position, bounds, relative):
+    x, y, width, height = bounds
+    if movement is None:
+        return position
+    if relative:
+        if previous is None:
+            return position
+        px = position[0] + (movement[0] - previous[0]) * width * 1.65
+        py = position[1] + (movement[1] - previous[1]) * height * 1.65
+    else:
+        px = x + (movement[0] - .12) / .76 * (width - 1)
+        py = y + (movement[1] - .12) / .76 * (height - 1)
+    return round(max(x, min(x + width - 1, px))), round(max(y, min(y + height - 1, py)))
+
+
+class GesturePointer(QWidget):
+    def __init__(self, screen, camera_id, relative=False, parent=None):
+        super().__init__(parent, Qt.WindowType.Tool | Qt.WindowType.WindowStaysOnTopHint)
+        self.setWindowTitle("JARVIS Air Mouse" if not relative else "JARVIS Virtual Touchpad")
+        self.setStyleSheet("background:#06131a;color:#b5eee6")
+        self.relative = relative
+        self.screen_target = screen
+        self.previous = None
+        self.last_click = 0.0
+        self.scroll_delta = 0.0
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        layout = QVBoxLayout(self)
+        self.text = QLabel("Starting camera…")
+        self.text.setWordWrap(True)
+        layout.addWidget(self.text)
+        stop = QPushButton("Stop camera control")
+        stop.clicked.connect(self.close)
+        layout.addWidget(stop)
+        self.resize(295, 125)
+        area = screen.availableGeometry()
+        self.move(area.right() - 310, area.top() + 20)
+        self.worker = GestureCamera(camera_id, self)
+        self.worker.movement.connect(self._move)
+        self.worker.status.connect(self._status)
+        self.watchdog = QTimer(self)
+        self.watchdog.timeout.connect(self._check_stop)
+        self.watchdog.start(75)
+        self.worker.start()
+
+    def _status(self, status):
+        if "Pinch and drag" in status:
+            status = ("Point to move. Tap thumb and index to click. Two pinches scroll. "
+                      "Ctrl+Alt+F10 stops camera control.")
+        self.text.setText(status)
+
+    def _check_stop(self):
+        if self.screen_target not in QApplication.screens():
+            self.close()
+        elif sys.platform == "win32":
+            import ctypes
+
+            pressed = ctypes.windll.user32.GetAsyncKeyState
+            if all(pressed(key) & 0x8000 for key in (0x11, 0x12, 0x79)):
+                self.close()
+
+    def _move(self, event):
+        if self.worker.stop_event.is_set():
+            return
+        from core.desktop_screen import desktop_unlocked
+
+        if not desktop_unlocked():
+            self.previous = None
+            return
+        import pyautogui
+
+        try:
+            if event.pointer is not None:
+                pos = QCursor.pos()
+                area = self.screen_target.geometry()
+                x, y = pointer_position(event.pointer, self.previous, (pos.x(), pos.y()),
+                                        area.getRect(), self.relative)
+                # Keep ordinary PyAutoGUI failsafe corners available to a physical mouse.
+                pyautogui.failSafeCheck()
+                QCursor.setPos(x, y)
+            self.previous = event.pointer
+            if event.select and time.monotonic() - self.last_click > .42:
+                pyautogui.click(_pause=False)
+                self.last_click = time.monotonic()
+            if len(event.pinches) == 2:
+                self.scroll_delta += event.pan[1] * 26
+                steps = int(self.scroll_delta)
+                if steps:
+                    pyautogui.scroll(steps, _pause=False)
+                    self.scroll_delta -= steps
+            else:
+                self.scroll_delta = 0.0
+        except pyautogui.FailSafeException:
+            self.close()
+
+    def closeEvent(self, event):
+        self.worker.stop_event.set()
+        self.watchdog.stop()
+        if self.worker.isRunning():
+            # Keep the thread owner alive while a camera driver finishes reading.
+            self.hide()
+            self.worker.finished.connect(self.deleteLater)
+            event.ignore()
+        else:
+            super().closeEvent(event)
+
+
+class BootStatus(QWidget):
+    def __init__(self, parent):
+        super().__init__(parent, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setStyleSheet(
+            "QWidget{background:#07141b;color:#a9f4e3} QLabel{font-size:15px;padding:10px}"
+            "QProgressBar{border:1px solid #32685e;background:#102831} QProgressBar::chunk{background:#67ddbb}"
+        )
+        layout = QVBoxLayout(self)
+        self.message = QLabel("JARVIS · Starting dashboard")
+        self.progress = QProgressBar()
+        self.progress.setTextVisible(False)
+        layout.addWidget(self.message)
+        layout.addWidget(self.progress)
+        self.resize(350, 82)
+        center = parent.frameGeometry().center()
+        self.move(center.x() - 175, center.y() - 41)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self._advance)
+        self.timer.start(25)
+
+    def _advance(self):
+        value = max(0, self.progress.value()) + 2
+        self.progress.setValue(value)
+        if value >= 100:
+            self.close()
+
+
+class DeskFeed(QLabel):
+    def __init__(self):
+        super().__init__("Starting desk camera…")
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setStyleSheet("background:#07141b;color:#98e7d7")
+
+    def show_frame(self, data):
+        pixmap = QPixmap()
+        if pixmap.loadFromData(data):
+            self.setPixmap(pixmap.scaled(self.size(), Qt.AspectRatioMode.KeepAspectRatio,
+                                         Qt.TransformationMode.SmoothTransformation))
+
+
+def projection(screen, title, canvas, parent):
+    window = QWidget(parent, Qt.WindowType.Tool)
+    window.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+    window.setWindowTitle(title)
+    layout = QVBoxLayout(window)
+    layout.addWidget(canvas, stretch=1)
+    close = QPushButton("Close projected HUD")
+    close.clicked.connect(window.close)
+    layout.addWidget(close)
+    window.setGeometry(screen.availableGeometry())
+    return window

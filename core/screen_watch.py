@@ -1,0 +1,239 @@
+"""Sample each active display and report changes using local image analysis."""
+
+import asyncio
+import os
+import re
+import sys
+import threading
+import time
+
+from core.desktop_screen import desktop_displays, desktop_unlocked, display_name
+from core.desktop_screen import foreground_window, intersection, window_stack
+from core.windows_ocr import WindowsOCR
+
+_INTERVAL = 1.0
+_CLOCK = re.compile(r"\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]m)?", re.IGNORECASE)
+
+
+def _lines(items):
+    visible = {}
+    for item in items:
+        text = " ".join(item.text.split())
+        # Clocks and cursor-sized redraws should not narrate themselves all day.
+        key = _CLOCK.sub("", text).strip().casefold()
+        if key and any(c.isalnum() for c in key):
+            visible.setdefault(key, text[:120])
+    return visible
+
+
+def _change(previous, current):
+    import cv2
+    import numpy as np
+
+    changed = cv2.absdiff(previous, current).max(axis=2) > 20
+    cells = changed.reshape(3, 60, 3, 100).mean(axis=(1, 3))
+    row, col = np.unravel_index(cells.argmax(), cells.shape)
+    if changed.mean() < 0.003 and cells[row, col] < 0.018:
+        return changed.sum() >= 8, ""
+    if (cells > 0.015).sum() >= 5:
+        return True, "across the display"
+    return True, (("at the top ", "in the middle ", "at the bottom ")[row]
+                  + ("left", "of the display", "right")[col])
+
+
+def _display_overlap(display, rect):
+    overlap = intersection(display.bounds, rect) if rect is not None else None
+    return (overlap[2] - overlap[0]) * (overlap[3] - overlap[1]) if overlap else 0
+
+
+def _omit_jarvis(pixels, display, stack):
+    """Mask visible HUD pixels so JARVIS cannot narrate its own activity log."""
+    import numpy as np
+
+    layers = [(intersection(display.bounds, bounds), own) for bounds, own in stack]
+    if not any(bounds and own for bounds, own in layers):
+        return pixels
+    left, top, _, _ = display.bounds
+    mask = np.zeros(pixels.shape[:2], dtype=bool)
+    for bounds, own in reversed(layers):
+        if bounds:
+            x1, y1, x2, y2 = bounds
+            mask[y1 - top:y2 - top, x1 - left:x2 - left] = own
+    filtered = pixels.copy()
+    filtered[mask] = (0, 0, 0, 255)
+    return filtered
+
+
+class _DisplayState:
+    def __init__(self):
+        self.previous = None
+        self.recent_text = {}
+        self.active_window = None
+
+    def inspect(self, pixels, active_window, ocr, runner):
+        import cv2
+
+        handle, title = active_window
+        thumbnail = cv2.resize(pixels[:, :, :3], (300, 180), interpolation=cv2.INTER_AREA)
+        window_changed = self.active_window != active_window
+        changed, area = _change(self.previous, thumbnail) if self.previous is not None else (True, "")
+        if not changed and not window_changed:
+            return "", ""
+
+        visible = None
+        if ocr is not None:
+            try:
+                visible = _lines(runner.run(ocr.read(pixels)))
+            except Exception:
+                # Pixel comparison still works if OCR rejects a frame.
+                pass
+        old_text = self.recent_text
+        if visible is not None or window_changed:
+            self.recent_text = visible or {}
+        self.previous, self.active_window = thumbnail, active_window
+
+        message = spoken = f"Active window is {title[:100]}." if window_changed and handle and title else ""
+        if visible is not None:
+            added = visible.keys() - old_text.keys()
+            removed = old_text.keys() - visible.keys()
+            if added and (not message or len(added) < 5):
+                first = next(value for key, value in visible.items() if key in added)
+                detail = f"Visible text appeared: “{first}”"
+                if len(added) > 1:
+                    detail += f" and {len(added) - 1} more lines"
+                message = f"{message} {detail}.".strip()
+                if not spoken:
+                    spoken = f"New visible text. {first[:75]}"
+            elif removed and not message:
+                return f"{len(removed)} lines of visible text disappeared.", "Some visible text disappeared."
+        if not message and area:
+            message = spoken = f"Visual change {area}."
+        return message, spoken
+
+
+class ScreenWatch:
+    def __init__(self, on_update, on_state):
+        self._on_update = on_update
+        self._on_state = on_state
+        self._lock = threading.Lock()
+        self._session = None
+        self._phase = "off"
+        self._display_count = 0
+
+    def start(self):
+        if sys.platform != "win32":
+            return "Continuous screen watch currently requires Windows."
+        with self._lock:
+            if self._session is not None:
+                return self._status()
+            session = threading.Event()
+            self._session = session
+            self._set_phase("starting")
+            threading.Thread(target=self._run, args=(session,), name="screen-watch", daemon=True).start()
+        return "Starting screen watch. I’ll check every active display once a second until you tell me to stop."
+
+    def stop(self):
+        with self._lock:
+            if self._session is None:
+                return "Screen watch is already off."
+            self._session.set()
+            self._session = None
+            self._set_phase("off")
+        return "Screen watch stopped."
+
+    def status(self):
+        with self._lock:
+            return self._status()
+
+    def _status(self):
+        displays = "one active display" if self._display_count == 1 else f"{self._display_count} active displays"
+        return {
+            "off": "Screen watch is off.",
+            "starting": "Screen watch is starting.",
+            "paused": "Screen watch is paused while the Windows desktop is locked or unavailable.",
+            "on": f"I’m watching {displays} and checking for changes every second.",
+        }[self._phase]
+
+    def can_speak(self, session):
+        with self._lock:
+            return self._session is session and self._phase == "on"
+
+    def active(self):
+        with self._lock:
+            return self._session is not None
+
+    def _set_phase(self, phase):
+        if self._phase != phase:
+            self._phase = phase
+            self._on_state(phase)
+
+    def _run(self, session):
+        try:
+            import mss
+            import numpy as np
+            import pywintypes
+            from mss.exception import ScreenShotError
+
+            with asyncio.Runner() as runner, mss.mss() as capture:
+                try:
+                    ocr = WindowsOCR()
+                except Exception:
+                    ocr = None
+                if ocr is None and not session.is_set():
+                    self._on_update(session, "Windows text recognition is unavailable. Visual changes still work.", "")
+
+                history = {}
+                deadline = time.monotonic()
+                while not session.is_set():
+                    displays = []
+                    if desktop_unlocked():
+                        try:
+                            displays = desktop_displays(capture)
+                        except pywintypes.error:
+                            pass
+                    # Grab all displays before OCR so each sample reflects the same interval.
+                    frames = []
+                    for index, display in enumerate(displays, 1):
+                        if session.is_set():
+                            break
+                        try:
+                            frames.append((index, display, np.asarray(capture.grab(display.region))))
+                        except ScreenShotError:
+                            # One display can disappear while the other stays active.
+                            continue
+                    reports, narration = [], []
+                    if frames and not session.is_set():
+                        handle, title, pid, rect = foreground_window()
+                        stack = window_stack(os.getpid())
+                        overlap = [_display_overlap(display, rect) for _, display, _ in frames]
+                        focus = max(range(len(frames)), key=overlap.__getitem__)
+                        active = (handle, title) if overlap[focus] and pid != os.getpid() else (0, "")
+                        history = {display: history.get(display) or _DisplayState() for _, display, _ in frames}
+                        for n, (index, display, pixels) in enumerate(frames):
+                            if session.is_set():
+                                break
+                            pixels = _omit_jarvis(pixels, display, stack)
+                            message, spoken = history[display].inspect(
+                                pixels, active if n == focus else (0, ""), ocr, runner,
+                            )
+                            if message:
+                                reports.append(f"{display_name(index, display)} — {message}")
+                                narration.append(f"Display {index}. {spoken}")
+                    else:
+                        history.clear()
+                    with self._lock:
+                        if self._session is session:
+                            self._display_count = len(frames)
+                            self._set_phase("on" if frames else "paused")
+                            if reports:
+                                self._on_update(session, "\n".join(reports), " ".join(narration))
+                    deadline = max(deadline + _INTERVAL, time.monotonic())
+                    session.wait(max(0.0, deadline - time.monotonic()))
+        except Exception as exc:
+            if not session.is_set():
+                self._on_update(session, f"Screen watch stopped because capture failed ({type(exc).__name__}).", "")
+        finally:
+            with self._lock:
+                if self._session is session:
+                    self._session = None
+                    self._set_phase("off")
