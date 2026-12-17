@@ -1,6 +1,7 @@
 """Local text and photo reconstruction. Heavy inference runs in a worker process."""
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -24,6 +25,7 @@ _WEIGHTS = {
     "u2net": (175997641, "8d10d2f3bb75ae3b6d527c77944fc5e7dcd94b29809d47a739a7a728a912b491"),
 }
 _COMPACT_ENCODER = (433359857, "8a94284bc2c914323e17774a247e47de0dd5b3a6843d026c68b2765c68a67cbd")
+_COMPACT_MASK = (4574861, "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8")
 _DIFFUSION_ID = "dunegym/openvino-models"
 _DIFFUSION_REV = "461c742a2f2ba17de379c0bd202863cb663077cb"
 _DIFFUSION_SUBDIR = "image/SD-Turbo/int8"
@@ -39,30 +41,58 @@ def _cache():
 
 
 def _verified(path, size, sha256):
-    if not path.is_file() or path.stat().st_size != size:
+    if not path.is_file():
         return False
+    status = path.stat()
+    if status.st_size != size:
+        return False
+    # The model cache is private to this installation. Verify a downloaded
+    # model once and rehash if its file metadata changes.
+    stamp = path.with_suffix(".verified")
+    identity = f"{status.st_ino}:{status.st_mtime_ns}:{status.st_ctime_ns}:{size}:{sha256}"
+    try:
+        if stamp.read_text(encoding="ascii") == identity:
+            return True
+    except (OSError, UnicodeError):
+        pass
     with path.open("rb") as weight:
-        return hashlib.file_digest(weight, "sha256").hexdigest() == sha256
+        digest = hashlib.file_digest(weight, "sha256").hexdigest()
+    if digest != sha256 or path.stat().st_mtime_ns != status.st_mtime_ns:
+        return False
+    try:
+        stamp.write_text(identity, encoding="ascii")
+    except OSError:
+        pass
+    return True
 
 
 def _weight(name):
     import requests
 
-    size, sha256 = _WEIGHTS[name]
-    destination = _cache() / f"{name}-fp32.onnx"
+    if name == "u2netp":
+        destination = _cache() / "u2netp.onnx"
+        size, sha256 = _COMPACT_MASK
+        url = "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx"
+    elif name == "triposr-encoder":
+        destination = _cache() / f"{name}-int8.onnx"
+        size, sha256 = _COMPACT_ENCODER
+        url = _ONNX_SOURCE + destination.name
+    else:
+        destination = _cache() / f"{name}-fp32.onnx"
+        size, sha256 = _WEIGHTS[name]
+        url = _ONNX_SOURCE + destination.name
     if _verified(destination, size, sha256):
         return destination
     if name == "triposr-encoder":
-        destination = _cache() / "triposr-encoder-int8.onnx"
-        size, sha256 = _COMPACT_ENCODER
-        if _verified(destination, size, sha256):
-            return destination
+        full = _cache() / f"{name}-fp32.onnx"
+        if _verified(full, *_WEIGHTS[name]):
+            return full
     if disk_usage(destination.parent).free < size + 128 * 1024 * 1024:
         raise ValueError("There is not enough disk space to download the local reconstruction model.")
     partial = destination.with_suffix(".download")
     digest = hashlib.sha256()
     try:
-        with requests.get(_ONNX_SOURCE + destination.name, timeout=(10, 120), stream=True) as reply:
+        with requests.get(url, timeout=(10, 120), stream=True) as reply:
             reply.raise_for_status()
             with partial.open("wb") as output:
                 for chunk in reply.iter_content(1024 * 1024):
@@ -86,20 +116,27 @@ def _session(name):
     return ort.InferenceSession(str(_weight(name)), sess_options=options, providers=["CPUExecutionProvider"])
 
 
-def _reference(subject):
-    import openvino_genai as ov
+def _diffusion_directory(*components):
     from huggingface_hub import snapshot_download
 
     cache = _cache() / "sd-turbo-int8"
     directory = cache / _DIFFUSION_SUBDIR
-    required = ("model_index.json", "scheduler/scheduler_config.json", "tokenizer/openvino_tokenizer.xml",
-                "text_encoder/openvino_model.bin", "unet/openvino_model.bin", "vae_decoder/openvino_model.bin")
+    required = [f"{component}/openvino_model.{extension}" for component in components for extension in ("bin", "xml")]
+    required.extend(("model_index.json", "scheduler/scheduler_config.json", "tokenizer/openvino_tokenizer.xml"))
     if not all((directory / file).is_file() for file in required):
+        patterns = ["model_index.json", "scheduler/*", "tokenizer/*"]
+        patterns.extend(f"{component}/*" for component in components)
         snapshot_download(
             _DIFFUSION_ID, revision=_DIFFUSION_REV, local_dir=cache, max_workers=3, token=False,
-            allow_patterns=[f"{_DIFFUSION_SUBDIR}/*"],
-            ignore_patterns=[f"{_DIFFUSION_SUBDIR}/vae_encoder/*"],
+            allow_patterns=[f"{_DIFFUSION_SUBDIR}/{pattern}" for pattern in patterns],
         )
+    return directory
+
+
+def _reference(subject):
+    import openvino_genai as ov
+
+    directory = _diffusion_directory("text_encoder", "unet", "vae_decoder")
     size, guidance = 512, 0.0
     pipe = ov.Text2ImagePipeline(directory)
     pipe.reshape(1, size, size, guidance)
@@ -123,7 +160,7 @@ def _photo(path):
         return ImageOps.exif_transpose(original).convert("RGBA")
 
 
-def _framed_image(image):
+def _framed_image(image, *, size=512, mask_model="u2netp"):
     image.thumbnail((1200, 1200))
     image = image.convert("RGBA")
     alpha = image.getchannel("A")
@@ -131,13 +168,15 @@ def _framed_image(image):
         rgb = np.asarray(image.convert("RGB").resize((320, 320)), dtype=np.float32)
         rgb /= max(1.0, float(rgb.max()))
         standardized = (rgb - np.array([.485, .456, .406], dtype="f4")) / np.array([.229, .224, .225], dtype="f4")
-        model = _session("u2net")
+        model = _session(mask_model)
         input_name = model.get_inputs()[0].name
         output_name = model.get_outputs()[0].name
         mask, = model.run([output_name], {input_name: np.ascontiguousarray(standardized.transpose(2, 0, 1)[None])})
         mask = mask.squeeze()
         span = float(np.ptp(mask))
         if span < 1e-5:
+            if mask_model == "u2netp":
+                return _framed_image(image, size=size, mask_model="u2net")
             raise ValueError("I couldn't isolate the subject. Try a clear photo of one object.")
         alpha = Image.fromarray(np.uint8((mask - mask.min()) / span * 255)).resize(image.size, Image.Resampling.BILINEAR)
         image.putalpha(alpha)
@@ -145,12 +184,13 @@ def _framed_image(image):
     if bounds is None:
         raise ValueError("There is no visible subject in the photo.")
     image = image.crop(bounds)
-    image.thumbnail((435, 435), Image.Resampling.LANCZOS)
-    if max(image.size) < 435:
-        scale = 435 / max(image.size)
+    foreground = round(size * 0.85)
+    image.thumbnail((foreground, foreground), Image.Resampling.LANCZOS)
+    if max(image.size) < foreground:
+        scale = foreground / max(image.size)
         image = image.resize(tuple(max(1, round(axis * scale)) for axis in image.size), Image.Resampling.LANCZOS)
-    canvas = Image.new("RGB", (512, 512), (128, 128, 128))
-    canvas.paste(image, ((512 - image.width) // 2, (512 - image.height) // 2), image)
+    canvas = Image.new("RGB", (size, size), (128, 128, 128))
+    canvas.paste(image, ((size - image.width) // 2, (size - image.height) // 2), image)
     pixels = np.asarray(canvas, dtype="f4") / 255
     return np.ascontiguousarray(pixels.transpose(2, 0, 1)[None])
 
@@ -193,15 +233,52 @@ def _surface_density(decoder, planes, edge, step, radius):
     return volume
 
 
-def _reconstruct(image):
+def _prepare_encoder(image_size, grid):
+    from core.scene_encoder import compact_encoder, load_cpu_model
+
+    source = _weight("triposr-encoder")
+    if not source.stem.endswith("-int8"):
+        image_size, grid = 512, 32
+    if grid != 32:
+        try:
+            source = compact_encoder(source, image_size=image_size, grid=grid)
+        except ImportError:
+            image_size, grid = 512, 32
+    encoder = load_cpu_model(source, threads=min(6, os.cpu_count() or 1), cache=grid != 32)
+    return encoder, image_size, grid
+
+
+def _triplane(image, prepared):
+    import cv2
+
+    encoder, image_size, grid = prepared
+    pixels = _framed_image(image, size=image_size, mask_model="u2net" if grid == 32 else "u2netp")
+    planes, = encoder.run(None, {"image": pixels})
+    if grid == 32:
+        return planes
+    layers = [cv2.resize(layer, (64, 64), interpolation=cv2.INTER_CUBIC)
+              for layer in planes.reshape(-1, 2 * grid, 2 * grid)]
+    return np.stack(layers).reshape(1, 3, 40, 64, 64)
+
+
+def _mesh_normals(points, triangles):
+    corners = points[triangles]
+    face_normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    normals = np.zeros_like(points)
+    for corner in triangles.T:
+        np.add.at(normals, corner, face_normals)
+    lengths = np.linalg.norm(normals, axis=1, keepdims=True)
+    return normals / np.maximum(lengths, 1e-12)
+
+
+def _reconstruct(image, *, image_size=320, grid=24, prepared=None):
     from fast_simplification import simplify
     from skimage.measure import marching_cubes
-    import trimesh
 
-    pixels = _framed_image(image)
-    encoder = _session("triposr-encoder")
-    planes, = encoder.run(None, {"image": pixels})
-    del encoder
+    if prepared is None:
+        prepared = _prepare_encoder(image_size, grid)
+    planes = _triplane(image, prepared)
+    del prepared
     decoder = _session("triposr-decoder")
     edge = 160
     radius = 0.87
@@ -209,21 +286,22 @@ def _reconstruct(image):
     voxels = _surface_density(decoder, planes, edge, step, radius)
     voxels[[0, -1], :, :] = voxels[:, [0, -1], :] = voxels[:, :, [0, -1]] = 0
     if not np.isfinite(voxels).all() or voxels.max() <= _SURFACE_LEVEL:
+        if grid != 32:
+            return _reconstruct(image, image_size=512, grid=32)
         raise ValueError("Reconstruction found no solid surface. Try a clearer photo or a simpler subject.")
     vertices, triangles, _, _ = marching_cubes(voxels, level=_SURFACE_LEVEL, spacing=(step, step, step),
-                                              allow_degenerate=False)
+                                              gradient_direction="ascent", allow_degenerate=False)
     vertices -= radius
     if len(triangles) > 35000:
         vertices, triangles = simplify(np.ascontiguousarray(vertices, dtype="f8"),
                                        np.ascontiguousarray(triangles, dtype="int32"), target_count=35000)
-    mesh = trimesh.Trimesh(vertices, triangles, process=False)
-    mesh.fix_normals(multibody=True)
-    points = np.ascontiguousarray(mesh.vertices, dtype="f4")
+    points = np.ascontiguousarray(vertices, dtype="f4")
+    triangles = np.ascontiguousarray(triangles, dtype="i4")
     colors, = decoder.run(["color"], {"triplane": planes, "points": points})
-    return points, np.asarray(mesh.faces, dtype="i4"), np.asarray(mesh.vertex_normals, dtype="f4"), np.clip(colors, 0, 1)
+    return points, triangles, _mesh_normals(points, triangles), np.clip(colors, 0, 1)
 
 
-def create_scene(subject, *, image_path=None):
+def create_scene(subject, *, image_path=None, full_detail=False):
     subject = " ".join(str(subject or "").split())
     if not (subject or image_path) or len(subject) > 500:
         raise ValueError("Give me a subject in 500 characters or fewer, or attach a photo.")
@@ -234,7 +312,8 @@ def create_scene(subject, *, image_path=None):
     try:
         with TemporaryDirectory(prefix="jarvis-3d-") as work:
             output = str(Path(work) / "surface.npz")
-            command = {"subject": subject, "photo": str(image_path) if image_path else None, "output": output}
+            command = {"subject": subject, "photo": str(image_path) if image_path else None, "output": output,
+                       "full_detail": full_detail}
             interpreter = Path(sys.executable)
             if interpreter.name.casefold() == "pythonw.exe":
                 interpreter = interpreter.with_name("python.exe")
@@ -268,8 +347,13 @@ def create_scene(subject, *, image_path=None):
 def _worker():
     try:
         job = json.load(sys.stdin)
-        image = _photo(Path(job["photo"])) if job["photo"] else _reference(job["subject"])
-        vertices, triangles, normals, colors = _reconstruct(image)
+        if job.get("full_detail"):
+            image = _photo(Path(job["photo"])) if job["photo"] else _reference(job["subject"])
+            vertices, triangles, normals, colors = _reconstruct(image, image_size=512, grid=32)
+        elif job["photo"]:
+            vertices, triangles, normals, colors = _reconstruct(_photo(Path(job["photo"])))
+        else:
+            vertices, triangles, normals, colors = _text_mesh(job["subject"])
         np.savez(job["output"], vertices=vertices, triangles=triangles, normals=normals, colors=colors)
     except ImportError:
         print("ERROR: Install JARVIS's detailed 3D dependencies from requirements-3d.txt.")
@@ -282,6 +366,23 @@ def _worker():
         print(f"ERROR: The local reconstruction engine could not finish ({type(exc).__name__}).")
         return 1
     return 0
+
+
+def _text_mesh(subject):
+    from core.scene_reference import reference_photo
+
+    # Warm the first reconstruction graph while the reference image renders.
+    # This overlaps setup without hiding model-generation time from the caller.
+    encoder = None
+    try:
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            encoder = executor.submit(_prepare_encoder, 256, 20)
+            image = reference_photo(subject, _cache() / "sdxs-onnx", _diffusion_directory("text_encoder"),
+                                    threads=min(6, os.cpu_count() or 1))
+    except (ImportError, RuntimeError, ValueError, OSError):
+        del encoder
+        return _reconstruct(_reference(subject), image_size=512, grid=32)
+    return _reconstruct(image, image_size=256, grid=20, prepared=encoder.result())
 
 
 if __name__ == "__main__":

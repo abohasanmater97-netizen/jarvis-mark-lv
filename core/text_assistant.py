@@ -105,6 +105,15 @@ def is_return_phrase(text):
 
 
 def _model_phrase(request):
+    full_detail = re.fullmatch(
+        r"(?:please )?(?:create|make|build|show me) (?:a )?full[- ]detail 3[ -]?d model of (.+)",
+        request, re.IGNORECASE,
+    )
+    if full_detail:
+        return "/3d-detail " + full_detail[1]
+    if re.fullmatch(r"(?:please )?(?:turn|convert) (?:this|the attached) (?:photo|image|picture) "
+                    r"(?:into|to) (?:a )?full[- ]detail 3[ -]?d(?: model)?", request, re.IGNORECASE):
+        return "/3d-photo-detail"
     photo = re.fullmatch(
         r"(?:please )?(?:turn|convert|make) (?:this|(?:this |the |my )?(?:attached |uploaded )?"
         r"(?:photo|image|picture)) (?:into|to) (?:a )?3[ -]?d(?: model)?"
@@ -414,6 +423,7 @@ class TextAssistant:
                     "/study <question>, /look <question>, /watch-screen, /stop-screen, /screen-status, "
                     "/voice [name], /style [jarvis|natural|warm|concise], /accent [druze|off], "
                     "/3d <subject|preset|undo|redo|clear>, /3d-real <subject>, /3d-photo, /3d-sketch <subject>, "
+                    "/3d-detail <subject>, /3d-photo-detail, "
                     "/scene <JSON>, /holo, /strings, /desk, /freeze, "
                     "/inventory [scan|save|list], /cad <JSON>, /schematic <esp32|PDF>, /clap [enable|disable], "
                     "/draft callback, /map <JSON>, /routine [name|JSON], /jobs, /job <id|JSON>, /projects, "
@@ -528,12 +538,14 @@ class TextAssistant:
             else:
                 data = {"operation": "generate", "subject": value}
             return self.registry.run("show_3d", data, {"player": self.player})
-        if command == "/3d-photo":
-            return self.registry.run("show_3d", {"operation": "generate", "subject": value, "from_image": True},
+        if command in {"/3d-photo", "/3d-photo-detail"}:
+            return self.registry.run("show_3d", {"operation": "generate", "subject": value, "from_image": True,
+                                                  "full_detail": command == "/3d-photo-detail"},
                                      {"player": self.player})
-        if command in {"/3d-real", "/3d-sketch"}:
-            operation = "generate" if command == "/3d-real" else "sketch"
-            return self.registry.run("show_3d", {"operation": operation, "subject": value}, {"player": self.player})
+        if command in {"/3d-real", "/3d-sketch", "/3d-detail"}:
+            operation = "sketch" if command == "/3d-sketch" else "generate"
+            return self.registry.run("show_3d", {"operation": operation, "subject": value,
+                                                 "full_detail": command == "/3d-detail"}, {"player": self.player})
         if command == "/workspace":
             name, separator, apps = value.partition("|")
             action = "save_workspace" if separator else "open_workspace" if name else "workspaces"

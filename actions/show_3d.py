@@ -46,7 +46,7 @@ def show_3d(parameters, player=None):
                 if hasattr(player, "write_log"):
                     player.write_log("SYS: Reconstructing the attached photo locally." if wants_photo else
                                      "SYS: Generating a reference image, then building the 3D mesh.")
-                scene = create_scene(subject, image_path=image_path)
+                scene = create_scene(subject, image_path=image_path, full_detail=parameters.get("full_detail") is True)
                 scene = player.scene_state.navigate("install", scene=scene, expected_revision=revision)
                 reset = True
             else:
@@ -98,6 +98,7 @@ TOOL = {
         "subject outside the presets or a realistic request, use operation=generate to reconstruct a detailed mesh. "
         "Set subject to the requested object and details. Use operation=sketch for a quick editable block model when asked. "
         "Set from_image=true only when the user asks to turn their attached dashboard photo into 3D. "
+        "Set full_detail=true when the user specifically asks to use the full-resolution pipeline. "
         "Use preset=human-hand for an illustrative anatomical hand, or supply custom parts and links for a precise "
         "structured scene. For a PCB, use "
         "a board, chips/cylinders/connectors and links with style=trace. Each part has a stable id, label, detail, "
@@ -115,6 +116,7 @@ TOOL = {
         "operation": {"type": "STRING", "enum": ["generate", "sketch", "replace", "update", "inspect", "drill", "undo", "redo", "clear", "close", "holo", "strings"]},
         "subject": STRING,
         "from_image": {"type": "BOOLEAN"},
+        "full_detail": {"type": "BOOLEAN"},
         "base_revision": {"type": "INTEGER"}, "part_id": STRING,
         "separated": NUMBER, "holo": {"type": "BOOLEAN"},
         "preset": {"type": "STRING", "enum": list(PRESETS)},
