@@ -24,10 +24,12 @@ _WEIGHTS = {
     "u2net": (175997641, "8d10d2f3bb75ae3b6d527c77944fc5e7dcd94b29809d47a739a7a728a912b491"),
 }
 _COMPACT_ENCODER = (433359857, "8a94284bc2c914323e17774a247e47de0dd5b3a6843d026c68b2765c68a67cbd")
-_DIFFUSION_ID = "OpenVINO/stable-diffusion-v1-5-int8-ov"
-_DIFFUSION_REV = "cb4df51ea6b332962d8df636d6a4e0209c2f51e9"
+_DIFFUSION_ID = "dunegym/openvino-models"
+_DIFFUSION_REV = "461c742a2f2ba17de379c0bd202863cb663077cb"
+_DIFFUSION_SUBDIR = "image/SD-Turbo/int8"
 _THREADS = min(4, os.cpu_count() or 1)
 _BUILD = threading.Lock()
+_SURFACE_LEVEL = 25.0
 
 
 def _cache():
@@ -88,23 +90,24 @@ def _reference(subject):
     import openvino_genai as ov
     from huggingface_hub import snapshot_download
 
-    directory = _cache() / "sd15-int8"
-    components = ("text_encoder", "unet", "vae_decoder")
-    if not all((directory / component / "openvino_model.bin").is_file() for component in components):
+    cache = _cache() / "sd-turbo-int8"
+    directory = cache / _DIFFUSION_SUBDIR
+    required = ("model_index.json", "scheduler/scheduler_config.json", "tokenizer/openvino_tokenizer.xml",
+                "text_encoder/openvino_model.bin", "unet/openvino_model.bin", "vae_decoder/openvino_model.bin")
+    if not all((directory / file).is_file() for file in required):
         snapshot_download(
-            _DIFFUSION_ID, revision=_DIFFUSION_REV, local_dir=directory, max_workers=3, token=False,
-            allow_patterns=["model_index.json", "scheduler/*.json", "tokenizer/*",
-                            "text_encoder/config.json", "text_encoder/openvino_model.*",
-                            "unet/config.json", "unet/openvino_model.*",
-                            "vae_decoder/config.json", "vae_decoder/openvino_model.*"],
+            _DIFFUSION_ID, revision=_DIFFUSION_REV, local_dir=cache, max_workers=3, token=False,
+            allow_patterns=[f"{_DIFFUSION_SUBDIR}/*"],
+            ignore_patterns=[f"{_DIFFUSION_SUBDIR}/vae_encoder/*"],
         )
-    pipe = ov.Text2ImagePipeline(str(directory), "CPU", INFERENCE_NUM_THREADS=_THREADS)
-    prompt = (f"{subject}, professional product photograph, one subject, entire subject in frame, "
-              "front three-quarter view, isolated on light gray background, neutral studio lighting")
+    size, guidance = 512, 0.0
+    pipe = ov.Text2ImagePipeline(directory)
+    pipe.reshape(1, size, size, guidance)
+    pipe.compile("CPU", INFERENCE_NUM_THREADS=_THREADS)
+    prompt = (f"Studio product photograph of {subject}. Whole object in frame, sharp focus, "
+              "front three-quarter view on a plain light gray backdrop.")
     image = pipe.generate(
-        prompt, height=512, width=512, guidance_scale=7.0, num_inference_steps=16,
-        negative_prompt="cropped, text, watermark, collage, multiple views, illustration, scenery, blurry",
-        rng_seed=314,
+        prompt, height=size, width=size, guidance_scale=guidance, num_inference_steps=2, rng_seed=42,
     )
     return Image.fromarray(np.array(image.data[0], copy=True))
 
@@ -152,6 +155,44 @@ def _framed_image(image):
     return np.ascontiguousarray(pixels.transpose(2, 0, 1)[None])
 
 
+def _sample_density(decoder, planes, positions, edge, step, radius):
+    density = np.empty(len(positions), dtype="f4")
+    for start in range(0, len(positions), 65536):
+        stop = min(start + 65536, len(positions))
+        coordinates = np.unravel_index(positions[start:stop], (edge, edge, edge))
+        points = np.column_stack(coordinates).astype("f4") * step - radius
+        density[start:stop], = decoder.run(["density"], {"triplane": planes, "points": points})
+    return density
+
+
+def _surface_density(decoder, planes, edge, step, radius):
+    from scipy.ndimage import maximum_filter, minimum_filter
+
+    # Classify every second grid point first. Refine cells around the isosurface
+    # with a density margin and a neighboring cell to preserve thin features.
+    samples = np.r_[np.arange(0, edge - 1, 2), edge - 1]
+    coarse_indices = (samples[:, None, None] * edge + samples[None, :, None]) * edge + samples
+    coarse_shape = coarse_indices.shape
+    coarse = _sample_density(decoder, planes, coarse_indices.ravel(), edge, step, radius).reshape(coarse_shape)
+    cell_high = maximum_filter(coarse, size=2, origin=-1)[:-1, :-1, :-1]
+    cell_low = minimum_filter(coarse, size=2, origin=-1)[:-1, :-1, :-1]
+    active = (cell_high >= _SURFACE_LEVEL - 6) & (cell_low <= _SURFACE_LEVEL + 6)
+    if not active.any() or coarse.max() <= _SURFACE_LEVEL:
+        return _sample_density(decoder, planes, np.arange(edge ** 3), edge, step, radius).reshape((edge,) * 3)
+
+    active = maximum_filter(active, size=3)
+    cell = (np.arange(edge) // 2).clip(max=len(samples) - 2)
+    refine = maximum_filter(active[np.ix_(cell, cell, cell)], size=2)
+    already_sampled = np.ix_(samples, samples, samples)
+    refine[already_sampled] = False
+    closest = np.arange(edge) // 2
+    closest[-1] = len(samples) - 1
+    volume = coarse[np.ix_(closest, closest, closest)]
+    positions = np.flatnonzero(refine)
+    volume.flat[positions] = _sample_density(decoder, planes, positions, edge, step, radius)
+    return volume
+
+
 def _reconstruct(image):
     from fast_simplification import simplify
     from skimage.measure import marching_cubes
@@ -165,17 +206,12 @@ def _reconstruct(image):
     edge = 160
     radius = 0.87
     step = 2 * radius / (edge - 1)
-    density = np.empty(edge ** 3, dtype="f4")
-    for start in range(0, len(density), 65536):
-        stop = min(start + 65536, len(density))
-        coordinates = np.unravel_index(np.arange(start, stop), (edge, edge, edge))
-        points = np.column_stack(coordinates).astype("f4") * step - radius
-        density[start:stop], = decoder.run(["density"], {"triplane": planes, "points": points})
-    voxels = density.reshape((edge, edge, edge))
+    voxels = _surface_density(decoder, planes, edge, step, radius)
     voxels[[0, -1], :, :] = voxels[:, [0, -1], :] = voxels[:, :, [0, -1]] = 0
-    if not np.isfinite(voxels).all() or voxels.max() <= 25:
+    if not np.isfinite(voxels).all() or voxels.max() <= _SURFACE_LEVEL:
         raise ValueError("Reconstruction found no solid surface. Try a clearer photo or a simpler subject.")
-    vertices, triangles, _, _ = marching_cubes(voxels, level=25, spacing=(step, step, step), allow_degenerate=False)
+    vertices, triangles, _, _ = marching_cubes(voxels, level=_SURFACE_LEVEL, spacing=(step, step, step),
+                                              allow_degenerate=False)
     vertices -= radius
     if len(triangles) > 35000:
         vertices, triangles = simplify(np.ascontiguousarray(vertices, dtype="f8"),

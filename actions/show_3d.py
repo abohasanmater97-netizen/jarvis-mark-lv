@@ -45,7 +45,7 @@ def show_3d(parameters, player=None):
 
                 if hasattr(player, "write_log"):
                     player.write_log("SYS: Reconstructing the attached photo locally." if wants_photo else
-                                     "SYS: Generating a reference image, then building the 3D mesh. Allow several minutes.")
+                                     "SYS: Generating a reference image, then building the 3D mesh.")
                 scene = create_scene(subject, image_path=image_path)
                 scene = player.scene_state.navigate("install", scene=scene, expected_revision=revision)
                 reset = True

@@ -1482,7 +1482,7 @@ class JarvisLive:
                      "Use the human-hand preset for labeled anatomy. For a realistic or custom object, call show_3d "
                      "with operation=generate and put the requested object and its details in subject. "
                      "Set from_image=true when asked to build from a photo attached to the desktop dashboard. "
-                     "Allow several minutes for a reconstructed mesh before reporting the result. "
+                     "Wait for the reconstruction tool's result before reporting completion. "
                      "Use schematic for a requested reference, globe for changes to the active geographic view, "
                      "cad_workshop for dimensions and print preview, and message_draft for any unsent reply.")
         parts.append("If the user says 'look at my display', 'watch my screen', or asks to keep watching, "
