@@ -1,6 +1,6 @@
 import { icon } from './icons.mjs';
 import { course, dateKey, dayRecord, dailyOrder, level, modules, profiles, shop, streak, weekKeys } from './study.mjs';
-import { locale, moduleText, profileText, rewardText, t } from './language.mjs';
+import { locale, moduleText, rewardText, t } from './language.mjs';
 
 export const escape = value => String(value ?? '').replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
@@ -11,7 +11,7 @@ export const button = (label, action, classes = 'button secondary', symbol = '')
 export const iconBox = (symbol, colour, size = '') =>
   `<span class="icon-box ${colour} ${size}">${icon(symbol, size === 'large' ? 24 : 21)}</span>`;
 
-export const profileName = id => t(profiles[id].name, profileText[id]);
+export const profileName = id => profiles[id].name;
 
 export function levelLabel(score) {
   return t(level(score), score < 5 ? 'البداية' : score < 8 ? 'بناء الثقة' : 'مستعدّ لتحدٍّ أكبر');

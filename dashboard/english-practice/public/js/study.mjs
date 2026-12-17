@@ -1,8 +1,8 @@
 import { diagnostics, vocabulary, reading, writing, listening, speaking } from './bank.mjs';
 
 export const profiles = {
-  11: { name: 'Brother 1', initials: '1', avatar: 'year11' },
-  9: { name: 'Brother 2', initials: '2', avatar: 'year9' },
+  11: { name: 'Matar', initials: '1', avatar: 'year11' },
+  9: { name: 'Hana', initials: '2', avatar: 'year9' },
 };
 
 export const modules = {

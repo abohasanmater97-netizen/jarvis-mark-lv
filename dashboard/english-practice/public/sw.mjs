@@ -1,4 +1,4 @@
-const cacheName = 'exam-arc-app-v3';
+const cacheName = 'exam-arc-app-v4';
 const cachePrefix = 'exam-arc-app-';
 const scope = self.registration.scope;
 const assets = [
