@@ -1,3 +1,5 @@
+import { t } from './language.mjs';
+
 export const voices = {
   '6WwXjDDEMyNmFG95zycZ': 'Eldrin · Crisp British baritone',
   'dvbL7qkNGZY1IqPGZAjM': 'Elowen · Upbeat modern narrator',
@@ -8,6 +10,7 @@ const cacheName = 'exam-arc-audio-v1';
 const pending = new Map();
 let apiKey = '';
 let serverKey = false;
+let proxyAvailable = ['127.0.0.1', 'localhost'].includes(location.hostname);
 let playback = null;
 let utterance = null;
 let requestNumber = 0;
@@ -16,11 +19,18 @@ let audioContext;
 export function setKey(value) { apiKey = value.trim(); }
 export function hasKey() { return Boolean(apiKey); }
 export function hasServerKey() { return serverKey; }
+export function hasAudioProxy() { return proxyAvailable; }
 
 export async function loadAudioConfig() {
   try {
     const response = await fetch('./api/audio-config', { cache: 'no-store' });
-    if (response.ok) serverKey = Boolean((await response.json()).configured);
+    if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
+      const config = await response.json();
+      if (typeof config.configured === 'boolean') {
+        proxyAvailable = true;
+        serverKey = config.configured;
+      }
+    }
   } catch { /* Static hosting still supports the browser voice. */ }
 }
 
@@ -75,7 +85,7 @@ export function stopAudio() {
 
 function browserVoice(text, rate, status, backupLine) {
   if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
-    status('Audio is unavailable. Open the transcript to keep practising.');
+    status(t('Audio is unavailable. You can continue with the written text.', 'الصوت غير متاح. يمكنك المتابعة بقراءة النص.'));
     return;
   }
   utterance = new SpeechSynthesisUtterance(text);
@@ -83,11 +93,11 @@ function browserVoice(text, rate, status, backupLine) {
   const british = speechSynthesis.getVoices().find(voice => voice.lang.replace('_', '-').toLowerCase() === 'en-gb');
   if (british) utterance.voice = british;
   utterance.rate = rate;
-  utterance.onstart = () => status(backupLine ?? `Playing with the browser voice at ${rate}×`);
-  utterance.onend = () => { utterance = null; status('Playback complete'); };
+  utterance.onstart = () => status(backupLine ?? t(`Playing with the browser voice at ${rate}×`, `تشغيل صوت المتصفّح بسرعة ${rate}×`));
+  utterance.onend = () => { utterance = null; status(t('Playback complete', 'انتهى تشغيل الصوت')); };
   utterance.onerror = () => {
     utterance = null;
-    status('Browser audio is unavailable. Open the transcript to keep practising.');
+    status(t('Browser audio is unavailable. You can continue with the written text.', 'صوت المتصفّح غير متاح. يمكنك المتابعة بقراءة النص.'));
   };
   speechSynthesis.speak(utterance);
 }
@@ -100,7 +110,7 @@ export async function speakText(text, voice, rate, status) {
     browserVoice(text, rate, status);
     return;
   }
-  status('Loading audio…');
+  status(t('Loading audio…', 'جارٍ تحميل الصوت…'));
   try {
     const clip = await getClip(text, voice);
     if (request !== requestNumber) return;
@@ -109,14 +119,14 @@ export async function speakText(text, voice, rate, status) {
     const audio = new Audio(url);
     playback = { audio, url };
     audio.playbackRate = rate;
-    audio.onended = () => { stopAudio(); status('Playback complete'); };
+    audio.onended = () => { stopAudio(); status(t('Playback complete', 'انتهى تشغيل الصوت')); };
     await audio.play();
     if (request !== requestNumber) return;
-    status(`Playing ElevenLabs audio at ${rate}×`);
+    status(t(`Playing ElevenLabs audio at ${rate}×`, `تشغيل صوت ElevenLabs بسرعة ${rate}×`));
   } catch {
     if (request !== requestNumber) return;
     stopAudio();
-    browserVoice(text, rate, status, 'Using the browser voice. Check your ElevenLabs key or voice ID in Settings.');
+    browserVoice(text, rate, status, t('Using the browser voice. Check your ElevenLabs key or voice ID in Settings.', 'يُستخدم صوت المتصفّح الآن. تحقّق من مفتاح ElevenLabs أو معرّف الصوت في الإعدادات.'));
   }
 }
 

@@ -2,7 +2,13 @@
 
 Exam Arc is a local English practice app for two Arabic-speaking brothers. **Brother 1** follows Year 11 GCSE English Language skills. **Brother 2** follows Year 9 KS3 English skills. The two ten-question placement tests set the practice difficulty within each year.
 
-## Start the app
+## Phone and computer
+
+Open the hosted app on your phone or computer while signed in to the ChatGPT account that owns the Site. On iPhone, use **Safari → Share → Add to Home Screen**. On Android, open the Chrome menu and choose **Install app** or **Add to Home screen**. On a computer, use the install option in Chrome or Edge. After the first online load, the app can open the word guide and built-in exercises offline. Browser speech availability varies by device. [Exam Arc](https://exam-arc-english-practice.ribbedimage7.chatgpt.site) · [Browser installation guide](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable)
+
+Each device keeps its own progress and rewards in its browser. The hosted app works when the laptop is off and uses browser audio. The laptop's local edition supports the optional ElevenLabs key.
+
+## Start the local edition
 
 Install Node.js 22 or newer and run the following command from the repository root.
 
@@ -12,7 +18,13 @@ node dashboard/english-practice/server.mjs
 
 From inside the `dashboard` folder, run `node english-practice/server.mjs`. Open [Exam Arc](http://127.0.0.1:4173/) in a current desktop browser. There are no package dependencies to install. To stop the server, press **Ctrl+C** in its terminal. To choose another port in PowerShell, set `$env:PORT = '4174'` before starting it.
 
-Use the same browser and address when returning to study. The app stores each brother’s goal, placement, activity, streak, coins and rewards separately in browser storage. Different devices, browsers and private windows have their own storage. The layout also works at phone widths. This local launcher listens on the computer’s loopback interface.
+Use the same browser and address when returning to study. The app stores each brother’s goal, placement, activity, streak, coins and rewards separately in browser storage. Different devices, browsers and private windows have their own storage. The local launcher listens on the computer’s loopback interface.
+
+## Arabic and the word guide
+
+Select **العربية** in the top bar for the right-to-left Arabic interface, or change the interface language in **Settings**. The exam questions stay in English. Expand **Read Arabic translation** to translate a reading or listening extract, or choose **Show Arabic hint** for support during a question.
+
+Open **Word guide** and search in English or Arabic. Every entry has an English definition and Arabic meaning, an English sentence that uses the word, an Arabic translation, and a button to hear the English example. The guide is available before placement.
 
 ## Daily practice
 

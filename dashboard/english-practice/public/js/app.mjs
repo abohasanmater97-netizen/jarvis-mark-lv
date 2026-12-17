@@ -4,11 +4,13 @@ import {
   mutate, prefsKey, profile, profileKey, profiles, recordTime, setGoal, setLocal, settleFreezes, shop, useItem,
 } from './study.mjs';
 import {
-  button, escape, homePage, minutesLabel, profileRow, progressPage, shopPage, sidebar, topbar,
+  button, escape, homePage, minutesLabel, profileLabels, profileRow, progressPage, shopPage, sidebar, topbar,
 } from './dashboard.mjs';
+import { glossary, wordPage, wordResults } from './glossary.mjs';
 import { lessonView, summaryView } from './lesson.mjs';
 import { icon } from './icons.mjs';
-import { defaultVoice, hasKey, hasServerKey, loadAudioConfig, playEffect, setKey, speakText, stopAudio, voices } from './audio.mjs';
+import { setLanguage, t } from './language.mjs';
+import { defaultVoice, hasAudioProxy, hasKey, hasServerKey, loadAudioConfig, playEffect, setKey, speakText, stopAudio, voices } from './audio.mjs';
 import { compareSpeech, makeRecognition } from './speech.mjs';
 
 const main = document.querySelector('#main');
@@ -25,11 +27,14 @@ let result = null;
 let recognition = null;
 let toastTimeout;
 let returnFocus = null;
+let wordQuery = '';
+let installPrompt = null;
 let lastInteraction = performance.now();
 let lastTick = performance.now();
 let pendingSeconds = 0;
 let activeTimerMs = 0;
-let prefs = { voice: defaultVoice, sounds: true, ...getLocal(prefsKey, {}) };
+let prefs = { voice: defaultVoice, sounds: true, language: 'en', ...getLocal(prefsKey, {}) };
+setLanguage(prefs.language);
 
 void loadAudioConfig();
 settleFreezes(id, key);
@@ -62,7 +67,7 @@ function liveGoal() {
   meter.setAttribute('aria-valuemax', String(max));
   meter.setAttribute('aria-valuenow', String(Math.min(seconds, max)));
   meter.firstElementChild.style.width = `${Math.min(100, seconds / max * 100)}%`;
-  document.querySelector('#live-clock').textContent = `${minutesLabel(seconds)} / ${minutes} min`;
+  document.querySelector('#live-clock bdi').textContent = `${minutesLabel(seconds)} / ${minutes}`;
 }
 
 function placeHomeGoal() {
@@ -77,11 +82,16 @@ function render({ focus = false, chrome = true } = {}) {
   const state = profile(id);
   document.documentElement.dataset.theme = state.theme;
   if (chrome) {
+    document.querySelector('.skip-link').textContent = t('Skip to content', 'انتقل إلى المحتوى');
     side.innerHTML = sidebar(page, id, profile);
     renderTop();
   }
   if (page === 'lesson') main.innerHTML = result ? summaryView(result, id) : lessonView(session, goalSnapshot(state));
   else if (page === 'shop') main.innerHTML = shopPage(state);
+  else if (page === 'words') {
+    main.innerHTML = wordPage(id, wordQuery);
+    showWordCount(wordResults(id, wordQuery).count);
+  }
   else if (page === 'progress') main.innerHTML = progressPage(id, state, key);
   else {
     main.innerHTML = homePage(id, state, key);
@@ -109,7 +119,7 @@ function stopRecognition() {
 
 function openDialog(title, content) {
   if (!dialog.open) returnFocus = document.activeElement;
-  dialog.innerHTML = `<div class="dialog-header"><h2 id="dialog-title">${title}</h2><button type="button" class="icon-button" data-action="close" aria-label="Close dialog">${icon('cross', 21)}</button></div>${content}`;
+  dialog.innerHTML = `<div class="dialog-header"><h2 id="dialog-title">${title}</h2><button type="button" class="icon-button" data-action="close" aria-label="${t('Close dialog', 'أغلق النافذة')}">${icon('cross', 21)}</button></div>${content}`;
   if (!dialog.open) dialog.showModal();
 }
 
@@ -131,7 +141,7 @@ function flushTimer() {
   if (coins) {
     sound('finish');
     renderTop();
-    announce(`Daily goal met! +${coins} coins`);
+    announce(t(`Daily goal met! +${coins} coins`, `حقّقت هدف اليوم! حصلت على ${coins} عملة`));
   }
 }
 
@@ -149,7 +159,7 @@ function navigate(target) {
 
 function requestNavigation(target) {
   if (session && !result && session.kind !== 'diagnostic') {
-    openDialog('Leave this practice?', `<p>Your study time is saved. Finish the session to record its score and coins.</p><div class="dialog-actions">${button('Keep practising', 'close')}${button('Leave practice', `leave:${target}`, 'button primary')}</div>`);
+    openDialog(t('Leave this practice?', 'هل تريد مغادرة التدريب؟'), `<p>${t('Your study time is saved. Finish the session to record its score and coins.', 'حُفظ وقت دراستك. أكمل التدريب لتسجيل النتيجة والعملات.')}</p><div class="dialog-actions">${button(t('Keep practising', 'تابع التدريب'), 'close')}${button(t('Leave practice', 'غادر التدريب'), `leave:${target}`, 'button primary')}</div>`);
     return;
   }
   navigate(target);
@@ -158,7 +168,7 @@ function requestNavigation(target) {
 function selectProfile(target) {
   if (!profiles[target]) return;
   if (session && !result && session.kind !== 'diagnostic') {
-    openDialog('Switch profiles?', `<p>Your study time is saved. Switching ends this practice session.</p><div class="dialog-actions">${button('Stay here', 'close')}${button('Switch profile', `switch:${target}`, 'button primary')}</div>`);
+    openDialog(t('Switch profiles?', 'هل تريد تبديل الملف؟'), `<p>${t('Your study time is saved. Switching ends this practice session.', 'حُفظ وقت دراستك. تبديل الملف ينهي هذا التدريب.')}</p><div class="dialog-actions">${button(t('Stay here', 'ابقَ هنا'), 'close')}${button(t('Switch profile', 'بدّل الملف'), `switch:${target}`, 'button primary')}</div>`);
     return;
   }
   switchProfile(target);
@@ -167,6 +177,7 @@ function selectProfile(target) {
 function switchProfile(target) {
   flushTimer();
   id = target;
+  wordQuery = '';
   setLocal(activeKey, id);
   settleFreezes(id, key);
   navigate('home');
@@ -176,7 +187,7 @@ function start(kind) {
   const state = profile(id);
   if (!state.placement && kind !== 'diagnostic') {
     kind = 'diagnostic';
-    announce('Start with placement to tune the difficulty for your year.');
+    announce(t('Start with placement to tune the difficulty for your year.', 'ابدأ باختبار المستوى لتحديد صعوبة التدريب المناسبة لصفّك.'));
   }
   if (kind === 'diagnostic' && state.placement) return navigate('progress');
   if (kind === 'game' && !state.purchases.includes('game')) return;
@@ -187,7 +198,7 @@ function start(kind) {
   const lessonKey = draft?.key ?? key;
   const lesson = makeLesson(id, lessonKey, state.placement?.band ?? 0, kind);
   session = {
-    ...lesson, kind, key: lessonKey,
+    ...lesson, kind, key: lessonKey, year: id,
     index: draft?.answers.length ?? 0, answers: [...(draft?.answers ?? [])],
     highlights: [], selection: null, hint: false, checked: false,
     draftText: '', showChoices: false, deadline: kind === 'game' ? Date.now() + 45_000 : 0,
@@ -261,19 +272,52 @@ function checkAnswer() {
 
 function settingsDialog() {
   const selected = voices[prefs.voice] ? prefs.voice : 'custom';
-  openDialog('Settings', `<form id="settings-form" autocomplete="off">
-    <h3>Listening voice</h3>
-    <p class="widget-note">${hasKey() ? 'A key is set for this tab until you reload.' : hasServerKey() ? 'The local server has an ElevenLabs key.' : 'The app uses your browser’s English voice until you add a key.'}</p>
-    <label for="api-key">ElevenLabs API key</label>
+  const proxy = hasAudioProxy();
+  const voiceControls = proxy ? `<p class="widget-note">${hasKey() ? t('A key is set for this tab until you reload.', 'المفتاح مفعّل في هذه الصفحة حتى تعيد تحميلها.') : hasServerKey() ? t('The local server has an ElevenLabs key.', 'يوجد مفتاح ElevenLabs على الخادم المحلي.') : t('The app uses your browser’s English voice until you add a key.', 'يستخدم التطبيق صوت المتصفّح الإنجليزي حتى تضيف مفتاحًا.')}</p>
+    <label for="api-key">${t('ElevenLabs API key', 'مفتاح ElevenLabs')}</label>
     <input id="api-key" name="apiKey" type="password" maxlength="256" placeholder="Paste ELEVENLABS_API_KEY" spellcheck="false">
-    <p class="widget-note">A pasted key stays in memory until this tab reloads or closes.</p>
-    <label for="voice-choice">Voice</label>
-    <select name="voice" id="voice-choice">${Object.entries(voices).map(([voice, name]) => `<option value="${voice}" ${voice === selected ? 'selected' : ''}>${escape(name)}</option>`).join('')}<option value="custom" ${selected === 'custom' ? 'selected' : ''}>Custom voice ID</option></select>
-    <div id="custom-voice" ${selected === 'custom' ? '' : 'hidden'}><label for="voice-id">British English voice ID</label><input name="voiceId" id="voice-id" maxlength="64" value="${selected === 'custom' ? escape(prefs.voice) : ''}" ${selected === 'custom' ? '' : 'disabled'} spellcheck="false"></div>
-    <p class="widget-note">For a particular accent or delivery, paste a British voice ID from your ElevenLabs Voice Library.</p>
-    <label class="check-field"><input name="sounds" type="checkbox" ${prefs.sounds ? 'checked' : ''}> Play answer and completion sounds</label>
-    <div class="dialog-actions">${hasKey() ? button('Clear tab key', 'clear-key') : ''}<button type="submit" class="button primary">Save settings ${icon('check', 18)}</button></div>
+    <p class="widget-note">${t('A pasted key stays in memory until this tab reloads or closes.', 'يبقى المفتاح في الذاكرة حتى تعيد تحميل الصفحة أو تغلقها.')}</p>
+    <label for="voice-choice">${t('Voice', 'الصوت')}</label>
+    <select name="voice" id="voice-choice">${Object.entries(voices).map(([voice, name]) => `<option value="${voice}" ${voice === selected ? 'selected' : ''}>${escape(name)}</option>`).join('')}<option value="custom" ${selected === 'custom' ? 'selected' : ''}>${t('Custom voice ID', 'معرّف صوت مخصّص')}</option></select>
+    <div id="custom-voice" ${selected === 'custom' ? '' : 'hidden'}><label for="voice-id">${t('British English voice ID', 'معرّف صوت بريطاني')}</label><input name="voiceId" id="voice-id" maxlength="64" value="${selected === 'custom' ? escape(prefs.voice) : ''}" ${selected === 'custom' ? '' : 'disabled'} lang="en-GB" dir="ltr" spellcheck="false"></div>`
+    : `<p class="widget-note">${t('This web edition uses the browser’s English voice. ElevenLabs settings are available on the laptop’s local edition.', 'تستخدم هذه النسخة صوت المتصفّح الإنجليزي. إعدادات ElevenLabs متاحة في النسخة المحلية على الكمبيوتر.')}</p>`;
+  openDialog(t('Settings', 'الإعدادات'), `<form id="settings-form" autocomplete="off">
+    <label for="interface-language">${t('Interface language', 'لغة الواجهة')}</label>
+    <select name="language" id="interface-language"><option value="en" lang="en-GB" ${prefs.language === 'en' ? 'selected' : ''}>English</option><option value="ar" lang="ar" ${prefs.language === 'ar' ? 'selected' : ''}>العربية</option></select>
+    <h3>${t('Listening voice', 'صوت الاستماع')}</h3>
+    ${voiceControls}
+    <label class="check-field"><input name="sounds" type="checkbox" ${prefs.sounds ? 'checked' : ''}> ${t('Play answer and completion sounds', 'شغّل مؤثّرات الإجابات وإكمال التدريب')}</label>
+    <div class="dialog-actions">${button(t('Install app', 'ثبّت التطبيق'), 'install')}${hasKey() ? button(t('Clear tab key', 'امسح المفتاح'), 'clear-key') : ''}<button type="submit" class="button primary">${t('Save settings', 'احفظ الإعدادات')} ${icon('check', 18)}</button></div>
   </form>`);
+}
+
+function applyLanguage(language) {
+  prefs.language = language === 'ar' ? 'ar' : 'en';
+  setLanguage(prefs.language);
+  setLocal(prefsKey, prefs);
+  render();
+}
+
+function showWordCount(count) {
+  document.querySelector('#word-count').textContent = t(`${count} ${count === 1 ? 'word' : 'words'}`, `عدد الكلمات: ${count}`);
+}
+
+async function installApp() {
+  if (installPrompt) {
+    const pending = installPrompt;
+    installPrompt = null;
+    await pending.prompt();
+    return;
+  }
+  if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) {
+    announce(t('Exam Arc is already open as an installed app.', 'تطبيق Exam Arc مفتوح بوضع التطبيق المثبّت.'));
+    return;
+  }
+  openDialog(t('Install Exam Arc', 'ثبّت Exam Arc'), `<ul class="install-steps">
+    <li><strong>iPhone</strong> ${t('Open in Safari, tap Share, then choose Add to Home Screen.', 'افتح الرابط في Safari، واضغط «مشاركة» ثم «إضافة إلى الشاشة الرئيسية».')}</li>
+    <li><strong>Android</strong> ${t('Open Chrome’s menu, then choose Install app or Add to Home screen.', 'افتح قائمة Chrome واختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».')}</li>
+    <li><strong>${t('Computer', 'الكمبيوتر')}</strong> ${t('In Chrome or Edge, use the install option near the address bar or in the browser menu.', 'في Chrome أو Edge، اختر التثبيت قرب شريط العنوان أو من قائمة المتصفّح.')}</li>
+  </ul><p>${t('Progress stays in the browser on each device.', 'يُحفظ التقدّم في متصفّح كل جهاز.')}</p>`);
 }
 
 function startSpeech() {
@@ -384,7 +428,7 @@ function quizAction(action, value) {
     case 'stop': {
       stopAudio();
       const status = document.querySelector('#audio-status');
-      session.audioStatus = 'Playback stopped';
+      session.audioStatus = t('Playback stopped', 'توقّف تشغيل الصوت');
       if (status) status.textContent = session.audioStatus;
       break;
     }
@@ -410,12 +454,24 @@ document.addEventListener('click', event => {
     case 'leave': navigate(value); break;
     case 'profile': if (value !== id) selectProfile(value); else if (dialog.open) dialog.close(); break;
     case 'switch': switchProfile(value); break;
-    case 'profiles': openDialog('Switch profile', `<div class="dialog-profiles">${['11', '9'].map(other => profileRow(other, id, profile(other))).join('')}</div>`); break;
+    case 'profiles': openDialog(t('Switch profile', 'بدّل الملف الشخصي'), `<div class="dialog-profiles">${['11', '9'].map(other => profileRow(other, id, profile(other))).join('')}</div>`); break;
+    case 'language':
+      applyLanguage(prefs.language === 'ar' ? 'en' : 'ar');
+      top.querySelector('[data-action="language"]').focus();
+      break;
+    case 'word-audio': {
+      const word = glossary[value];
+      if (!word) break;
+      void speakText(word.example, prefs.voice, 1, announce);
+      break;
+    }
+    case 'install': void installApp().catch(() => announce(t('Open the browser’s menu to install Exam Arc.', 'افتح قائمة المتصفّح لتثبيت Exam Arc.'))); break;
     case 'close': dialog.close(); break;
     case 'start': start(value); break;
     case 'goal': {
       const state = profile(id);
-      openDialog('Daily study goal', `<p>Choose how much time to practise each day for ${profiles[id].name}.</p><div class="goal-options">${goals.map(minutes => `<button class="button secondary ${state.goal === minutes ? 'picked' : ''}" data-action="save-goal:${minutes}" aria-pressed="${state.goal === minutes}">${minutes} min</button>`).join('')}</div>`);
+      const [name] = profileLabels(id);
+      openDialog(t('Daily study goal', 'هدف الدراسة اليومي'), `<p>${t(`Choose how much time to practise each day for ${name}.`, `اختر مدّة التدريب اليومية لـ${name}.`)}</p><div class="goal-options">${goals.map(minutes => `<button class="button secondary ${state.goal === minutes ? 'picked' : ''}" data-action="save-goal:${minutes}" aria-pressed="${state.goal === minutes}">${minutes} ${t('min', 'د')}</button>`).join('')}</div>`);
       break;
     }
     case 'save-goal': {
@@ -423,11 +479,11 @@ document.addEventListener('click', event => {
       dialog.close();
       render();
       main.querySelector('[data-action="goal"]')?.focus();
-      announce(coins ? `Daily goal met! +${coins} coins` : `Daily goal set to ${value} minutes`);
+      announce(coins ? t(`Daily goal met! +${coins} coins`, `حقّقت الهدف! حصلت على ${coins} عملة`) : t(`Daily goal set to ${value} minutes`, `ضُبط الهدف على ${value} دقيقة`));
       break;
     }
     case 'settings': settingsDialog(); break;
-    case 'clear-key': setKey(''); settingsDialog(); announce('Tab key cleared'); break;
+    case 'clear-key': setKey(''); settingsDialog(); announce(t('Tab key cleared', 'مُسح المفتاح')); break;
     case 'buy': {
       const item = shop.find(entry => entry.id === value);
       if (!item) break;
@@ -449,6 +505,13 @@ document.addEventListener('click', event => {
 });
 
 document.addEventListener('input', event => {
+  if (event.target.id === 'word-search') {
+    wordQuery = event.target.value;
+    const { count, cards } = wordResults(id, wordQuery);
+    document.querySelector('#word-grid').innerHTML = cards;
+    showWordCount(count);
+    return;
+  }
   if (event.target.id !== 'rewrite' || !session) return;
   session.draftText = event.target.value;
   main.querySelector('#compare').disabled = session.draftText.trim().length < 12;
@@ -463,24 +526,27 @@ document.addEventListener('change', event => {
 
 document.addEventListener('toggle', event => {
   if (event.target.id === 'transcript' && session) session.transcript = event.target.open;
+  if (event.target.id === 'passage-arabic' && session) session.passageArabic = event.target.open;
 }, true);
 
 document.addEventListener('submit', event => {
   if (event.target.id !== 'settings-form') return;
   event.preventDefault();
   const form = new FormData(event.target);
-  const voice = form.get('voice') === 'custom' ? form.get('voiceId')?.trim() : form.get('voice');
-  if (!voice || !/^[A-Za-z0-9_-]{10,64}$/.test(voice)) {
-    announce('Enter a valid ElevenLabs voice ID');
+  const selectedVoice = form.get('voice') === 'custom' ? form.get('voiceId')?.trim() : form.get('voice');
+  if (hasAudioProxy() && (!selectedVoice || !/^[A-Za-z0-9_-]{10,64}$/.test(selectedVoice))) {
+    announce(t('Enter a valid ElevenLabs voice ID', 'أدخل معرّف صوت صالحًا من ElevenLabs'));
     document.querySelector('#voice-id').focus();
     return;
   }
   const keyValue = form.get('apiKey')?.trim();
   if (keyValue) setKey(keyValue);
-  prefs = { voice, sounds: form.has('sounds') };
-  setLocal(prefsKey, prefs);
+  prefs.voice = selectedVoice ?? prefs.voice;
+  prefs.sounds = form.has('sounds');
   dialog.close();
-  announce('Settings saved');
+  applyLanguage(form.get('language'));
+  top.querySelector('[data-action="language"]').focus();
+  announce(t('Settings saved', 'حُفظت الإعدادات'));
 });
 
 for (const interaction of ['pointerdown', 'keydown', 'touchstart']) {
@@ -492,6 +558,10 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', flushTimer);
 window.addEventListener('blur', flushTimer);
+window.addEventListener('beforeinstallprompt', event => {
+  event.preventDefault();
+  installPrompt = event;
+});
 phoneLayout.addEventListener('change', placeHomeGoal);
 window.addEventListener('storage', event => {
   if (event.key !== profileKey(id)) return;
@@ -500,3 +570,6 @@ window.addEventListener('storage', event => {
 });
 setInterval(tick, 500);
 render();
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || hasAudioProxy())) {
+  navigator.serviceWorker.register('./sw.mjs').catch(() => {});
+}

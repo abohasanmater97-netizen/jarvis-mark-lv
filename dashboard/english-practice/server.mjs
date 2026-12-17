@@ -10,7 +10,8 @@ const publicRoot = fileURLToPath(new URL('./public', import.meta.url));
 const apiKey = process.env.ELEVENLABS_API_KEY?.trim();
 const mime = {
   '.html': 'text/html; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8', '.jpg': 'image/jpeg',
+  '.css': 'text/css; charset=utf-8', '.jpg': 'image/jpeg', '.png': 'image/png',
+  '.webmanifest': 'application/manifest+json',
 };
 
 function json(response, status, data) {

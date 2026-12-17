@@ -6,7 +6,7 @@ const q = (prompt, correct, distractors, explanation, hint, extra = {}) => ({
 const word = (term, context, meaning, alternatives, hint) => q(
   `Which meaning matches “${term}”?`, meaning, alternatives,
   `“${term}” means ${meaning.charAt(0).toLowerCase()}${meaning.slice(1).replace(/\.$/, '')}.`,
-  hint, { context },
+  hint, { context, term },
 );
 
 export const diagnostics = {
