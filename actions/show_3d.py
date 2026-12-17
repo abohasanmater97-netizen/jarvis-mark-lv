@@ -43,10 +43,21 @@ def show_3d(parameters, player=None):
             if operation == "generate":
                 from core.scene_reconstruction import create_scene
 
-                if hasattr(player, "write_log"):
-                    player.write_log("SYS: Reconstructing the attached photo locally." if wants_photo else
-                                     "SYS: Generating a reference image, then building the 3D mesh.")
-                scene = create_scene(subject, image_path=image_path, full_detail=parameters.get("full_detail") is True)
+                scene = None
+                if not wants_photo and isinstance(subject, str) and 0 < len(subject.strip()) <= 500:
+                    from core.scene_catalog import catalog_model
+                    from core.scene_templates import model_template
+
+                    try:
+                        scene = model_template(subject)
+                    except ImportError:
+                        pass
+                    scene = scene or catalog_model(subject)
+                if scene is None:
+                    if hasattr(player, "write_log"):
+                        player.write_log("SYS: Reconstructing the attached photo locally." if wants_photo else
+                                         "SYS: Generating a reference image, then building the 3D mesh.")
+                    scene = create_scene(subject, image_path=image_path, full_detail=parameters.get("full_detail") is True)
                 scene = player.scene_state.navigate("install", scene=scene, expected_revision=revision)
                 reset = True
             else:

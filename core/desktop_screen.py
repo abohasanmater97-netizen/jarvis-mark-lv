@@ -1,7 +1,16 @@
 """Access the interactive desktop and individual display coordinates."""
 
 import sys
+from contextlib import contextmanager
 from dataclasses import dataclass
+
+
+_capture_indicator = None
+
+
+def bind_capture_indicator(indicator):
+    global _capture_indicator
+    _capture_indicator = indicator
 
 
 @dataclass(frozen=True)
@@ -16,7 +25,7 @@ class Display:
         return {"left": left, "top": top, "width": right - left, "height": bottom - top}
 
 
-def desktop_displays(capture):
+def desktop_displays(capture=None):
     if sys.platform == "win32":
         import win32api
 
@@ -34,6 +43,34 @@ def desktop_displays(capture):
                 m.get("is_primary", i == 1))
         for i, m in enumerate(capture.monitors[1:], 1)
     ]
+
+
+@contextmanager
+def signal_screen_capture(displays=None, *, primary=False):
+    """Keep the desktop HUD's red indicator on during a one-time Windows grab."""
+    if sys.platform != "win32":
+        yield
+        return
+    if not desktop_unlocked():
+        raise ValueError("Unlock Windows before capturing the screen.")
+    indicator = _capture_indicator
+    if indicator is None:
+        yield
+        return
+    targets = desktop_displays() if displays is None else displays
+    targets = tuple(display for display in targets if not primary or display.primary)
+    if not targets:
+        raise ValueError("No active display is available for screen capture.")
+    source = object()
+    capturing = False
+    try:
+        ready = indicator(source, targets)
+        if not ready.wait(1) or not desktop_unlocked():
+            raise ValueError("Screen capture paused because its red indicator or the desktop is unavailable.")
+        capturing = True
+        yield
+    finally:
+        indicator(source, (), hold_ms=650 if capturing else 0)
 
 
 def display_name(index, display):

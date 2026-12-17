@@ -10,6 +10,7 @@ in vec3 point;
 in vec3 normal;
 in vec3 albedo;
 in float metal;
+in float gloss;
 in float object_index;
 uniform mat3 view;
 uniform vec3 target;
@@ -21,6 +22,7 @@ out vec3 surface_normal;
 out vec3 surface_colour;
 out vec3 world_position;
 out float metallic;
+out float glazed;
 out float visible;
 void main() {
     vec4 object = placement[int(object_index + 0.5)];
@@ -30,6 +32,7 @@ void main() {
     surface_normal = normal;
     surface_colour = albedo;
     metallic = metal;
+    glazed = gloss;
     visible = object.w;
 }
 """
@@ -40,6 +43,7 @@ in vec3 surface_normal;
 in vec3 surface_colour;
 in vec3 world_position;
 in float metallic;
+in float glazed;
 in float visible;
 uniform vec3 camera;
 uniform float clip_range;
@@ -62,6 +66,9 @@ void main() {
     vec3 specular = mix(vec3(0.040), vec3(0.19, 0.22, 0.25) + 0.18 * c, metallic);
     float grain = 0.98 + 0.02 * sin(world_position.x * 310.0 + 0.7 * sin(world_position.y * 12.0));
     vec3 studio = c * lit + specular * sheen * mix(1.0, grain, metallic) + vec3(0.018, 0.034, 0.044) * rim;
+    float coat = pow(max(0, dot(n, normalize(key + eye))), 48.0);
+    float reflected_fill = pow(max(0, dot(n, normalize(fill + eye))), 55.0);
+    studio += glazed * (0.23 * coat + 0.11 * reflected_fill) * vec3(1.0, 0.98, 0.94);
     pixel = vec4(pow(clamp(studio, 0.0, 1.0), vec3(1.0 / 2.2)), 1);
 }
 """
@@ -118,8 +125,8 @@ class ModelStudio:
             self.models = self._array(self.vertex_buffer)
 
     def _array(self, buffer):
-        return self.context.vertex_array(self.program, [(buffer, "3f 3f 3f 1f 1f",
-                                                         "point", "normal", "albedo", "metal", "object_index")])
+        return self.context.vertex_array(self.program, [(buffer, "3f 3f 3f 1f 1f 1f",
+                                                         "point", "normal", "albedo", "metal", "gloss", "object_index")])
 
     def render(self, dimensions, frame, projection, target, camera_center, scale, extent,
                placements, geometry=None, lines=()):
@@ -143,7 +150,7 @@ class ModelStudio:
             if self.models is not None:
                 self.models.render()
             if lines:
-                line_rows = [(*point, 0, 0, 1, *rgb, -1, 64) for a, b, rgb in lines for point in (a, b)]
+                line_rows = [(*point, 0, 0, 1, *rgb, -1, 0, 64) for a, b, rgb in lines for point in (a, b)]
                 buffer = self.context.buffer(np.asarray(line_rows, dtype="f4").tobytes())
                 segments = None
                 try:

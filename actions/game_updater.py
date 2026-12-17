@@ -198,6 +198,7 @@ def _click_first_profile_by_screenshot() -> bool:
     try:
         import pyautogui
         import numpy as np
+        from core.desktop_screen import signal_screen_capture
 
         time.sleep(1.5)
         win = _get_steam_window_rect()
@@ -206,7 +207,8 @@ def _click_first_profile_by_screenshot() -> bool:
             return False
 
         wx, wy, ww, wh = win
-        screenshot = pyautogui.screenshot(region=(wx, wy, ww, wh))
+        with signal_screen_capture(primary=True):
+            screenshot = pyautogui.screenshot(region=(wx, wy, ww, wh))
         img        = np.array(screenshot)
         h, w       = img.shape[:2]
 
@@ -256,7 +258,10 @@ def _handle_steam_profile_selection() -> bool:
     wx, wy, ww, wh = win
     try:
         import pyautogui, numpy as np
-        screenshot   = pyautogui.screenshot(region=(wx, wy, ww, wh))
+        from core.desktop_screen import signal_screen_capture
+
+        with signal_screen_capture(primary=True):
+            screenshot = pyautogui.screenshot(region=(wx, wy, ww, wh))
         img          = np.array(screenshot)
         is_small     = ww < 900 and wh < 700
         top_region   = img[:wh // 3, :, :]

@@ -556,7 +556,8 @@ class JarvisLive:
         self._screen_speech_stop = None
         self._screen_speech_done = asyncio.Event()
         self._screen_speech_done.set()
-        self._screen_watch = ScreenWatch(self._queue_screen_update, self._screen_watch_state)
+        self._screen_watch = ScreenWatch(self._queue_screen_update, self._screen_watch_state,
+                                         self.ui.indicate_screen_capture)
         self.ui.bind_screen_watch(self._screen_watch)
         self._speaking_lock       = threading.Lock()
         self._phone_active        = False   # True while phone mic is streaming; pauses PC mic
@@ -1765,6 +1766,8 @@ class JarvisLive:
                     result = f"Unknown tool: {name}"
 
         except Exception as e:
+            if name == "screen_process":
+                self._vision_busy = False
             result = f"Tool '{name}' failed: {e}"
             traceback.print_exc()
             self.speak_error(name, e)

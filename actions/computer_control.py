@@ -16,7 +16,7 @@ import time
 import random
 from pathlib import Path
 
-from core.desktop_screen import desktop_displays, desktop_unlocked, foreground_window
+from core.desktop_screen import desktop_displays, desktop_unlocked, foreground_window, signal_screen_capture
 
 try:
     import pyautogui
@@ -263,7 +263,8 @@ def _screenshot(save_path: str | None = None) -> str:
     if sys.platform == "win32":
         from PIL import ImageGrab
 
-        img = ImageGrab.grab(all_screens=True)
+        with signal_screen_capture():
+            img = ImageGrab.grab(all_screens=True)
     else:
         img = pyautogui.screenshot()
     img.save(str(path))
@@ -347,13 +348,16 @@ def _read_screen_label(description, display_number=None):
             displays = desktop_displays(capture)
             if display_number is not None and not 1 <= display_number <= len(displays):
                 raise ValueError(f"Display {display_number} is unavailable. I see {len(displays)} active displays.")
-            for n, display in enumerate(displays, 1):
-                if display_number is not None and n != display_number:
-                    continue
-                try:
-                    pixels = np.asarray(capture.grab(display.region))
-                except ScreenShotError:
-                    continue
+            targets = list(enumerate(displays, 1)) if display_number is None else [
+                (display_number, displays[display_number - 1])]
+            frames = []
+            with signal_screen_capture([display for _, display in targets]):
+                for n, display in targets:
+                    try:
+                        frames.append((n, display, np.asarray(capture.grab(display.region))))
+                    except ScreenShotError:
+                        continue
+            for n, display, pixels in frames:
                 items = await reader.read(pixels)
                 boxes = [item for item in items if _normalize_label(item.text) == label]
                 if not boxes and " " not in label:
@@ -397,7 +401,8 @@ def _screen_find(description: str, display_number=None) -> tuple[int, int] | Non
 
         _require_pyautogui()
         w, h  = pyautogui.size()
-        img   = pyautogui.screenshot()
+        with signal_screen_capture(primary=True):
+            img = pyautogui.screenshot()
         buf   = io.BytesIO()
         img.save(buf, format="PNG")
         image_bytes = buf.getvalue()

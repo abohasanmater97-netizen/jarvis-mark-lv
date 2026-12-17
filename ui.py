@@ -58,6 +58,9 @@ from PyQt6.QtWidgets import (
     QStackedWidget, QTextEdit, QVBoxLayout, QWidget, QProgressBar,
 )
 
+from core.desktop_screen import bind_capture_indicator
+from core.screen_border import ScreenBorder
+
 try:
     from core.avatar import HoloAvatar
 except Exception:      # pragma: no cover — HUD must never die over cosmetics
@@ -3303,6 +3306,7 @@ class MainWindow(QMainWindow):
         self._state_sig.connect(self._apply_state)
         self._local_mic_sig.connect(self._set_local_mic_online)
         self._screen_watch_sig.connect(self._show_screen_watch_state)
+        self.screen_border = ScreenBorder(self)
         self._desktop_tool_sig.connect(self._desktop_tool)
         self._presence_sig.connect(self._update_presence)
         self._visual_brief_sig.connect(self._open_visual_brief)
@@ -3648,6 +3652,7 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event):
         if self.on_stop_screen_watch:
             self.on_stop_screen_watch()
+        self.screen_border.close()
         if self._visual_briefs:
             self._visual_briefs.shutdown()
         if self._brief_panel:
@@ -6096,6 +6101,7 @@ class JarvisUI:
         self._app = QApplication.instance() or QApplication(sys.argv)
         self._app.setStyle("Fusion")
         self._win = MainWindow(face_path)
+        bind_capture_indicator(self.indicate_screen_capture)
         self.visual_briefs = VisualBriefs(self._win._visual_brief_sig.emit)
         self._win._visual_briefs = self.visual_briefs
         self._win.scene_state = self.scene_state
@@ -6263,6 +6269,9 @@ class JarvisUI:
 
     def set_screen_watch_state(self, state):
         self._win._screen_watch_sig.emit(state)
+
+    def indicate_screen_capture(self, source, displays, *, hold_ms=0):
+        return self._win.screen_border.request(source, displays, hold_ms=hold_ms)
 
     def display_tool(self, action, display=1):
         self._win._desktop_tool_sig.emit(action, display)

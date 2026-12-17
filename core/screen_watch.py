@@ -112,9 +112,10 @@ class _DisplayState:
 
 
 class ScreenWatch:
-    def __init__(self, on_update, on_state):
+    def __init__(self, on_update, on_state, on_displays):
         self._on_update = on_update
         self._on_state = on_state
+        self._on_displays = on_displays
         self._lock = threading.Lock()
         self._session = None
         self._phase = "off"
@@ -137,6 +138,7 @@ class ScreenWatch:
             if self._session is None:
                 return "Screen watch is already off."
             self._session.set()
+            self._on_displays(self._session, ())
             self._session = None
             self._set_phase("off")
         return "Screen watch stopped."
@@ -150,7 +152,7 @@ class ScreenWatch:
         return {
             "off": "Screen watch is off.",
             "starting": "Screen watch is starting.",
-            "paused": "Screen watch is paused while the Windows desktop is locked or unavailable.",
+            "paused": "Screen watch is paused while the Windows desktop or its red indicator is unavailable.",
             "on": f"I’m watching {displays} and checking for changes every second.",
         }[self._phase]
 
@@ -191,10 +193,16 @@ class ScreenWatch:
                             displays = desktop_displays(capture)
                         except pywintypes.error:
                             pass
+                    with self._lock:
+                        if self._session is not session:
+                            break
+                        ready = self._on_displays(session, displays)
+                    if displays and (not ready.wait(0.5) or not desktop_unlocked()):
+                        displays = []
                     # Grab all displays before OCR so each sample reflects the same interval.
                     frames = []
                     for index, display in enumerate(displays, 1):
-                        if session.is_set():
+                        if session.is_set() or not ready.is_set():
                             break
                         try:
                             frames.append((index, display, np.asarray(capture.grab(display.region))))
@@ -225,6 +233,8 @@ class ScreenWatch:
                         if self._session is session:
                             self._display_count = len(frames)
                             self._set_phase("on" if frames else "paused")
+                            if not frames:
+                                self._on_displays(session, ())
                             if reports:
                                 self._on_update(session, "\n".join(reports), " ".join(narration))
                     deadline = max(deadline + _INTERVAL, time.monotonic())
@@ -236,4 +246,5 @@ class ScreenWatch:
             with self._lock:
                 if self._session is session:
                     self._session = None
+                    self._on_displays(session, ())
                     self._set_phase("off")

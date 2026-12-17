@@ -311,11 +311,11 @@ class SceneCanvas(OrbitCanvas):
         self.solid_mesh_ids = set()
         self._surfaces = {}
         sources = dict(scene.meshes)
-        surfaces = dict(scene.surfaces)
+        self._surface_data = dict(scene.surfaces)
         if scene.mesh:
             sources.setdefault(*scene.mesh)
         for part in scene.parts:
-            if (surface := surfaces.get(part.id)) is not None:
+            if (surface := self._surface_data.get(part.id)) is not None:
                 triangles, vertex_normals = surface.vertices[surface.triangles], surface.normals[surface.triangles]
                 if (rotation := _part_rotation(part)) is not None:
                     triangles = triangles @ rotation.T
@@ -548,6 +548,7 @@ class SceneCanvas(OrbitCanvas):
                 count = triangles.shape[0] * 3
                 data.append(np.column_stack((triangles.reshape(-1, 3), surface_normals.reshape(-1, 3),
                                              surface_colors.reshape(-1, 3), np.full(count, 0.02),
+                                             np.full(count, self._surface_data[identity].gloss),
                                              np.full(count, identities[identity]))))
                 continue
             shape = self.parts[identity].shape
@@ -560,6 +561,7 @@ class SceneCanvas(OrbitCanvas):
             data.append(np.column_stack((triangles, np.repeat(normals, per_face, axis=0),
                                          np.repeat(rgb, per_face, axis=0),
                                          np.full(len(triangles), metallic),
+                                         np.zeros(len(triangles)),
                                          np.full(len(triangles), identities[identity]))))
         return np.concatenate(data, axis=0)
 

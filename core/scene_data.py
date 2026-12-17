@@ -61,6 +61,7 @@ class Surface:
     triangles: ndarray
     normals: ndarray
     colors: ndarray
+    gloss: float = 0.0
 
 
 @dataclass(frozen=True)

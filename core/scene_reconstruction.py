@@ -17,6 +17,7 @@ import numpy as np
 from PIL import Image, ImageOps
 
 from core.scene_data import Part, Scene, Surface
+from core.scene_geometry import finish_reconstruction, mesh_normals
 
 _ONNX_SOURCE = "https://huggingface.co/alegauss/modelado-models/resolve/e2a71ca284483bcfd16426ae830cfbd1dfeb16c4/"
 _WEIGHTS = {
@@ -261,22 +262,13 @@ def _triplane(image, prepared):
     return np.stack(layers).reshape(1, 3, 40, 64, 64)
 
 
-def _mesh_normals(points, triangles):
-    corners = points[triangles]
-    face_normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
-    normals = np.zeros_like(points)
-    for corner in triangles.T:
-        np.add.at(normals, corner, face_normals)
-    lengths = np.linalg.norm(normals, axis=1, keepdims=True)
-    return normals / np.maximum(lengths, 1e-12)
-
-
 def _reconstruct(image, *, image_size=320, grid=24, prepared=None):
     from fast_simplification import simplify
     from skimage.measure import marching_cubes
 
     if prepared is None:
         prepared = _prepare_encoder(image_size, grid)
+    grid = prepared[2]
     planes = _triplane(image, prepared)
     del prepared
     decoder = _session("triposr-decoder")
@@ -292,13 +284,16 @@ def _reconstruct(image, *, image_size=320, grid=24, prepared=None):
     vertices, triangles, _, _ = marching_cubes(voxels, level=_SURFACE_LEVEL, spacing=(step, step, step),
                                               gradient_direction="ascent", allow_degenerate=False)
     vertices -= radius
+    vertices, triangles, rejected = finish_reconstruction(vertices, triangles, voxel_size=step)
+    if rejected > 0.08 and grid != 32:
+        return _reconstruct(image, image_size=512, grid=32)
     if len(triangles) > 35000:
         vertices, triangles = simplify(np.ascontiguousarray(vertices, dtype="f8"),
                                        np.ascontiguousarray(triangles, dtype="int32"), target_count=35000)
     points = np.ascontiguousarray(vertices, dtype="f4")
     triangles = np.ascontiguousarray(triangles, dtype="i4")
     colors, = decoder.run(["color"], {"triplane": planes, "points": points})
-    return points, triangles, _mesh_normals(points, triangles), np.clip(colors, 0, 1)
+    return points, triangles, mesh_normals(points, triangles), np.clip(colors, 0, 1)
 
 
 def create_scene(subject, *, image_path=None, full_detail=False):
@@ -358,6 +353,9 @@ def _worker():
     except ImportError:
         print("ERROR: Install JARVIS's detailed 3D dependencies from requirements-3d.txt.")
         return 1
+    except MemoryError:
+        print("ERROR: Windows ran out of available memory while building the 3D model.")
+        return 1
     except (ValueError, OSError) as exc:
         reason = str(exc) if type(exc) is ValueError else "The reconstruction could not read the photo or its model files."
         print(f"ERROR: {reason}")
@@ -369,20 +367,42 @@ def _worker():
 
 
 def _text_mesh(subject):
+    import psutil
+
     from core.scene_reference import reference_photo
 
-    # Warm the first reconstruction graph while the reference image renders.
-    # This overlaps setup without hiding model-generation time from the caller.
-    encoder = None
+    def render_reference(overlap):
+        return reference_photo(subject, _cache() / "sdxs-onnx", _diffusion_directory("text_encoder"),
+                               threads=min(6, os.cpu_count() or 1), overlap=overlap)
+
+    def out_of_memory(error):
+        return isinstance(error, MemoryError) or any(
+            marker in str(error).casefold() for marker in ("out of memory", "bad_alloc", "not enough memory"))
+
+    image = None
+    prepared = None
     try:
-        with ThreadPoolExecutor(max_workers=1) as executor:
-            encoder = executor.submit(_prepare_encoder, 256, 20)
-            image = reference_photo(subject, _cache() / "sdxs-onnx", _diffusion_directory("text_encoder"),
-                                    threads=min(6, os.cpu_count() or 1))
-    except (ImportError, RuntimeError, ValueError, OSError):
-        del encoder
+        if psutil.virtual_memory().available >= 5 * 1024 ** 3:
+            try:
+                # Warm the reconstruction graph while the reference image renders.
+                with ThreadPoolExecutor(max_workers=1) as executor:
+                    encoder = executor.submit(_prepare_encoder, 256, 20)
+                    try:
+                        image = render_reference(overlap=True)
+                        prepared = encoder.result()
+                    finally:
+                        del encoder
+            except (MemoryError, RuntimeError, OSError) as exc:
+                # Retry with only one model in memory at a time.
+                if not out_of_memory(exc):
+                    raise
+        if image is None:
+            image = render_reference(overlap=False)
+    except (ImportError, RuntimeError, ValueError, OSError) as exc:
+        if out_of_memory(exc):
+            raise MemoryError from exc
         return _reconstruct(_reference(subject), image_size=512, grid=32)
-    return _reconstruct(image, image_size=256, grid=20, prepared=encoder.result())
+    return _reconstruct(image, image_size=256, grid=20, prepared=prepared)
 
 
 if __name__ == "__main__":

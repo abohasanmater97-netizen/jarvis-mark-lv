@@ -19,6 +19,10 @@ For a fresh Python 3.13 setup, run `py -3.13 -m pip install -r requirements.txt 
 | `/say يا هلا، كيف حالك؟` | Plays a local Arabic voice sample. |
 | `/brief` and `/calls` | Read your configured briefing sources and saved phone messages. |
 
+### Screen watching on Windows
+
+Say **“JARVIS, watch my screen”** or use `/watch-screen`. Each watched monitor gets a red border that lets mouse clicks pass through. Say **“Stop watching my screen”**, type `/stop-screen`, or use **Stop** on the dashboard to remove it. Screen watching pauses when you lock Windows. A one-time `/look` shows the border briefly during capture.
+
 ### Situation briefing
 
 Ask a question by voice or text to see answer highlights, source excerpts, related images and muted video previews in the main dashboard. Try **“What causes aurora borealis?”** or open a briefing directly with `/briefing aurora borealis`.
@@ -106,12 +110,13 @@ Ask for a circuit board, PC hardware layout, connected system, floor plan, or ge
 ![Human hand model with finger segments and the index finger selected in the JARVIS inspector](images/human-hand.png)
 
 - Say **“Create a realistic 3D model of a brass desk lamp with a curved stem”** or enter `/3d-real brass desk lamp with a curved stem`. JARVIS generates a reference image locally and reconstructs it into a shaded, surface-colored mesh you can rotate, pan, and zoom.
+- Say **“Create a red ceramic teapot with a curved handle”** for detailed geometry with a separate lid, hollow spout, and inspectable handle. When a text request matches a named model in Poly Haven’s catalog, JARVIS can open its textured scan directly and credit it in the inspector. [Poly Haven API](https://polyhaven.com/our-api) · [CC0 license](https://polyhaven.com/license)
 - Drop a JPG, PNG, or WebP image into the dashboard and say **“Turn this photo into a 3D model”** or enter `/3d-photo`. For best results, use one well-lit object that fits entirely in the frame. Photos stay on your PC. A single image gives an estimate of the object's hidden surfaces and dimensions.
 - Say **“Make a full-detail 3D model of a brass desk lamp”** or enter `/3d-detail brass desk lamp` when fine details matter more than speed. For a photo, use `/3d-photo-detail`. These commands use the higher-resolution reconstruction pipeline and take longer.
 - Use `/3d human-hand` for the labeled anatomy model. Select the palm, wrist, thumb, or a finger segment to inspect it. Use `/3d-sketch <subject>` for a quick scene made of individually editable parts.
 - Structured parts support optional `rx`, `ry`, and `rz` rotations in degrees. Shape choices also include ellipsoids, capsules, cones, rings (`torus`), and triangular prisms (`wedge`).
 
-On a new install, install `requirements-3d.txt` alongside the main requirements. The default modes fetch about 440 MB of photo models and about 460 MB more for text. Text uses a single SDXS denoising step and starts preparing the reconstruction model while the reference image renders. Both modes retain the full surface sampling grid and support up to 35,000 triangles. First use includes a model download and preparation. JARVIS can reuse compiled models when there is enough free disk space. [TripoSR](https://github.com/VAST-AI-Research/TripoSR) · [ONNX model exports and sparse sampling](https://github.com/alegauss/modelado) · [SDXS](https://huggingface.co/IDKiro/sdxs-512-0.9) · [Quantized SDXS export](https://huggingface.co/kishanhk/sdxs-unet-u8)
+On a new install, install `requirements-3d.txt` alongside the main requirements. The default modes fetch about 440 MB of photo models and about 460 MB more for text. Text uses a single SDXS denoising step. With enough free memory, JARVIS also prepares the reconstruction model while the reference image renders. Both modes smooth the mesh, remove small disconnected fragments, and support up to 35,000 triangles. A reconstruction that comes back heavily fragmented can take a higher-resolution pass. First use includes a model download and preparation. JARVIS can reuse compiled models when there is enough free disk space. [TripoSR](https://github.com/VAST-AI-Research/TripoSR) · [ONNX model exports and sparse sampling](https://github.com/alegauss/modelado) · [SDXS](https://huggingface.co/IDKiro/sdxs-512-0.9) · [Quantized SDXS export](https://huggingface.co/kishanhk/sdxs-unet-u8)
 
 - Say **“Show me a 3D CPU”** or try `/3d gpu`, `/3d motherboard`, `/3d ram`, or `/3d ssd`. Use **Explode** for layered models. Double-click a component to explore it, or select it with a quick pinch and spread two pinches from the selected part. Use **Undo** to go back.
 - **Move parts** enables drag or pinch to reposition components. Drop a part on **Remove** to delete it. **Step mode** reveals components one at a time with **Next** or a held pinch. **Holo Desk** shows the laptop camera behind the model. **Strings** is the hand-controlled instrument.

@@ -59,7 +59,7 @@ def _one_step(scheduler, noise):
     return scaled_noise.astype("f4"), np.asarray(steps - 1, dtype="i8"), sigma
 
 
-def reference_photo(subject, directory: Path, clip_dir: Path, *, threads):
+def reference_photo(subject, directory: Path, clip_dir: Path, *, threads, overlap=True):
     import onnxruntime as ort
     import openvino as ov
     import openvino_genai as gen
@@ -68,10 +68,16 @@ def reference_photo(subject, directory: Path, clip_dir: Path, *, threads):
     directory = _weights(directory)
     prompt = (f"Clean studio product photograph of {subject}. One whole object in frame, "
               "sharp focus, three-quarter front view, isolated on a plain light gray background.")
-    with ThreadPoolExecutor(max_workers=1) as executor:
-        loading = executor.submit(load_cpu_model, directory / "unet_int8_u8.onnx", threads=threads)
+    model_path = directory / "unet_int8_u8.onnx"
+    if overlap:
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            loading = executor.submit(load_cpu_model, model_path, threads=threads)
+            hidden = _prompt_encoding(clip_dir, prompt, min(4, threads))
+            unet = loading.result()
+            del loading
+    else:
         hidden = _prompt_encoding(clip_dir, prompt, min(4, threads))
-        unet = loading.result()
+        unet = load_cpu_model(model_path, threads=threads)
     options = ort.SessionOptions()
     options.intra_op_num_threads = threads
     options.log_severity_level = 3

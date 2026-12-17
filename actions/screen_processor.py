@@ -16,7 +16,7 @@ from pathlib import Path
 
 import numpy as np
 
-from core.desktop_screen import desktop_displays, display_name
+from core.desktop_screen import desktop_displays, display_name, signal_screen_capture
 
 try:
     import cv2
@@ -116,17 +116,18 @@ def _capture_screen() -> tuple[bytes, str]:
 
     with mss.mss() as sct:
         displays = desktop_displays(sct)
-        if len(displays) <= 1 or not _PIL:
-            shot = sct.grab(displays[0].region if len(displays) == 1 else sct.monitors[0])
-            return _compress(mss.tools.to_png(shot.rgb, shot.size), "PNG")
-        views = []
-        for n, display in enumerate(displays, 1):
-            try:
-                shot = sct.grab(display.region)
-            except ScreenShotError:
-                continue
-            image = PIL.Image.frombytes("RGB", shot.size, shot.rgb)
-            views.append((display_name(n, display), image))
+        with signal_screen_capture(displays):
+            if len(displays) <= 1 or not _PIL:
+                shot = sct.grab(displays[0].region if len(displays) == 1 else sct.monitors[0])
+                return _compress(mss.tools.to_png(shot.rgb, shot.size), "PNG")
+            views = []
+            for n, display in enumerate(displays, 1):
+                try:
+                    shot = sct.grab(display.region)
+                except ScreenShotError:
+                    continue
+                image = PIL.Image.frombytes("RGB", shot.size, shot.rgb)
+                views.append((display_name(n, display), image))
         if not views:
             raise RuntimeError("No active displays could be captured.")
         return _screen_grid(views)
