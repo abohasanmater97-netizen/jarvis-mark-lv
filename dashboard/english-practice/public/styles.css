@@ -138,6 +138,8 @@ h1 { font-size: clamp(32px, 3.3vw, 45px); line-height: 1.07; letter-spacing: -.0
 .button:disabled { opacity: .48; }
 .picked, .button.picked { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .hero .button { padding-inline: 14px; }
+.hero-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 12px; }
+.hero-actions .text-button { color: #dbf788; }
 
 .practice-section { margin-top: 5px; }
 .section-heading { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 13px; }
@@ -330,6 +332,8 @@ html[dir="rtl"] .toast { inset-inline-end: 16px; right: auto; }
 
 @media (max-width: 940px) {
   :root { --rail: 170px; --bar: 62px; }
+  .brand { font-size: 18px; gap: 8px; }
+  .brand .brand-mark { width: 33px; height: 33px; }
   .board { grid-template-columns: minmax(0, 1fr); }
   .widgets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .shop-peek { grid-column: 1/-1; }

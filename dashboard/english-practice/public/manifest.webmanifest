@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Exam Arc",
-  "short_name": "Exam Arc",
-  "description": "English exam practice and an English–Arabic word guide.",
+  "name": "English Arc",
+  "short_name": "English Arc",
+  "description": "Everyday English practice and an English–Arabic word guide.",
   "lang": "en-GB",
   "start_url": "./",
   "scope": "./",

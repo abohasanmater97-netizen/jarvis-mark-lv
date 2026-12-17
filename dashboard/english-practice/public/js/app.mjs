@@ -1,10 +1,10 @@
 import { diagnostics, packs } from './bank.mjs';
 import {
-  activeKey, buyItem, dateKey, dayRecord, finishModule, finishPlacement, getLocal, goals, makeLesson,
+  activeKey, buyItem, course, dateKey, dayRecord, finishModule, finishPlacement, getLocal, goals, makeLesson,
   mutate, prefsKey, profile, profileKey, profiles, recordTime, setGoal, setLocal, settleFreezes, shop, useItem,
 } from './study.mjs';
 import {
-  button, escape, homePage, minutesLabel, profileLabels, profileRow, progressPage, shopPage, sidebar, topbar,
+  button, escape, homePage, minutesLabel, profileName, profileRow, progressPage, shopPage, sidebar, topbar,
 } from './dashboard.mjs';
 import { glossary, wordPage, wordResults } from './glossary.mjs';
 import { lessonView, summaryView } from './lesson.mjs';
@@ -86,7 +86,7 @@ function render({ focus = false, chrome = true } = {}) {
     side.innerHTML = sidebar(page, id, profile);
     renderTop();
   }
-  if (page === 'lesson') main.innerHTML = result ? summaryView(result, id) : lessonView(session, goalSnapshot(state));
+  if (page === 'lesson') main.innerHTML = result ? summaryView(result) : lessonView(session, goalSnapshot(state));
   else if (page === 'shop') main.innerHTML = shopPage(state);
   else if (page === 'words') {
     main.innerHTML = wordPage(id, wordQuery);
@@ -185,25 +185,22 @@ function switchProfile(target) {
 
 function start(kind) {
   const state = profile(id);
-  if (!state.placement && kind !== 'diagnostic') {
-    kind = 'diagnostic';
-    announce(t('Start with placement to tune the difficulty for your year.', 'ابدأ باختبار المستوى لتحديد صعوبة التدريب المناسبة لصفّك.'));
-  }
-  if (kind === 'diagnostic' && state.placement) return navigate('progress');
+  const placed = state.placement?.course === course;
+  if (kind === 'diagnostic' && placed) return navigate('progress');
   if (kind === 'game' && !state.purchases.includes('game')) return;
   flushTimer();
   stopAudio();
   stopRecognition();
-  const draft = kind === 'diagnostic' ? state.draft : null;
+  const draft = kind === 'diagnostic' && state.draft?.course === course ? state.draft : null;
   const lessonKey = draft?.key ?? key;
-  const lesson = makeLesson(id, lessonKey, state.placement?.band ?? 0, kind);
+  const lesson = makeLesson(id, lessonKey, placed ? state.placement.band : 0, kind);
   session = {
-    ...lesson, kind, key: lessonKey, year: id,
+    ...lesson, kind, key: lessonKey,
     index: draft?.answers.length ?? 0, answers: [...(draft?.answers ?? [])],
     highlights: [], selection: null, hint: false, checked: false,
     draftText: '', showChoices: false, deadline: kind === 'game' ? Date.now() + 45_000 : 0,
   };
-  if (kind === 'diagnostic' && !draft) mutate(id, state => { state.draft = { key, answers: [] }; });
+  if (kind === 'diagnostic' && !draft) mutate(id, state => { state.draft = { course, key, answers: [] }; });
   result = null;
   page = 'lesson';
   lastInteraction = performance.now();
@@ -260,7 +257,7 @@ function checkAnswer() {
   session.answers.push({ choice, correct: session.currentResult });
   if (session.kind === 'diagnostic') {
     if (session.index + 1 < session.questions.length) {
-      mutate(id, state => { state.draft = { key: session.key, answers: [...session.answers] }; });
+      mutate(id, state => { state.draft = { course, key: session.key, answers: [...session.answers] }; });
     }
     return nextQuestion();
   }
@@ -310,10 +307,10 @@ async function installApp() {
     return;
   }
   if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) {
-    announce(t('Exam Arc is already open as an installed app.', 'تطبيق Exam Arc مفتوح بوضع التطبيق المثبّت.'));
+    announce(t('English Arc is already open as an installed app.', 'تطبيق English Arc مفتوح بوضع التطبيق المثبّت.'));
     return;
   }
-  openDialog(t('Install Exam Arc', 'ثبّت Exam Arc'), `<ul class="install-steps">
+  openDialog(t('Install English Arc', 'ثبّت English Arc'), `<ul class="install-steps">
     <li><strong>iPhone</strong> ${t('Open in Safari, tap Share, then choose Add to Home Screen.', 'افتح الرابط في Safari، واضغط «مشاركة» ثم «إضافة إلى الشاشة الرئيسية».')}</li>
     <li><strong>Android</strong> ${t('Open Chrome’s menu, then choose Install app or Add to Home screen.', 'افتح قائمة Chrome واختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».')}</li>
     <li><strong>${t('Computer', 'الكمبيوتر')}</strong> ${t('In Chrome or Edge, use the install option near the address bar or in the browser menu.', 'في Chrome أو Edge، اختر التثبيت قرب شريط العنوان أو من قائمة المتصفّح.')}</li>
@@ -465,12 +462,12 @@ document.addEventListener('click', event => {
       void speakText(word.example, prefs.voice, 1, announce);
       break;
     }
-    case 'install': void installApp().catch(() => announce(t('Open the browser’s menu to install Exam Arc.', 'افتح قائمة المتصفّح لتثبيت Exam Arc.'))); break;
+    case 'install': void installApp().catch(() => announce(t('Open the browser’s menu to install English Arc.', 'افتح قائمة المتصفّح لتثبيت English Arc.'))); break;
     case 'close': dialog.close(); break;
     case 'start': start(value); break;
     case 'goal': {
       const state = profile(id);
-      const [name] = profileLabels(id);
+      const name = profileName(id);
       openDialog(t('Daily study goal', 'هدف الدراسة اليومي'), `<p>${t(`Choose how much time to practise each day for ${name}.`, `اختر مدّة التدريب اليومية لـ${name}.`)}</p><div class="goal-options">${goals.map(minutes => `<button class="button secondary ${state.goal === minutes ? 'picked' : ''}" data-action="save-goal:${minutes}" aria-pressed="${state.goal === minutes}">${minutes} ${t('min', 'د')}</button>`).join('')}</div>`);
       break;
     }
@@ -498,8 +495,8 @@ document.addEventListener('click', event => {
       break;
     }
     case 'use': useItem(id, value); render(); main.querySelector(`[data-action="use:${value}"]`)?.focus(); announce(value === 'booster' ? '2× booster activated' : 'Profile updated'); break;
-    case 'pack': openDialog('Exam cheat sheet', `<p>${profiles[id].year} · ${profiles[id].track}</p><dl class="pack-list">${packs[id].map(([name, line]) => `<dt>${escape(name)}</dt><dd>${escape(line)}</dd>`).join('')}</dl>`); break;
-    case 'review': openDialog('Placement answers', `<ol class="review-list">${diagnostics[id].map((question, index) => `<li><strong>${escape(question.prompt)}</strong><p>Your answer: ${escape(result.answers[index].choice)}</p><p>${result.answers[index].correct ? 'Correct.' : `Correct answer: ${escape(question.correct)}`} ${escape(question.explanation)}</p></li>`).join('')}</ol>`); break;
+    case 'pack': openDialog(t('Phrase pack', 'مجموعة عبارات'), `<dl class="pack-list">${packs[id].map(([name, line, arabic]) => `<dt lang="en-GB" dir="ltr">${escape(name)}</dt><dd lang="en-GB" dir="ltr">${escape(line)}</dd><dd lang="ar" dir="rtl">${escape(arabic)}</dd>`).join('')}</dl>`); break;
+    case 'review': openDialog(t('Level check answers', 'إجابات تحديد المستوى'), `<ol class="review-list" lang="en-GB" dir="ltr">${diagnostics[id].map((question, index) => `<li><strong>${escape(question.prompt)}</strong><p>Your answer: ${escape(result.answers[index].choice)}</p><p>${result.answers[index].correct ? 'Correct.' : `Correct answer: ${escape(question.correct)}`} ${escape(question.explanation)}</p></li>`).join('')}</ol>`); break;
     default: if (session && !result) quizAction(action, value);
   }
 });

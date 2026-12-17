@@ -1,230 +1,298 @@
-// Original practice material. Track 9 follows KS3 skills; track 11 follows GCSE English Language skills.
 const q = (prompt, correct, distractors, explanation, hint, extra = {}) => ({
   prompt, correct, choices: [correct, ...distractors], explanation, hint, ...extra,
 });
 
-const word = (term, context, meaning, alternatives, hint) => q(
-  `Which meaning matches “${term}”?`, meaning, alternatives,
-  `“${term}” means ${meaning.charAt(0).toLowerCase()}${meaning.slice(1).replace(/\.$/, '')}.`,
-  hint, { context, term },
-);
-
 export const diagnostics = {
   9: [
-    word('infer', 'Infer how Amira feels from the way she closes the door.', 'Work something out from clues.', ['Copy the first sentence.', 'Predict an exact date.'], 'استنتج من القرائن.'),
-    q('“His voice was like sandpaper.” What technique is used?', 'Simile', ['Metaphor', 'Alliteration'], '“Like” explicitly compares his voice to sandpaper.', 'التشبيه يقارن بين شيئين باستعمال مثل أو كأنّ.'),
-    q('What does “they were reluctant to volunteer” tell us?', 'They hesitated to volunteer.', ['They volunteered immediately.', 'They were forbidden to volunteer.'], 'Reluctant describes someone unwilling or unsure about doing something.', 'متردّد أو غير راغب.'),
-    q('Which sentence uses its apostrophe correctly?', 'The pupil’s notebook fell.', ['The pupils notebook fell.', 'The pupil’s took notes.'], 'The apostrophe shows that the notebook belongs to one pupil.', 'ابحث عن ملكية دفتر لتلميذ واحد.'),
-    q('What can you infer about Noor?', 'She is anxious about opening the envelope.', ['She has already read the letter.', 'She wants to throw the envelope away.'], 'The repeated action suggests hesitation before opening it.', 'ماذا يوحي تمرير إصبعها مراراً على حافة الظرف؟', { context: 'Noor ran a finger along the sealed flap for the third time.' }),
-    word('compare', 'Compare the two descriptions of the market.', 'Look at similarities and differences.', ['Retell the first description.', 'Choose the longer description.'], 'قارِن بين أوجه الشبه والاختلاف.'),
-    q('Which detail hints at trouble later in the story?', 'The guide quietly pocketed the only map.', ['The group wore trainers.', 'The path ran beside a field.'], 'Taking the only map introduces a problem the group may face later.', 'ابحث عن تلميح مبكر لمشكلة لاحقة.'),
-    q('What do the two halves of this sentence place side by side?', 'Celebration and loneliness.', ['Summer and winter.', 'Richness and poverty.'], 'The celebration outside makes the character’s isolation inside stand out.', 'قارن بين جوّ الخارج وجوّ الداخل.', { context: 'Outside, neighbours danced in the street. Inside, he ate alone.' }),
-    q('Which punctuation best joins these closely related statements?', 'The rain eased; the match resumed.', ['The rain eased, the match resumed.', 'The rain eased: and the match resumed.'], 'The semicolon joins two closely related independent clauses.', 'الجملتان كاملتان ومستقلتان.'),
-    q('A leaflet reports that a new crossing halved near misses. What would help you evaluate the claim?', 'How near misses were counted before and after.', ['The colour used on the leaflet.', 'The street name in large print.'], 'The method matters when judging the reliability of the reported change.', 'ما الدليل الذي يساعد على تقييم الادعاء؟'),
+    q('Choose the right word: “I ___ fifteen years old.”', 'am', ['have', 'is'], 'Use “am” after “I” when giving your age.', 'يُستخدم فعل الكينونة مع العمر بالإنجليزية.'),
+    q('Which sentence talks about yesterday?', 'We walked to the park.', ['We walk to the park.', 'We will walk to the park.'], '“Walked” is the past form of “walk”.', 'ابحث عن صيغة الماضي.'),
+    q('When will the shop open?', 'At ten.', ['At nine.', 'At noon.'], '“Opens at 10” tells you when you can go in.', 'تحدّد العبارة وقت فتح المتجر.', { context: 'Sunday hours: opens at 10, closes at 4.' }),
+    q('Choose the natural request.', 'Could I have some water, please?', ['I could some water, please.', 'I have some water already.'], '“Could I have …?” is a polite way to ask for something.', 'اختر طلبًا مهذّبًا باستعمال could.'),
+    q('Choose the right word: “Let’s meet ___ Saturday.”', 'on', ['in', 'at'], 'Use “on” with days of the week.', 'تأتي أداة خاصة قبل أيام الأسبوع.'),
+    q('What does the message ask you to do?', 'Wait indoors.', ['Go to the car.', 'Cancel the meeting.'], '“Stay inside” means to remain indoors.', 'ركّز على الطلب في آخر الرسالة.', { context: 'It’s pouring outside. Please stay inside until I arrive.' }),
+    q('Choose the best reply to “I’m running late.”', 'No problem. I’ll wait here.', ['Enjoy your run!', 'It’s lunchtime tomorrow.'], '“Running late” means being behind schedule.', 'هذا التعبير يتعلّق بالموعد.'),
+    q('Which sentence describes something still true now?', 'I’ve lived here since May.', ['I lived here once in May.', 'I’ll move here in May.'], '“I’ve lived here since May” connects the past with the present.', 'ابحث عن شيء بدأ في الماضي ولا يزال مستمرًّا.'),
+    q('What should you do before arriving?', 'Send a message.', ['Leave your phone at home.', 'Go straight in without asking.'], '“Give me a heads-up” means let someone know in advance.', 'ما الذي يطلبه صاحب الرسالة قبل وصولك؟', { context: 'Give me a heads-up before you come, and I’ll open the side gate.' }),
+    q('Which reply politely says you cannot make it?', 'I’d love to, but I already have plans.', ['I’ll be there at seven.', 'I hope I can invite you again.'], '“I’d love to, but …” softens a refusal before you give the reason.', 'اختر ردًّا مهذّبًا يوضح أنك لا تستطيع الحضور.'),
   ],
   11: [
-    word('evaluate', 'Evaluate the view that the narrator is trustworthy.', 'Make and support a judgement.', ['List events in order.', 'Name three techniques.'], 'قيّم الرأي وادعم حكمك بالأدلّة.'),
-    q('What is conveyed by “he rationed his words”?', 'He speaks with deliberate restraint.', ['He speaks very loudly.', 'He constantly repeats himself.'], '“Rationed” implies giving out only a limited amount of something.', 'ما المعنى الذي ينقله الفعل هنا؟'),
-    q('Which sentence avoids a comma splice?', 'The corridor emptied; the lights went out.', ['The corridor emptied, the lights went out.', 'The corridor emptied, the lights, went out.'], 'A semicolon can join the two independent clauses.', 'ابحث عن الربط الصحيح بين جملتين مستقلتين.'),
-    q('What is a plausible inference about the speaker?', 'The speaker thinks the apology was rehearsed.', ['The speaker cannot hear the apology.', 'The speaker admires the delivery.'], 'The exactness of the delivery implies preparation rather than spontaneity.', 'استنتج سبب تكرار الاعتذار بنفس الصياغة.', { context: 'He said he was sorry. The same pause, the same sigh, word for word.' }),
-    q('What does this juxtaposition emphasise?', 'The divide between privilege and hardship.', ['A shared view of the weather.', 'The similarity of the two sounds.'], 'The sentence puts extravagance and basic need side by side.', 'المجاورة هنا تبرز تضادّاً.', { context: 'Above, champagne corks popped. Below, families queued for blankets.' }),
-    q('Which detail best foreshadows an accident?', 'The fastening had already begun to fray.', ['The station clock read noon.', 'The crew wore new jackets.'], 'The fraying fastening plants an early clue about a possible failure.', 'ابحث عن علامة مبكرة على ما قد يحدث لاحقاً.'),
-    q('Which response best analyses “the city swallowed him”?', 'The predatory metaphor casts the city as an overwhelming force.', ['The city is where the story happens.', 'This is a metaphor and it interests the reader.'], 'The answer links the specific verb to an interpretation of the city.', 'اربط اختيار الكلمة بأثرها.'),
-    q('Which claim about the campaign is best supported?', 'It drew interest at the event, but later engagement is unclear.', ['It decisively changed local habits.', 'Nobody supported the campaign.'], 'The figures establish event interest; long-term behaviour remains unknown.', 'ميّز بين ما تثبته الأرقام وما لا تثبته.', { context: 'Two hundred people took a leaflet. The organisers did not track follow-up actions.' }),
-    q('Which option preserves the intended parallel structure?', 'The speech aims to inform, reassure and persuade.', ['The speech aims to inform, reassurance and persuade.', 'The speech aims informing, to reassure and persuasion.'], 'The list uses three compatible verb forms after “to”.', 'اجعل عناصر القائمة في صيغة نحوية متوازية.'),
-    q('Which analysis best explains the shift in narrative perspective?', 'The shift exposes a motive that the first viewpoint could only speculate about.', ['The writer uses paragraphs to organise the text.', 'Both characters are mentioned by name.'], 'Revealing the other character’s motive changes what the reader knows.', 'ما المعلومة الجديدة التي أتاحتها وجهة النظر الأخرى؟', { context: 'At first we see Ilya refusing help; in a later scene he admits he feared letting his friends down.' }),
+    q('Choose the right word: “There ___ two seats left.”', 'are', ['is', 'be'], 'Use “are” because “two seats” is plural.', 'لاحظ أن seats جمع.'),
+    q('Which outfit do you need?', 'Something for rain.', ['Swimming clothes.', 'Sunglasses only.'], 'A waterproof jacket helps you stay dry in rain.', 'ماذا يفعل المعطف المقاوم للماء؟', { context: 'It might rain later. Take your waterproof jacket.' }),
+    q('Which sentence puts the trip in the past?', 'I went to London last week.', ['I go to London every week.', 'I’m going to London next week.'], '“Went” is the past form of “go”.', 'ابحث عن رحلة حدثت الأسبوع الماضي.'),
+    q('Choose the polite reply to “Would you like some tea?”', 'Yes, please.', ['Yes, I like always.', 'Can tea you?'], '“Yes, please” politely accepts an offer.', 'اختر ردًّا مهذّبًا لقبول العرض.'),
+    q('Choose the right word: “I don’t have ___ cash.”', 'any', ['many', 'a'], '“Cash” is uncountable. “Any” works naturally in this negative sentence.', 'كلمة cash لا تُعَدّ بالإنجليزية.'),
+    q('Which means the speaker is busy right now?', 'I’m helping my brother.', ['I help my brother most weekends.', 'I helped my brother yesterday.'], '“I’m helping” describes what is happening at the moment.', 'ابحث عن الفعل الذي يحدث الآن.'),
+    q('What does the customer want?', 'To arrange a different time.', ['To find the shop address.', 'To buy a different phone.'], '“Move it” refers to changing the confirmed time.', 'المتحدّث يريد تغيير الموعد.', { context: 'Ten o’clock is difficult. Could we move it to half past eleven?' }),
+    q('Which answer makes a conditional offer?', 'If you send the address, I’ll meet you there.', ['You sent the address yesterday.', 'I’m already there.'], 'The offer depends on receiving the address.', 'أين الشرط الذي يعتمد عليه العرض؟'),
+    q('Which reply keeps the conversation friendly?', 'I see your point. Could we try something cheaper?', ['Your suggestion is wrong.', 'I agree with everything.'], 'Acknowledge the other idea, then make a clear suggestion.', 'اعترف بالاقتراح ثم قدّم بديلًا بلطف.'),
+    q('What does “I’ll play it by ear” mean?', 'I’ll decide when I know how things go.', ['I’ll practise music first.', 'I’ve already made a firm plan.'], 'The expression means making a decision as the situation develops.', 'هذا التعبير يدلّ على اتخاذ قرار حسب الظروف.'),
   ],
 };
 
-const vocab = {
+const word = ([term, meaning, a, b, arabic, example, translation], band) => ({
+  ...q(`What does “${term}” mean?`, meaning, [a, b], meaning, arabic, { context: example }),
+  term, band, translation,
+});
+
+const words = {
   9: [
-    ['simile', 'The street lights shone like little moons.', 'A comparison using “like” or “as”.', 'A pattern of end sounds.', 'A question that needs no answer.', 'تشبيه باستخدام مثل أو كأنّ.'],
-    ['tone', 'The closing line has a playful tone.', 'The attitude suggested by the writing.', 'How long the text is.', 'The place where a story happens.', 'النبرة التي تدل على موقف الكاتب.'],
-    ['identify', 'Identify two details about the setting.', 'Pick out and name.', 'Judge how convincing.', 'Invent a fresh example.', 'حدِّد أو عيِّن المطلوب.'],
-    ['imply', 'The tiny suitcase implied she was leaving in a hurry.', 'Suggest something indirectly.', 'State a fact directly.', 'Disagree out loud.', 'أوحى دون أن يصرّح.'],
-    ['contrast', 'Contrast the room before and after the party.', 'Show differences.', 'Put events in time order.', 'Correct spelling.', 'بيّن أوجه الاختلاف.'],
-    ['hesitant', 'His hesitant answer came after a long silence.', 'Unsure or slow to act.', 'Overconfident.', 'Unable to hear.', 'متردّد.'],
-    ['metaphor', 'The classroom was a furnace.', 'A comparison that describes one thing as another.', 'A comparison using “like”.', 'A word imitating a sound.', 'استعارة تصف شيئاً على أنه شيء آخر.'],
-    ['foreshadowing', 'A loose stair appears before the chase.', 'An early clue about a later event.', 'A return to an earlier event.', 'An explanation after the story ends.', 'تمهيد أو تلميح إلى حدث لاحق.'],
-    ['summarise', 'Summarise the writer’s main argument in one sentence.', 'Give the main ideas briefly.', 'Copy every detail.', 'Decide whether you agree.', 'لخّص الأفكار الرئيسية بإيجاز.'],
-    ['convey', 'The writer conveys urgency through short sentences.', 'Communicate an idea or feeling.', 'Remove a detail.', 'Interrupt someone.', 'ينقل معنى أو شعوراً.'],
-    ['personification', 'The empty house sighed in the wind.', 'Giving a non-human thing a human quality.', 'Addressing someone by name.', 'Exaggerating a number.', 'تشخيص شيء غير بشري بإعطائه صفة بشرية.'],
-    ['plausible', 'Offer a plausible reason for the character’s silence.', 'Reasonable or believable.', 'Certain beyond all doubt.', 'Entirely random.', 'معقول أو قابل للتصديق.'],
-    ['oxymoron', 'The room held a deafening silence.', 'Two apparently contradictory words used together.', 'Two unrelated paragraphs joined together.', 'A list of short descriptions.', 'جمع كلمتين تبدوان متضادتين.'],
-    ['pathetic fallacy', 'Angry clouds gather as the narrator’s hope fades.', 'Nature reflecting the mood or emotion.', 'A narrator talking about the past.', 'A false claim contradicted by evidence.', 'جعل الطبيعة تعكس المشاعر أو الجو النفسي.'],
-    ['juxtaposition', 'A birthday party is described beside an empty hospital ward.', 'Placing contrasting elements side by side.', 'Repeating the same image exactly.', 'Resolving the main problem.', 'وضع عنصرين متباينين جنباً إلى جنب.'],
-    ['qualify', 'Qualify your claim by acknowledging the small sample.', 'Limit or add a condition to a claim.', 'Replace the claim with a quotation.', 'Make the claim absolute.', 'قيّد الادّعاء بإضافة شرط أو استثناء.'],
-    ['register', 'The letter uses a formal register.', 'The variety of language suited to a situation.', 'The list of events in a story.', 'The pace at which a text is read.', 'مستوى اللغة المناسب للموقف والجمهور.'],
-    ['ambiguous', 'The final signal is deliberately ambiguous.', 'Open to more than one interpretation.', 'Completely unrelated.', 'Repeated for emphasis.', 'ملتبس ويحتمل أكثر من تفسير.'],
+    ['available', 'Free or ready to be used.', 'Broken or missing.', 'Too expensive to buy.', 'متاح؛ جاهز للاستعمال أو لديه وقت فراغ.', 'Is this seat available?', 'هل هذا المقعد متاح؟'],
+    ['borrow', 'Take and use something, then give it back.', 'Give something away permanently.', 'Pay for something new.', 'يستعير؛ يأخذ شيئًا مؤقّتًا ثم يعيده.', 'Can I borrow your charger until tonight?', 'هل يمكنني استعارة شاحنك حتى الليلة؟'],
+    ['appointment', 'An agreed time to meet someone.', 'The bill for a meal.', 'A message from a friend.', 'موعد محدّد مسبقًا للقاء شخص أو تلقّي خدمة.', 'I have an appointment at the dentist at three.', 'لديّ موعد عند طبيب الأسنان الساعة الثالثة.'],
+    ['receipt', 'A record showing you paid for something.', 'A list of ingredients.', 'A form for making a booking.', 'إيصال يثبت أنك دفعت ثمن شيء.', 'Could I have a receipt for these trainers, please?', 'هل يمكنني الحصول على إيصال لهذا الحذاء الرياضي من فضلك؟'],
+    ['nearby', 'Close to where you are.', 'Far across the country.', 'At some time next week.', 'بالقرب؛ على مسافة قصيرة من مكانك.', 'Is there a bus stop nearby?', 'هل توجد محطة حافلات بالقرب من هنا؟'],
+    ['prefer', 'Like one option more than another.', 'Decide to avoid all options.', 'Find two things identical.', 'يفضّل؛ يحبّ خيارًا أكثر من خيار آخر.', 'I prefer the window seat because I like looking outside.', 'أفضّل المقعد بجوار النافذة لأنني أحبّ النظر إلى الخارج.'],
+    ['reschedule', 'Arrange a new time for something already planned.', 'Arrive earlier without telling anyone.', 'Write down the old time again.', 'يعيد تحديد موعد أمر مخطّط له.', 'Could we reschedule our meeting for Monday?', 'هل يمكننا إعادة تحديد موعد لقائنا ليكون يوم الاثنين؟'],
+    ['delayed', 'Arriving or happening later than expected.', 'Arriving ahead of time.', 'Closed for good.', 'متأخّر عن الوقت المتوقّع.', 'Our train is delayed by twenty minutes.', 'قطارنا متأخّر عشرين دقيقة.'],
+    ['enough', 'As much as you need.', 'More than you can carry.', 'Very little of something.', 'ما يكفي؛ المقدار الذي تحتاج إليه.', 'Do we have enough chairs for everyone?', 'هل لدينا كراسٍ كافية للجميع؟'],
+    ['recommend', 'Suggest something you think is good.', 'Demand that someone buys something.', 'Tell someone to stop immediately.', 'يوصي بشيء أو يقترحه لأنه يراه جيّدًا.', 'Which café would you recommend around here?', 'أيّ مقهى تنصح به في هذه المنطقة؟'],
+    ['change', 'Coins or notes returned after you pay.', 'A discount before you pay.', 'The amount you still owe.', 'الباقي من النقود بعد الدفع.', 'Here is your change from the ten-pound note.', 'هذا باقي النقود من ورقة العشرة جنيهات.'],
+    ['refund', 'Money returned after a purchase or payment.', 'Money paid to reserve a place.', 'A higher price for a better product.', 'مبلغ يُعاد إليك بعد الشراء أو الدفع.', 'The shop gave me a refund for the broken headphones.', 'أعاد إليّ المتجر ثمن سمّاعات الرأس المعطّلة.'],
+    ['flexible', 'Able to adapt when plans change.', 'Only available at one exact time.', 'Unwilling to listen to ideas.', 'مرن؛ يستطيع التكيّف عندما تتغيّر الخطط.', 'I’m flexible about the time, so choose what works for you.', 'أنا مرن بشأن الموعد، فاختر الوقت الذي يناسبك.'],
+    ['reliable', 'Able to be trusted to work or do what is promised.', 'Likely to forget every promise.', 'Always more expensive than usual.', 'موثوق؛ يمكنك الاعتماد عليه.', 'I need a reliable way to get to work on Sundays.', 'أحتاج إلى وسيلة يمكن الاعتماد عليها للوصول إلى العمل أيام الأحد.'],
+    ['convenient', 'Easy or suitable for you at that time or place.', 'Difficult to get to or use.', 'Too dangerous to try.', 'مناسب أو سهل لك في ذلك الوقت أو المكان.', 'Would lunchtime be more convenient for you?', 'هل سيكون وقت الغداء أنسب لك؟'],
+    ['awkward', 'Uncomfortable or difficult to handle.', 'Easy and relaxing for everyone.', 'Certain to happen again.', 'محرج أو يصعب التعامل معه.', 'There was an awkward silence after I forgot her name.', 'ساد صمت محرج بعدما نسيت اسمها.'],
+    ['compromise', 'An agreement in which each side gives up something.', 'A rule that only one side chooses.', 'A competition with a single winner.', 'حلّ وسط يتنازل فيه كلّ طرف عن شيء.', 'We reached a compromise and chose a café halfway between our homes.', 'توصلنا إلى حلّ وسط واخترنا مقهى في منتصف المسافة بين منزلينا.'],
+    ['keep in touch', 'Continue communicating with someone over time.', 'Avoid speaking to someone after they leave.', 'Stay physically close to someone.', 'يبقى على تواصل مع شخص مع مرور الوقت.', 'Let’s keep in touch after the course ends.', 'لنبقَ على تواصل بعد انتهاء الدورة.'],
   ],
   11: [
-    ['analyse', 'Analyse the effect of “crept” in the opening line.', 'Examine how a detail works and what effect it creates.', 'Write the whole story again.', 'List the character names.', 'حلّل طريقة عمل التفصيل وأثره.'],
-    ['infer', 'Infer what the writer thinks about the closure.', 'Reach a supported conclusion from clues.', 'Quote without explaining.', 'Treat every claim as certain.', 'استنتج من القرائن والأدلّة.'],
-    ['evaluate', 'Evaluate how successfully the ending challenges the reader.', 'Make an evidence-based judgement.', 'Paraphrase without judging.', 'Find the longest sentence.', 'قيّم وأصدر حكماً مدعوماً بالأدلّة.'],
-    ['sceptical', 'The columnist remains sceptical about the proposal.', 'Doubtful or questioning.', 'Entirely convinced.', 'Concerned only about cost.', 'مشكّك أو غير مقتنع.'],
-    ['motif', 'Locked doors recur throughout the novel.', 'A repeated element that develops an idea.', 'A single punctuation mark.', 'The writer’s birthplace.', 'عنصر متكرر يطوّر فكرة.'],
-    ['literal', 'Consider the literal meaning before interpreting the image.', 'Using the ordinary, direct meaning.', 'Deliberately exaggerated.', 'Expressed only through sounds.', 'المعنى الحرفي المباشر.'],
-    ['connotation', 'Consider the connotations of “clutched”.', 'An idea or feeling associated with a word.', 'Its syllable count.', 'A rule about placement in a sentence.', 'إيحاء أو دلالة مصاحبة للكلمة.'],
-    ['juxtaposition', 'The author sets a promise beside evidence of neglect.', 'Placing details side by side to highlight a relationship.', 'Moving between past and present.', 'Using only literal descriptions.', 'تجاور التفاصيل لإبراز العلاقة أو التضادّ.'],
-    ['undermine', 'The witness’s contradiction undermines her earlier claim.', 'Weaken the force or credibility of something.', 'Confirm something beyond doubt.', 'Repeat something more slowly.', 'يُضعف مصداقية شيء أو قوّته.'],
-    ['rhetorical question', '“How many more warnings do we need?”', 'A question asked for effect rather than an answer.', 'A question printed at the end.', 'A question that requires a factual reply.', 'سؤال بلاغي يُقصد به التأثير.'],
-    ['pathetic fallacy', 'Fog thickens as the speaker’s confusion grows.', 'Attributing human feeling to nature or using it to reflect mood.', 'Giving an object a literal description.', 'Describing a place objectively.', 'إسقاط المشاعر البشرية على الطبيعة.'],
-    ['disparity', 'The article exposes a disparity in access to books.', 'A marked difference or inequality.', 'A single statistical mistake.', 'An agreement between two groups.', 'تفاوت واضح أو عدم مساواة.'],
-    ['equivocal', 'The minister’s equivocal reply left both sides guessing.', 'Open to competing interpretations or evasively unclear.', 'Frank and completely definite.', 'Hostile in every possible reading.', 'ملتبس أو مراوغ ويقبل عدّة تفسيرات.'],
-    ['subvert', 'The final paragraph subverts the expectations of a ghost story.', 'Challenge or overturn an established expectation.', 'Follow the expected pattern.', 'Repeat a familiar pattern more loudly.', 'يقلب التوقّعات أو يتحدّاها.'],
-    ['antithesis', '“We make peace with words, and war with deeds.”', 'Opposing ideas arranged in a balanced structure.', 'A narrator addressing an object directly.', 'A sequence of identical synonyms.', 'طباق أو مقابلة بين فكرتين متعارضتين بصياغة متوازنة.'],
-    ['syntactic parallelism', '“She came to listen, to learn, to lead.”', 'Repetition of a grammatical pattern.', 'Repetition of a single vowel sound.', 'Use of deliberately broken spelling.', 'تكرار نمط نحوي متوازٍ.'],
-    ['synthesise', 'Synthesise both writers’ ideas about public space.', 'Combine evidence to form a connected account.', 'Treat each detail as unrelated.', 'Choose a quotation from just one text.', 'ادمج الأدلّة لصياغة فهم مترابط.'],
-    ['cumulative', 'The cumulative effect of the details is unsettling.', 'Building in force through successive additions.', 'Remaining fixed from the beginning.', 'Occurring by chance once.', 'تراكمي؛ يزداد أثره بإضافة التفاصيل.'],
+    ['directions', 'Instructions for finding a place.', 'Reasons for leaving early.', 'Rules about clothing.', 'إرشادات للوصول إلى مكان.', 'Could you give me directions to the library?', 'هل تستطيع إرشادي إلى المكتبة؟'],
+    ['collect', 'Go and get something that is waiting for you.', 'Send something to another country.', 'Put something in the bin.', 'يذهب لأخذ شيء ينتظره أو يستلمه.', 'I’ll collect the parcel after lunch.', 'سأستلم الطرد بعد الغداء.'],
+    ['offer', 'Say you are willing to give or do something.', 'Refuse a request immediately.', 'Forget a promise.', 'يعرض أن يعطي أو يفعل شيئًا.', 'I can offer you a lift home if you need one.', 'يمكنني أن أوصلك إلى المنزل إذا احتجت إلى ذلك.'],
+    ['share', 'Let someone else use or have part of something.', 'Hide something from everyone.', 'Keep something for yourself.', 'يشارك غيره في شيء أو يعطيه جزءًا منه.', 'Would you like to share a table with us?', 'هل ترغب في مشاركتنا الطاولة؟'],
+    ['invite', 'Ask someone to come to an event or place.', 'Ask someone to leave quietly.', 'Tell someone the event was cancelled.', 'يدعو شخصًا إلى مناسبة أو مكان.', 'We’d like to invite you to dinner on Friday.', 'نودّ دعوتك إلى العشاء يوم الجمعة.'],
+    ['explain', 'Make something clear by giving details or reasons.', 'Say a word more loudly.', 'Repeat something with no extra information.', 'يشرح شيئًا بإعطاء تفاصيل أو أسباب.', 'Can you explain how to use this machine?', 'هل يمكنك شرح طريقة استخدام هذه الآلة؟'],
+    ['assume', 'Think something is true without checking first.', 'Know something is definitely true.', 'Find out something by asking.', 'يفترض أن شيئًا صحيح دون التأكّد أوّلًا.', 'I usually assume the bus is on time, but I checked today.', 'أفترض عادةً أن الحافلة في موعدها، لكنني تحقّقت اليوم.'],
+    ['afford', 'Have enough money to pay for something.', 'Try to sell something for a higher price.', 'Buy something on behalf of a friend.', 'يستطيع تحمّل تكلفة شيء.', 'I can afford the ticket if I book it in advance.', 'أستطيع تحمّل ثمن التذكرة إذا حجزتها مسبقًا.'],
+    ['avoid', 'Keep away from something or prevent it from happening.', 'Choose something first.', 'Say that something will happen soon.', 'يتجنّب شيئًا أو يحول دون وقوعه.', 'Let’s leave early to avoid the traffic.', 'لنغادر مبكّرًا لتجنّب الازدحام.'],
+    ['interrupt', 'Start speaking or acting before someone else has finished.', 'Listen until the other person has finished.', 'Answer a written message later.', 'يقاطع شخصًا قبل أن ينتهي من الكلام أو الفعل.', 'Sorry to interrupt, but did you say half past six?', 'آسف على المقاطعة، لكن هل قلت السادسة والنصف؟'],
+    ['confirm', 'Say or check that a detail is correct or agreed.', 'Ask for a cheaper option.', 'Plan an event without a date.', 'يؤكّد أن تفصيلًا صحيح أو متّفق عليه.', 'Could you confirm the address before I set off?', 'هل يمكنك تأكيد العنوان قبل أن أنطلق؟'],
+    ['run out of', 'Use all of something so that none is left.', 'Buy more than you need.', 'Find something you thought was lost.', 'ينفد منه شيء لأنه استعمله كلّه.', 'We might run out of milk before breakfast.', 'قد ينفد الحليب لدينا قبل الإفطار.'],
+    ['reasonable', 'Fair or sensible in the situation.', 'The biggest possible amount.', 'Impossible to understand.', 'معقول أو منصف في ذلك الموقف.', 'Thirty pounds sounds like a reasonable price for both tickets.', 'يبدو أن ثلاثين جنيهًا سعر معقول للتذكرتين.'],
+    ['hesitant', 'Unsure, so slow to speak or act.', 'Confident and ready to start.', 'Angry about waiting.', 'متردّد؛ غير متأكّد لذلك يتأخّر في الكلام أو الفعل.', 'I was hesitant to join the club until a friend offered to come.', 'كنت متردّدًا في الانضمام إلى النادي إلى أن عرض صديق أن يأتي معي.'],
+    ['clarify', 'Make an unclear point easier to understand.', 'Change the subject to something easier.', 'Make something louder.', 'يوضّح نقطة غير واضحة.', 'Could you clarify which entrance we should use?', 'هل يمكنك توضيح أيّ مدخل ينبغي أن نستخدم؟'],
+    ['appreciate', 'Be grateful for something or recognise its value.', 'Complain about something.', 'Decide that something is unimportant.', 'يقدّر شيئًا أو يشعر بالامتنان له.', 'I really appreciate your help with the move.', 'أقدّر حقًّا مساعدتك لي في الانتقال.'],
+    ['get back to', 'Contact someone again later with a reply.', 'Return something to a shop for a refund.', 'End a conversation for good.', 'يتواصل مع شخص لاحقًا بعد أن يتوفّر لديه ردّ.', 'I’ll check my diary and get back to you this evening.', 'سأراجع جدول مواعيدي وأردّ عليك هذا المساء.'],
+    ['work out', 'Find an answer or understand something by thinking.', 'Ask someone to solve it for you immediately.', 'Ignore a problem until it disappears.', 'يجد حلًّا أو يفهم أمرًا بعد التفكير.', 'Let’s work out how much we’ll each pay for the food.', 'لنحسب كم سيدفع كلّ واحد منّا مقابل الطعام.'],
   ],
 };
 
-export const vocabulary = Object.fromEntries(Object.entries(vocab).map(([track, rows]) => [
-  track, rows.map(([term, context, meaning, a, b, hint], index) =>
-    ({ ...word(term, context, meaning, [a, b], hint), band: Math.floor(index / 6) })),
+export const vocabulary = Object.fromEntries(Object.entries(words).map(([track, rows]) => [
+  track, rows.map((row, index) => word(row, Math.floor(index / 6))),
 ]));
 
-const passage = (title, genre, text, evidence, questions) => ({
-  title, genre, text, evidence, questions: questions.map(args => q(...args)),
-});
+const passage = (title, genre, text, arabic, evidence, questions) =>
+  ({ title, genre, text, arabic, evidence, questions: questions.map(args => q(...args)) });
 
 export const reading = {
   9: [
-    passage('The empty bus stop', 'Fiction', 'Usually the high street rang with the clank of shutters and the hiss of the bus brakes. Today Imani heard only the ticking of the traffic lights. She checked the timetable, folded it into quarters, then checked it again.', ['rang with the clank of shutters', 'only the ticking of the traffic lights', 'checked it again'], [
-      ['What mood does “only the ticking” create?', 'An unusually quiet, uneasy mood.', ['A cheerful mood.', 'A noisy, hurried mood.'], '“Only” makes the single repetitive sound stand out against the usual bustle.', 'قارن الأصوات المعتادة بالصوت الوحيد اليوم.'],
-      ['What does Imani’s repeated checking suggest?', 'She is worried or unsure.', ['She knows the timetable by heart.', 'She is repairing the timetable.'], 'Checking again after folding it signals uncertainty.', 'ماذا يوحي تكرار الفعل؟'],
-    ]),
-    passage('Help the swifts', 'Non-fiction', 'Every May, swifts return from Africa to the same streets. Modern roofs leave fewer gaps for nests. A swift box costs less than a takeaway and may shelter several generations. Ask your neighbours to put up one too.', ['fewer gaps for nests', 'less than a takeaway', 'Ask your neighbours'], [
-      ['What is the main purpose of the text?', 'To persuade people to help swifts nest.', ['To compare five species of bird.', 'To explain how to order a takeaway.'], 'The low price comparison and direct instruction encourage action.', 'انظر إلى الطلب في نهاية النص.'],
-      ['Why compare a box to a takeaway?', 'To make the cost feel familiar and manageable.', ['To give an exact price in pounds.', 'To argue birds need cooked food.'], 'The comparison uses a familiar purchase to make the box seem affordable.', 'لماذا اختير مثال من الحياة اليومية؟'],
-    ]),
-    passage('Under the stands', 'Fiction', 'The crowd wheeled and roared above Jo like a single animal. Beneath the stands he gripped the paper ticket until the ink came away on his thumb. His father had asked him to save two seats. He had saved them. He had not yet looked at the second.', ['like a single animal', 'the ink came away on his thumb', 'not yet looked at the second'], [
-      ['What does the crowd’s simile suggest?', 'It moves and sounds like one powerful creature.', ['It is made up of zoo animals.', 'Each spectator is completely still.'], 'The singular “animal” presents many people as one force.', 'ما أثر وصف الحشد بحيوان واحد؟'],
-      ['What does the final sentence suggest?', 'The empty seat has emotional significance for Jo.', ['Jo has forgotten his seat number.', 'Jo needs glasses.'], 'Avoiding a particular seat suggests discomfort beyond finding his place.', 'لماذا يهمّ المقعد الثاني تحديداً؟'],
-    ]),
-    passage('A lunchtime library', 'Non-fiction', 'A school survey found that 63 of 80 respondents wanted a quiet space at lunch. The librarian opened the reading room twice a week as a trial. Some pupils now read there; others play chess. The school plans to ask non-users what would make the space more welcoming.', ['63 of 80 respondents', 'twice a week as a trial', 'ask non-users'], [
-      ['What does the survey establish?', 'Most respondents wanted a quiet space.', ['Most pupils use the room every day.', 'All pupils wanted a reading-only room.'], 'The number describes respondents’ preferences, before the trial began.', 'من شملتهم النتيجة؟'],
-      ['Why ask non-users for feedback?', 'To find barriers the people already attending might not report.', ['To cancel the trial immediately.', 'To measure how many chess sets are missing.'], 'Current users may overlook obstacles that keep others away.', 'ما الذي قد يغيب إذا سألنا الزوّار فقط؟'],
-    ]),
-    passage('The return key', 'Fiction', 'At the old flat, Leila found a key under the mat, its teeth dulled with rust. In her bag lay the letter confirming the building would be pulled down. She slipped the key into her pocket. It unlocked nothing now, yet she felt its weight all the way home.', ['teeth dulled with rust', 'the building would be pulled down', 'she felt its weight all the way home'], [
-      ['Which reading of the key is strongest?', 'It represents a connection to a place she is losing.', ['It guarantees access to her new home.', 'It signals that the building will be saved.'], 'The key loses its use but retains personal significance.', 'ما القيمة التي بقيت للمفتاح بعد زوال وظيفته؟'],
-      ['What is the effect of “yet” in the last sentence?', 'It sets the key’s lack of practical use against its emotional weight.', ['It explains how rust forms.', 'It suggests the letter has been lost.'], '“Yet” marks the contrast between practical and emotional value.', 'تُبرز أداة الربط مفارقة بين فكرتين.'],
-    ]),
-    passage('The cycle lane trial', 'Non-fiction', 'The council described the trial lane as “transformative”. Its report counts a 30% rise in cycle journeys during a sunny fortnight. A trader says deliveries became harder, but the report records no delivery times. Both observations merit attention before the trial is made permanent.', ['described the trial lane as “transformative”', 'during a sunny fortnight', 'records no delivery times'], [
-      ['Why mention the sunshine?', 'Weather may have influenced the number of cycle journeys.', ['It proves drivers stopped making deliveries.', 'It makes the percentage impossible to calculate.'], 'A fair evaluation considers factors besides the new lane.', 'فكّر في الأسباب الأخرى الممكنة للزيادة.'],
-      ['How is the trader’s account treated?', 'As a relevant claim that needs more evidence.', ['As proof that the trial failed.', 'As an unrelated comment to discard.'], 'The writer notes the claim and the missing quantitative evidence.', 'كيف يوازن الكاتب بين الشهادة ونقص البيانات؟'],
-    ]),
+    passage('After-school football', 'Group message',
+      'Hi everyone! Football practice is on Tuesday this week. Meet outside the sports hall at half past four. Bring water and trainers. If you can’t come, message Mia by lunchtime.',
+      'مرحبًا بالجميع! تدريب كرة القدم يوم الثلاثاء هذا الأسبوع. تجمّعوا أمام القاعة الرياضية الساعة الرابعة والنصف. أحضروا الماء والحذاء الرياضي. إذا لم تتمكّنوا من الحضور، أرسلوا رسالة إلى ميا بحلول وقت الغداء.',
+      ['on Tuesday', 'outside the sports hall', 'by lunchtime'], [
+        ['Where should you meet?', 'Outside the sports hall.', ['Inside the café.', 'At Mia’s home.'], '“Outside the sports hall” identifies the meeting place.', 'ابحث عن مكان التجمّع.'],
+        ['When should you message if you cannot come?', 'By lunchtime.', ['After practice.', 'On Wednesday.'], '“By lunchtime” means at lunchtime or earlier.', 'ماذا يعني تعبير by قبل موعد؟'],
+      ]),
+    passage('Library hours', 'Notice',
+      'The library is open until six on Fridays. On Saturdays it closes at two. You can return books to the box by the front door at any time. Please bring your card if you want to borrow another book.',
+      'تفتح المكتبة أبوابها حتى السادسة أيام الجمعة. وتغلق الساعة الثانية أيام السبت. يمكنك إعادة الكتب إلى الصندوق قرب الباب الرئيسي في أيّ وقت. يُرجى إحضار بطاقتك إذا أردت استعارة كتاب آخر.',
+      ['closes at two', 'at any time', 'bring your card'], [
+        ['Can you return a book after the library closes?', 'Yes, use the box by the door.', ['Yes, hand it to the librarian.', 'No, come back on Friday.'], 'The box is available at any time.', 'متى يجوز استخدام صندوق إعادة الكتب؟'],
+        ['What do you need to borrow a book?', 'Your library card.', ['An appointment.', 'Money for the box.'], 'Bring your card when you want to borrow a book.', 'ما الذي تطلبه اللافتة للاستعارة؟'],
+      ]),
+    passage('Café order', 'Order confirmation',
+      'Thanks for your order. Your two sandwiches and one orange juice will be ready to collect from the counter at 12:40. We’ve put the chicken sandwich in a separate bag. Tell us if you need to change the collection time.',
+      'شكرًا على طلبك. ستكون شطيرتاك وعصير البرتقال جاهزة للاستلام من طاولة الخدمة الساعة ١٢:٤٠. وضعنا شطيرة الدجاج في كيس منفصل. أخبرنا إذا احتجت إلى تغيير موعد الاستلام.',
+      ['ready to collect from the counter', 'a separate bag', 'change the collection time'], [
+        ['What will be in a separate bag?', 'The chicken sandwich.', ['The orange juice.', 'Both sandwiches together.'], 'The message specifically names the chicken sandwich.', 'ما الشيء الذي وضعوه في كيس منفصل؟'],
+        ['What should you do if you need to come later?', 'Contact the café to change the time.', ['Pay for a second order.', 'Pick up the order at another café.'], 'The café asks you to tell them if the time needs to change.', 'ماذا يفعل الزبون إذا تغيّر موعده؟'],
+      ]),
+    passage('A parcel next door', 'Note from a neighbour',
+      'A parcel arrived while you were out, so I took it in. I’ll be home after six this evening. If that is too late, text me and I can leave it with the caretaker tomorrow morning.',
+      'وصل طرد أثناء غيابك فاستلمته عنك. سأكون في المنزل بعد السادسة هذا المساء. إذا كان ذلك متأخّرًا عليك، أرسل لي رسالة ويمكنني أن أتركه لدى مسؤول المبنى غدًا صباحًا.',
+      ['I took it in', 'after six this evening', 'with the caretaker'], [
+        ['Why does the neighbour have the parcel?', 'They accepted it while you were away.', ['They ordered it by mistake.', 'They took it to the post office.'], '“While you were out” explains why they helped.', 'لماذا تولّى الجار استلام الطرد؟'],
+        ['What is the alternative to collecting it this evening?', 'Ask them to leave it with the caretaker tomorrow.', ['Go to a different flat now.', 'Order the parcel again.'], 'The neighbour offers to leave it with the caretaker.', 'ما الخيار الآخر الذي يقدّمه الجار؟'],
+      ]),
+    passage('A plan for Saturday', 'Chat message',
+      'I’m happy to go to the market, but could we avoid the lunchtime crowd? We could get there for ten, then find somewhere warm for a coffee. If you’d rather have a lie-in, tell me and we’ll work something out.',
+      'يسعدني الذهاب إلى السوق، لكن هل يمكننا تجنّب ازدحام وقت الغداء؟ يمكننا الوصول عند العاشرة ثم إيجاد مكان دافئ لتناول القهوة. إذا كنت تفضّل النوم لوقت أطول، أخبرني وسنجد حلًّا يناسبنا.',
+      ['avoid the lunchtime crowd', 'get there for ten', 'rather have a lie-in'], [
+        ['Why does the writer suggest arriving at ten?', 'To arrive before it gets busy.', ['To meet a friend who finishes at ten.', 'To buy coffee before the shops open.'], 'The writer wants to avoid the lunchtime crowd.', 'ما الذي يريد تجنّبه بالذهاب مبكرًا؟'],
+        ['What does the final sentence tell you about the plan?', 'The writer is open to changing it.', ['The plan cannot change.', 'The writer has cancelled it already.'], '“We’ll work something out” offers to find another plan together.', 'هل الموعد نهائي أم يمكن تغييره؟'],
+      ]),
+    passage('Repair or replace?', 'Customer service email',
+      'I’m sorry the lamp stopped working. We can send a replacement this week, or you can bring it in for a repair. Repairs are usually cheaper, but they take up to ten working days. Please let me know which option suits you.',
+      'نأسف لتوقّف المصباح عن العمل. يمكننا إرسال بديل هذا الأسبوع أو يمكنك إحضاره لإصلاحه. عادةً ما يكون الإصلاح أقلّ تكلفة، لكنه قد يستغرق عشرة أيام عمل. أرجو إخباري بالخيار الأنسب لك.',
+      ['send a replacement this week', 'usually cheaper', 'up to ten working days'], [
+        ['Which option is likely to be quicker?', 'Getting a replacement.', ['Choosing a repair.', 'Waiting ten days before replying.'], 'The replacement can be sent this week. A repair could take longer.', 'قارن الوقت المذكور لكلّ خيار.'],
+        ['What does “up to ten working days” mean?', 'Ten working days is the longest expected time.', ['It always takes exactly ten days.', 'The repair takes at least ten calendar days.'], '“Up to” sets an upper limit. It may take less time.', 'هل عشرة أيام هي الحدّ الأدنى أم الأقصى؟'],
+      ]),
   ],
   11: [
-    passage('The footbridge', 'Fiction', 'Beyond the gate the path was freshly swept, the pale gravel smooth as a sheet. Halfway across the footbridge, Mara caught the tremor in its boards. Below her the river took no notice. She set one foot back exactly where it had been.', ['smooth as a sheet', 'the tremor in its boards', 'the river took no notice'], [
-      ['How does the writing move from calm to tension?', 'The ordered path gives way to a bridge that feels unstable.', ['The river suddenly dries up.', 'The writer switches to a different narrator.'], 'The contrast between “smooth” and “tremor” changes the mood.', 'قارن وصف الممر بوصف الجسر.'],
-      ['What does Mara’s last movement suggest?', 'She is cautious enough to retreat in a controlled way.', ['She has forgotten where she came from.', 'She wants to make the bridge vibrate.'], '“Exactly” suggests she carefully retraces her step.', 'ما أثر كلمة “exactly” على فهم ردّ فعلها؟'],
-    ]),
-    passage('The case for the library', 'Non-fiction', 'By six, the building is more than a room of books. It is where a new neighbour prints a first job application; where a carer sits quietly between shifts; where a child can be warm without buying anything. Closing it saves a budget line and removes all of that.', ['more than a room of books', 'where a carer sits quietly between shifts', 'saves a budget line and removes all of that'], [
-      ['What is the effect of repeating “where”?', 'It builds an accumulating case for the library’s value.', ['It makes the account chronological.', 'It gives a precise count of visitors.'], 'Parallel examples connect distinct benefits in a single argument.', 'التكرار يراكم أمثلة تدعم حجّة الكاتب.'],
-      ['What does the final contrast invite the reader to judge?', 'Whether financial savings justify the social cost.', ['Whether the library has enough books.', 'Whether six is the best opening time.'], 'Money saved is set against the services and shelter lost.', 'وازن بين التوفير والخسارة الاجتماعية.'],
-    ]),
-    passage('Above the shops', 'Fiction', 'The landlord called it a view. From the fourth floor Nadia could see silver roofs and, in a sliver between them, the pulse of traffic. In the morning the glass ran with water. She placed a folded towel along the sill and watched it darken.', ['The landlord called it a view', 'the pulse of traffic', 'watched it darken'], [
-      ['What does the opening more strongly convey?', 'The landlord’s positive framing is open to doubt.', ['Nadia is fully satisfied with the flat.', 'The landlord is also a traffic engineer.'], '“Called it” distances the narrator from the description, which the damp later complicates.', 'هل يتبنّى السارد وصف المالك بالكامل؟'],
-      ['What does the final image contribute?', 'Concrete evidence of a condition the sales pitch leaves out.', ['Proof that the window has been replaced.', 'An explanation of why traffic moves slowly.'], 'The darkening towel turns damp into a visible, measurable detail.', 'ما الذي يكشفه تغيّر لون المنشفة؟'],
-    ]),
-    passage('Two accounts of the harbour', 'Paired non-fiction', 'Account A: “The restored quay gives the town its face again,” said a visitor. “I lingered for hours.” Account B: “I used to unload three boats by dawn,” said a fishmonger. “Now I wait for the barrier to lift.” Both describe the same harbour a year after the restoration.', ['gives the town its face again', 'lingered for hours', 'wait for the barrier to lift'], [
-      ['Which comparison best captures the perspectives?', 'The visitor values atmosphere while the fishmonger stresses disruption to work.', ['Both describe the restoration as an unqualified success.', 'Both want the barrier permanently closed.'], 'Leisure time is presented as a benefit in A and lost working time as a cost in B.', 'قارن تجربة الزائر بتجربة العامل.'],
-      ['How does the metaphor “its face again” frame restoration?', 'As recovering a recognisable public identity.', ['As making the harbour physically smaller.', 'As creating a public health threat.'], 'A “face” stands for what others recognise about the town.', 'ما الذي ترمز إليه كلمة “face” هنا؟'],
-    ]),
-    passage('The museum label', 'Fiction', 'The label claimed the object had been “acquired”. Ren read the word again. His grandmother called it stolen. Between the two versions sat the cup, polished to a light no hand at home could ever have made. He wondered which version the light was meant to illuminate.', ['claimed the object had been “acquired”', 'His grandmother called it stolen', 'which version the light was meant to illuminate'], [
-      ['What does the juxtaposition of “acquired” and “stolen” do?', 'It exposes how institutional language can soften an accusation.', ['It makes the grandmother agree with the display.', 'It proves the object is a replica.'], 'The neutral label sits against a morally direct account of the same event.', 'قارن حياد صياغة المتحف بصراحة الجدّة.'],
-      ['How does the final sentence develop the image of light?', 'It turns literal display lighting into a question of whose story gets attention.', ['It settles the disagreement about ownership.', 'It reveals a technical fault in the case.'], '“Illuminate” applies to both physical visibility and public understanding.', 'الفعل يحمل معنى حرفياً وآخر مجازياً.'],
-    ]),
-    passage('Flood resilience', 'Paired non-fiction', 'A council report calls the riverside wall “a decisive intervention”, and charts fewer insured losses since it opened. A residents’ newsletter notes that rising rents drove several families inland during the same period. “Protection for whom?” it asks, beside a photograph of their empty flats.', ['a decisive intervention', 'fewer insured losses since it opened', 'Protection for whom?'], [
-      ['Which is the strongest synthesis?', 'The accounts use different measures of success: reduced losses and the security of residents.', ['Both disagree that the wall was built.', 'The accounts prove the wall alone increased rents.'], 'The sources address property-level outcomes and who remains able to benefit.', 'اجمع الموقفين دون أن تنسب إليهما ما لم يثبتاه.'],
-      ['What does the photograph contribute to the newsletter?', 'It gives a visible counterpart to the question about who benefits.', ['It measures all local property losses.', 'It establishes the precise cause of rent rises.'], 'The image reinforces the newsletter’s human focus; it cannot establish causation.', 'ما الذي توضّحه الصورة؟ وما الذي لا تستطيع إثباته؟'],
-    ]),
+    passage('Pick a meeting place', 'Text message',
+      'Meet me by the main entrance at five. The doors next to the car park are closed today. If it is raining, wait under the roof by the café instead. I’ll text when I’m nearly there.',
+      'قابلني عند المدخل الرئيسي الساعة الخامسة. الأبواب المجاورة لموقف السيارات مغلقة اليوم. إذا كانت تمطر، فانتظر تحت السقف بجوار المقهى بدلًا من ذلك. سأرسل لك رسالة عندما أقترب.',
+      ['by the main entrance', 'closed today', 'under the roof by the café'], [
+        ['What time is the meeting?', 'Five.', ['Four.', 'Six.'], '“At five” gives the time of the meeting.', 'ابحث عن الوقت المتّفق عليه.'],
+        ['Where should you wait if it is raining?', 'Under the roof by the café.', ['By the car park doors.', 'On the other side of the road.'], '“Instead” gives the alternative place to wait.', 'أين يوجد المكان البديل عند المطر؟'],
+      ]),
+    passage('Weekend swimming', 'Leisure centre notice',
+      'Family swimming starts at nine on Sundays. Children under eight must swim with an adult. Lockers cost one pound. Please arrive ten minutes before your session to get changed.',
+      'تبدأ السباحة العائلية الساعة التاسعة أيام الأحد. يجب أن يسبح الأطفال دون الثامنة مع شخص بالغ. تكلّف خزائن الأغراض جنيهًا واحدًا. يُرجى الوصول قبل حصّتكم بعشر دقائق لتبديل الملابس.',
+      ['starts at nine', 'with an adult', 'ten minutes before'], [
+        ['Who must swim with a seven-year-old?', 'An adult.', ['A receptionist.', 'A child aged eight.'], 'Seven is under eight, so the adult rule applies.', 'هل العمر سبع سنوات أقلّ من ثماني سنوات؟'],
+        ['When should you arrive for a nine o’clock session?', 'At ten to nine.', ['At ten past nine.', 'At ten o’clock.'], 'Ten minutes before nine is 8:50.', 'اطرح عشر دقائق من وقت البداية.'],
+      ]),
+    passage('Taking a bike on the train', 'Travel advice',
+      'You can bring a folding bike on this service without booking if you fold it before boarding. For other bikes you must reserve a space in advance. There are only four spaces, so book one early on busy days.',
+      'يمكنك اصطحاب درّاجة قابلة للطيّ على هذه الرحلة دون حجز إذا طويتها قبل الصعود. أمّا الدراجات الأخرى فيجب حجز مكان لها مسبقًا. هناك أربعة أماكن فقط، لذا احجز مبكّرًا في الأيام المزدحمة.',
+      ['fold it before boarding', 'reserve a space in advance', 'only four spaces'], [
+        ['When can you bring a folding bike without booking?', 'When you fold it before getting on.', ['When it is the only bike there.', 'Only after speaking to the driver.'], 'The word “if” introduces the condition.', 'ما الشرط المذكور بعد if؟'],
+        ['Why should someone with an ordinary bike book early?', 'There are only a few spaces.', ['The train leaves every ten minutes.', 'The ticket price changes with the weather.'], 'The service has only four spaces for bikes that need a reservation.', 'كم مكانًا مخصّصًا للدراجات؟'],
+      ]),
+    passage('Changing a lift', 'Message from a friend',
+      'I said I could pick you up at half past seven, but my shift has been extended. Could you get the bus to town and meet me there at eight instead? I’ll still be able to give you a lift home afterwards.',
+      'قلت إنني أستطيع أن آتي لاصطحابك الساعة السابعة والنصف، لكنّ نوبة عملي امتدّت. هل يمكنك ركوب الحافلة إلى وسط المدينة ومقابلتي هناك الساعة الثامنة بدلًا من ذلك؟ سأظلّ قادرًا على إيصالك إلى المنزل بعد ذلك.',
+      ['my shift has been extended', 'meet me there at eight', 'give you a lift home afterwards'], [
+        ['What is the new plan for the journey into town?', 'Take the bus and meet the friend at eight.', ['Wait at home for a lift at half past seven.', 'Walk home before the friend arrives.'], 'The friend asks you to take the bus and meet at eight.', 'ما وسيلة النقل والساعة في الخطة الجديدة؟'],
+        ['What part of the offer is still possible?', 'A lift home.', ['A lift into town at half past seven.', 'Leaving work early.'], 'The last sentence confirms the return lift.', 'ما العرض الذي ما زال ممكنًا؟'],
+      ]),
+    passage('Room for one more?', 'Club invitation',
+      'There’s a place on our Thursday cooking course if you’d like it. We usually split the cost of ingredients, although the first week is free. Let me know by Monday, otherwise I’ll offer the place to someone on the waiting list.',
+      'ثمّة مكان شاغر في دورة الطبخ يوم الخميس إن رغبت فيه. عادةً ما نتقاسم تكلفة المكوّنات، لكن الأسبوع الأول مجاني. أخبرني بحلول يوم الاثنين، وإلا فسأعرض المكان على شخص في قائمة الانتظار.',
+      ['split the cost of ingredients', 'the first week is free', 'by Monday'], [
+        ['What will probably happen after the first week?', 'You’ll share the cost of ingredients.', ['The ingredients will always be free.', 'You’ll have to teach the course.'], 'The first week is the exception to the usual shared cost.', 'ما الاستثناء المذكور للأسبوع الأول؟'],
+        ['Why does the writer want an answer by Monday?', 'They need time to offer the place to somebody else.', ['The course starts on Monday.', 'They are changing the day of the course.'], '“Otherwise” explains what happens if you do not reply.', 'ماذا يحدث إذا لم يردّ الشخص في الوقت المحدّد؟'],
+      ]),
+    passage('Two flatmates, one kitchen', 'Group message',
+      'I don’t mind sharing the pans, but could we wash them the same evening? When they’re left overnight, I sometimes can’t make breakfast before work. I’m happy to leave a spare pan out if that would make mornings easier.',
+      'لا أمانع مشاركة أواني الطبخ، لكن هل يمكننا غسلها في المساء نفسه؟ حين تُترك طوال الليل، لا أتمكّن أحيانًا من تحضير الإفطار قبل العمل. يسعدني ترك إناء احتياطي خارج الخزانة إذا كان ذلك سيجعل الصباح أسهل.',
+      ['wash them the same evening', 'can’t make breakfast before work', 'leave a spare pan out'], [
+        ['What change does the writer ask for?', 'Wash shared pans before the next day.', ['Stop everyone using the pans.', 'Make breakfast for the whole flat.'], '“The same evening” gives the requested deadline.', 'أيّ جزء من استخدام الأواني يريد الكاتب تغييره؟'],
+        ['What is the tone of the message?', 'Polite and willing to help solve the problem.', ['Angry and refusing to compromise.', 'Confused about who owns the pans.'], 'The writer explains the inconvenience and offers a practical alternative.', 'لاحظ أسلوب الطلب والحلّ البديل.'],
+      ]),
   ],
 };
 
-const rewrite = (context, correct, other, explanation, hint) =>
-  q('Which revision develops the clearest analysis?', correct, other, explanation, hint, { context });
+const rewrite = (context, correct, alternatives, explanation, hint, modelArabic) =>
+  q('Which message fits the situation best?', correct, alternatives, explanation, hint, { context, modelArabic });
 
 export const writing = {
   9: [
-    rewrite('The writer shows the room is quiet.', 'The whispering clock makes the silence feel complete.', ['The writer shows there is a room.', 'The room is extremely, very quiet.'], 'The revision uses one precise detail to explain the quiet.', 'استخدم تفصيلاً محدّداً يوضّح الهدوء.'),
-    rewrite('The character is worried.', 'By showing Jay twist his sleeve, the writer reveals his anxiety through a small action.', ['Jay is in the story and is worried.', 'Jay is worried because the writer uses words.'], 'The action is linked to a specific emotion.', 'اربط الحركة بشعور محدّد.'),
-    rewrite('The poem is sad.', 'The repeated image of the empty chair suggests that the speaker misses someone.', ['The poem is very sad and interesting.', 'The poet wrote this poem about a chair.'], 'An image is connected to an interpretation.', 'اربِط الصورة المتكرّرة بمعنى محتمل.'),
-    rewrite('The author makes the dog sound dangerous.', 'The verb “lunged” gives the dog’s movement a sudden, threatening force.', ['The author makes the dog dangerous on purpose.', 'The dog is threatening because it is a dog.'], 'The revision considers what the specific verb adds.', 'ما الإحساس الذي يخلقه الفعل؟'),
-    rewrite('The writer makes readers help.', 'The direct address “you” makes each reader feel personally responsible.', ['The writer says help a lot.', 'The readers should help because it is good.'], 'Direct address is linked to an effect on the audience.', 'اربط المخاطبة المباشرة بتأثيرها على القارئ.'),
-    rewrite('The story gets exciting.', 'The shift from lengthy description to short sentences quickens the pace of the chase.', ['The chase is pretty exciting.', 'The writer mentions a chase and then it ends.'], 'The response connects sentence length to pacing.', 'اربط طول الجمل بسرعة الأحداث.'),
-    rewrite('The river is angry.', 'Personifying the river as “furious” makes it seem like a force determined to break through the banks.', ['The furious river really is a person.', 'It is personification and is effective.'], 'The response explains the particular quality the river gains.', 'اشرح الأثر المحدّد للتشخيص.'),
-    rewrite('There is a difference between the streets.', 'Setting crowded shops beside boarded windows draws attention to unequal prosperity within one town.', ['There are two different streets.', 'The town is completely prosperous.'], 'The difference supports a wider point about inequality.', 'حوّل المقارنة إلى استنتاج أوسع.'),
-    rewrite('Someone arriving makes the beginning more interesting.', 'The narrator delays naming the visitor, making the knock more unsettling because its source is unknown.', ['The narrator thinks the beginning is good.', 'The door is the most interesting object.'], 'The response explains how withholding information creates tension.', 'كيف يؤثّر تأخير كشف هوية الزائر؟'),
+    rewrite('At a café, ask for a cup of tea.', 'Could I have a cup of tea, please?', ['I can tea have please?', 'I gave you a cup of tea.'], '“Could I have …?” is a natural, polite request.', 'ابدأ بسؤال مهذّب عند الطلب.', 'هل يمكنني الحصول على كوب من الشاي من فضلك؟'),
+    rewrite('Text a friend to say you are late.', 'Sorry, I’m running ten minutes late.', ['I run late the minutes.', 'Sorry, give me some time last week.'], 'Give the reason for the message and a useful estimate.', 'اذكر مقدار التأخّر بوضوح.', 'آسف، سأتأخّر عشر دقائق.'),
+    rewrite('Ask a passer-by where the station is.', 'Excuse me, is the station near here?', ['Station went near here?', 'Excuse me, the station is closed yesterday.'], '“Excuse me” politely gets someone’s attention before the question.', 'اختر افتتاحية مهذّبة لسؤال غريب.', 'عذرًا، هل المحطّة قريبة من هنا؟'),
+    rewrite('You are running late for a haircut. Ask to change the appointment.', 'I can’t make three o’clock. Could we move my appointment to four?', ['I already cut my hair at four.', 'I cannot make a clock, make my hair tomorrow.'], 'Name the current appointment time and give a clear alternative.', 'اذكر الموعد الحالي واقترح وقتًا بديلًا.', 'لا أستطيع الحضور الساعة الثالثة. هل يمكن نقل موعدي إلى الرابعة؟'),
+    rewrite('You bought the wrong size. Write what you would say in the shop.', 'These are too small. Could I exchange them for a larger size?', ['I exchanged them yesterday and they fitted.', 'These is small so yesterday change enough.'], 'State the problem, then ask clearly for an exchange.', 'اشرح المشكلة ثم اطلب الاستبدال.', 'هذه صغيرة جدًّا. هل يمكنني استبدالها بمقاس أكبر؟'),
+    rewrite('Write to a friend who invited you out. You can go after seven.', 'Thanks for inviting me! I can join you any time after seven.', ['I invite you at before seven tomorrow last.', 'Thanks, I don’t want you to go.'], 'Respond to the invitation and specify when you’re free.', 'اشكر صديقك وأخبره متى تكون متاحًا.', 'شكرًا على دعوتي! يمكنني الانضمام إليكم في أيّ وقت بعد السابعة.'),
+    rewrite('Reply to a neighbour who plays music late. Ask politely for a change.', 'Could you turn the music down after ten? I get up early for work.', ['You always play music and I want it gone.', 'Could you make work less music early?'], 'A specific request and a brief reason are easier to respond to.', 'قدّم طلبًا محدّدًا واشرح السبب باختصار.', 'هل يمكنك خفض صوت الموسيقى بعد العاشرة؟ أستيقظ مبكّرًا للعمل.'),
+    rewrite('You like the idea of going to dinner, but it is outside your budget. Suggest an alternative.', 'That sounds good, but it’s a bit over my budget. Could we meet for lunch instead?', ['I hope dinner costs even more next time.', 'No, you should never spend money on dinner.'], 'Acknowledge the idea, explain your limit and offer a different plan.', 'ابدأ بتقدير الفكرة ثم اقترح بديلًا يناسب ميزانيتك.', 'تبدو فكرة جيّدة، لكنّها تتجاوز ميزانيتي قليلًا. هل يمكننا اللقاء للغداء بدلًا من ذلك؟'),
+    rewrite('Write a short note saying you can help only if someone sends the address tonight.', 'I can help tomorrow if you send me the address tonight.', ['I helped yesterday even if you will wrote address.', 'Tomorrow’s address had sent help yesterday.'], 'Put the action and the condition in a clear order.', 'اربط العرض بالشرط باستخدام if.', 'أستطيع المساعدة غدًا إذا أرسلت لي العنوان الليلة.'),
   ],
   11: [
-    rewrite('The writer shows the character is scared.', 'The image of the protagonist’s breath “catching” conveys a fear so immediate it disrupts a basic bodily action.', ['The protagonist is scared and says scary things.', 'The writer deploys literary devices to affect readers.'], 'The revision names evidence and traces how it conveys fear.', 'اختر عبارة تفسّر ارتباط الصورة بالخوف.'),
-    rewrite('The article sounds angry.', 'The repeated demand “How long?” gives the editorial an impatient tone and implies that inaction has become unacceptable.', ['The article uses a question so it must be angry.', 'The question asks how long something lasts.'], 'The response moves from a technique to a precise effect and implication.', 'اشرح ما توحي به صيغة الطلب المتكرّر.'),
-    rewrite('The ending is different to the start.', 'The opening imagines the house as a refuge; ending on the locked door reverses that promise of safety.', ['The start and ending are in different paragraphs.', 'The ending is more different than the start.'], 'The response shows what changes and why the change matters.', 'حدّد ما الذي ينقلب مع النهاية.'),
-    rewrite('The two writers disagree about the park.', 'Where the councillor treats the park as a civic achievement, the resident’s list of broken fixtures stresses the gap between official praise and daily experience.', ['There are two opinions, and they are different.', 'The councillor’s opinion is correct because it is official.'], 'The comparison connects each viewpoint to its evidence and context.', 'قارن المنظورين بالاستناد إلى تفاصيل محدّدة.'),
-    rewrite('The storm makes the narrator look upset.', 'As the wind turns from a “murmur” to a “howl”, the changing sound externalises the narrator’s building distress.', ['Pathetic fallacy is when the weather is bad.', 'The loud sound is an effective technique.'], 'The response analyses the shift between two word choices.', 'حلّل التدرّج من الهمس إلى العواء.'),
-    rewrite('The columnist gives a good argument.', 'The survey figures make the claim persuasive locally, although a sample taken from one street limits the wider conclusion.', ['The figures prove the columnist is completely right.', 'The argument is good because numbers are used.'], 'The evaluation weighs the strength of the evidence against its scope.', 'وازِن بين قوّة الدليل وحدود العيّنة.'),
-    rewrite('The narrator is unreliable.', 'The narrator insists he “never went back”, yet gives an exact account of the room’s later damage, inviting suspicion about what he withholds.', ['The narrator is clearly a terrible person.', 'The narrator uses first person, which always means he lies.'], 'The contradiction grounds the interpretation without overstating it.', 'استخرج التناقض الذي يبرّر الشكّ.'),
-    rewrite('The building represents wealth.', 'The “polished gates” suggest conspicuous wealth, yet their function as a barrier also aligns status with exclusion.', ['The building’s gates prove its owners are generous.', 'The building is a symbol that makes readers think.'], 'The response develops two connected readings from one detail.', 'ما المعنى المزدوج المحتمل للبوّابة؟'),
-    rewrite('The end makes the story ambiguous.', 'By withholding a reply to the apology, the close leaves a tension between possible reconciliation and the speaker’s right to remain silent.', ['The author forgot to finish the story.', 'The ending is confusing to every reader.'], 'Two plausible possibilities are linked to a deliberate choice in the ending.', 'اذكر احتمالين تدعمهما النهاية المفتوحة.'),
+    rewrite('Introduce yourself to a new neighbour.', 'Hi, I’m Sam. I’ve just moved in next door.', ['Hi Sam, you move next door last.', 'I just live after door tomorrow.'], 'Give your name and a simple reason for saying hello.', 'عرّف بنفسك واشرح لماذا تلقي التحية.', 'مرحبًا، أنا سام. انتقلتُ للتوّ إلى المنزل المجاور.'),
+    rewrite('Ask someone if you can use the empty seat next to them.', 'Excuse me, is anyone sitting here?', ['Excuse me, nobody seated yesterday here?', 'You are sitting somewhere else already.'], 'This is a natural way to check if an empty seat is free.', 'اسأل إن كان المقعد محجوزًا لأحد.', 'عذرًا، هل يجلس أحد هنا؟'),
+    rewrite('Thank someone for carrying a heavy bag for you.', 'Thanks for carrying my bag. That was very kind of you.', ['Thanks carry me bag will.', 'You carried my bag and I didn’t notice tomorrow.'], 'Thank the person and name what they did.', 'اشكر الشخص على المساعدة المحدّدة.', 'شكرًا على حمل حقيبتي. كان ذلك لطيفًا جدًّا منك.'),
+    rewrite('You cannot hear someone on the phone. Ask them to repeat the address.', 'Sorry, the line is bad. Could you repeat the address, please?', ['The address repeated me badly on the line.', 'Please don’t tell me the address.'], 'Explain the problem and ask exactly what you need.', 'اشرح مشكلة الاتصال واطلب تكرار العنوان.', 'آسف، الاتصال سيّئ. هل يمكنك تكرار العنوان من فضلك؟'),
+    rewrite('Send a message saying you will arrive when your shift ends.', 'I’ll come straight over when I finish work.', ['I’ll finish come when work is straight.', 'I came over before my shift begins tomorrow.'], 'Use the present tense after “when” to talk about the future event here.', 'استخدم المضارع بعد when في هذه الجملة المستقبلية.', 'سآتي مباشرةً حين أنتهي من العمل.'),
+    rewrite('Ask a hotel for a quiet room. Explain that you are a light sleeper.', 'Could I have a quiet room, please? I’m a light sleeper.', ['Could I have a room with lighter lamps? I sleep in light.', 'My sleep is quiet so no room, thanks.'], 'A “light sleeper” is someone who wakes easily.', 'المقصود شخص يستيقظ بسهولة.', 'هل يمكنني الحصول على غرفة هادئة من فضلك؟ فأنا أستيقظ بسهولة أثناء النوم.'),
+    rewrite('You need more time to answer an invitation. Keep the reply friendly.', 'Thanks for asking! Can I check my plans and get back to you tonight?', ['I answered you tonight yesterday, so check.', 'I won’t reply or give you a time.'], 'Show appreciation and tell the person when you’ll reply.', 'اشكر صاحب الدعوة وحدّد متى ستردّ.', 'شكرًا على دعوتي! هل يمكنني مراجعة خططي والردّ عليك الليلة؟'),
+    rewrite('Your order has arrived damaged. Write a clear, polite message to customer service.', 'My order arrived damaged. Could you let me know whether a replacement is available?', ['I demand a replacement immediately and refuse any reply.', 'I accidentally damaged some things somewhere yesterday.'], 'Describe the problem and ask for a specific solution.', 'صف المشكلة واطلب حلًّا محدّدًا بلطف.', 'وصل طلبي تالفًا. هل يمكنكم إخباري إن كان البديل متاحًا؟'),
+    rewrite('You disagree about when to meet. Suggest a compromise.', 'Six is a bit early for me. Would half past six work for both of us?', ['Six is wrong and my time is always the right one.', 'I disagree with time and want not meet.'], 'Explain the difficulty and suggest a time the two of you can discuss.', 'وضّح الصعوبة واقترح وقتًا وسطًا.', 'السادسة مبكّرة قليلًا بالنسبة لي. هل تناسبنا السادسة والنصف؟'),
   ],
 };
 
-const audio = (title, genre, text, questions) => passage(title, genre, text, [], questions);
+const audio = (title, genre, text, arabic, questions) => passage(title, genre, text, arabic, [], questions);
 
 export const listening = {
   9: [
-    audio('A change at the station', 'Station announcement', 'Good morning. The nine twenty service to Leeds will now leave from platform four. Please use the footbridge, as the lift beside the ticket office is temporarily out of order. Staff can help anyone who needs step-free access.', [
-      ['Which platform will the service leave from?', 'Platform four.', ['Platform two.', 'Platform nine.'], 'The announcement says the service “will now leave from platform four”.', 'استمع لرقم الرصيف.'],
-      ['What should a passenger needing step-free access do?', 'Ask station staff for help.', ['Wait for a later train at the ticket office.', 'Use the broken lift.'], 'The final sentence offers staff assistance.', 'ما المساعدة المذكورة في آخر الإعلان؟'],
-    ]),
-    audio('One more shelf', 'News report', 'A food bank in York has appealed for extra tins after opening on Saturdays. Its manager says the new day helps shift workers who cannot visit during the week. Volunteers can drop donations at the side entrance before noon.', [
-      ['Who is especially helped by Saturday opening?', 'People working shifts during the week.', ['People visiting York on a holiday.', 'Managers buying office supplies.'], 'The manager singles out shift workers.', 'استمع للفئة المستفيدة.'],
-      ['Where should volunteers leave donations?', 'At the side entrance.', ['At the bus station.', 'Outside on the pavement.'], 'The final instruction names the side entrance.', 'أين يكون تسليم التبرعات؟'],
-    ]),
-    audio('The borrowed coat', 'Fiction extract', 'Dan held out the coat, pretending he had brought it by mistake. The playground had emptied and Priya stood under the shed roof, watching the rain. She accepted it without looking up. Only then did he realise his own sleeves were already soaked.', [
-      ['Why does Dan probably pretend it was a mistake?', 'To offer help without making a fuss.', ['To stop Priya leaving.', 'To hide damage to the coat.'], 'He offers the coat in the rain while playing down his intention.', 'استنتج سبب إخفاء نيّته.'],
-      ['What makes the final detail significant?', 'His own discomfort suggests he was focused on helping Priya.', ['It shows he never went outside.', 'It tells us Priya took both coats.'], 'He notices his wet sleeves only after she accepts the coat.', 'متى لاحظ أن كمّيه مبلّلان؟'],
-    ]),
-    audio('A bigger school garden', 'School speech', 'The trial bed gave us enough beans for one lunch. A bigger garden will take work, and some seeds will fail. But learning why they fail is part of the point. Give us one term, and we will show you what we can grow.', [
-      ['What does the speaker acknowledge?', 'The larger garden could have setbacks.', ['The first bed produced nothing.', 'The project needs no labour.'], 'The speaker admits that work and failed seeds are likely.', 'استمع للاعتراف بصعوبة المشروع.'],
-      ['What is the final sentence designed to do?', 'Make a direct request and promise a result.', ['Give the exact date of harvest.', 'Warn against collecting seeds.'], 'The speaker asks for one term and promises to demonstrate progress.', 'ما الطلب والوعد في الجملة الأخيرة؟'],
-    ]),
-    audio('The clock on the wall', 'Fiction extract', 'The wall clock lost a minute every day, so by winter its hands were almost an hour behind. Sami kept meaning to wind it properly. When his aunt asked why he had not replaced it, he said it was useful. He never said that it was the only sound left from his old home.', [
-      ['Why does Sami most likely keep the clock?', 'Its sound connects him to his former home.', ['It is more accurate than a new clock.', 'His aunt insists that he keep it.'], 'The final sentence reveals a personal reason his answer leaves out.', 'ما السبب الذي لم يقله لعمّته؟'],
-      ['Why is “it was useful” an incomplete answer?', 'It gives a practical reason while concealing an emotional one.', ['It admits that he cannot tell the time.', 'It explains exactly how the clock works.'], 'The contrast between what he says and what he feels reveals the omission.', 'قارن السبب المعلن بالدافع الحقيقي.'],
-    ]),
-    audio('Lights at the playing field', 'Community meeting', 'The club says later opening will let teenagers train after school. The neighbours say bright lamps already make the upstairs rooms hard to sleep in. We could measure light levels at the houses and trial shields on the lamps. A vote now would tell us how people feel, but not whether shields work.', [
-      ['What practical compromise does the speaker suggest?', 'Testing shields and measuring light at the houses.', ['Closing the club permanently.', 'Adding brighter lights to every house.'], 'The speaker proposes a trial before reaching a decision.', 'ما الحلّ التجريبي المقترح؟'],
-      ['Why does the speaker distinguish a vote from a test?', 'Each would answer a different question.', ['A vote measures light more precisely.', 'The club has already voted three times.'], 'A vote measures opinion; the trial measures the shields’ effect.', 'قارن ما يكشفه التصويت بما تكشفه التجربة.'],
-    ]),
+    audio('The bus stop has moved', 'Announcement',
+      'The bus to the town centre will leave from stop B today. Stop B is opposite the post office. The next bus leaves in fifteen minutes.',
+      'ستنطلق حافلة وسط المدينة من الموقف B اليوم. يقع الموقف B مقابل مكتب البريد. تنطلق الحافلة التالية بعد خمس عشرة دقيقة.',
+      [
+        ['Where is stop B?', 'Opposite the post office.', ['Behind the library.', 'Inside the bus station.'], 'Listen for the place after “opposite”.', 'استمع للمكان الذي يأتي بعد opposite.'],
+        ['How soon is the next bus?', 'In fifteen minutes.', ['In five minutes.', 'In fifty minutes.'], 'The announcement says “in fifteen minutes”.', 'انتبه إلى الفرق بين fifteen وfifty.'],
+      ]),
+    audio('Lunch in the café', 'Café conversation',
+      'I’d like a cheese sandwich and a glass of water, please. The sandwich is for here, but could I have the water in a bottle if possible? Thanks very much.',
+      'أودّ شطيرة جبن وكوبًا من الماء من فضلك. سآكل الشطيرة هنا، لكن هل يمكنني الحصول على الماء في زجاجة إذا أمكن؟ شكرًا جزيلًا.',
+      [
+        ['What kind of sandwich does the customer ask for?', 'Cheese.', ['Ham.', 'Chicken.'], 'The customer says “a cheese sandwich”.', 'استمع لنوع الشطيرة.'],
+        ['How would they prefer the water?', 'In a bottle.', ['In a cup of tea.', 'In a paper bag.'], 'The second request says “in a bottle if possible”.', 'كيف يفضّل الزبون تقديم الماء؟'],
+      ]),
+    audio('A call from the dentist', 'Voicemail',
+      'Hello, it’s Nadia from the dental practice. You’re booked in for Thursday at two, but the dentist will be away that afternoon. We have half past four on Friday instead. Please call us back today if that suits you.',
+      'مرحبًا، معك نادية من عيادة الأسنان. موعدك يوم الخميس الساعة الثانية، لكن طبيب الأسنان سيتغيّب بعد ظهر ذلك اليوم. لدينا موعد بديل يوم الجمعة الساعة الرابعة والنصف. يُرجى معاودة الاتصال اليوم إذا كان الموعد يناسبك.',
+      [
+        ['What is the new time on offer?', 'Friday at half past four.', ['Thursday at two.', 'Friday at two.'], '“Instead” introduces the available replacement time.', 'ركّز على الموعد الذي يأتي قبل instead.'],
+        ['What should you do to accept?', 'Call the dental practice back today.', ['Go there on Thursday anyway.', 'Pay for the visit online now.'], 'The message asks you to call back today.', 'ما الإجراء الذي يطلبه التسجيل؟'],
+      ]),
+    audio('Parcels at the desk', 'Building announcement',
+      'The parcel desk will close an hour early today, at five rather than six. If you can’t get here in time, bring your collection code tomorrow morning. We’ll keep the parcel for you.',
+      'سيغلق مكتب الطرود اليوم قبل ساعة من المعتاد، الساعة الخامسة بدلًا من السادسة. إذا لم تتمكّن من الوصول في الوقت المحدّد، أحضر رمز الاستلام غدًا صباحًا. سنحتفظ بالطرد من أجلك.',
+      [
+        ['What time will the desk close today?', 'Five o’clock.', ['Six o’clock.', 'Four o’clock.'], '“At five rather than six” gives the changed closing time.', 'أيّ الوقتين هو الجديد؟'],
+        ['What should you bring if you go tomorrow?', 'Your collection code.', ['Your own parcel box.', 'Money to book a new parcel.'], 'The desk asks for the collection code.', 'ما الذي يجب إحضاره غدًا؟'],
+      ]),
+    audio('A favour for a friend', 'Voice message',
+      'Thanks for offering to pick me up. My meeting’s been moved online, so I don’t need a lift after all. Could you still drop the keys through my letterbox on your way back? No rush if it’s out of your way.',
+      'شكرًا على عرضك اصطحابي. أصبح اجتماعي عبر الإنترنت، لذلك لم أعد بحاجة إلى من يقلّني. هل يمكنك مع ذلك وضع المفاتيح في فتحة البريد عند عودتك؟ الأمر غير عاجل إذا كان منزلي بعيدًا عن طريقك.',
+      [
+        ['Which part of the original plan is now unnecessary?', 'Giving the speaker a lift.', ['Returning the keys.', 'Going to a meeting online.'], '“After all” introduces the change about the lift.', 'أيّ عرض لم يعد مطلوبًا بعد تغيير الاجتماع؟'],
+        ['What does “no rush” tell you?', 'The speaker is happy to wait for the keys.', ['The keys must arrive immediately.', 'The speaker never wants the keys back.'], '“No rush” means there is no urgent deadline.', 'هل يحتاج المتحدّث إلى المفاتيح فورًا؟'],
+      ]),
+    audio('Making a weekend plan', 'Conversation',
+      'I’d be up for going to the park, but the weather looks uncertain. Shall we decide in the morning? If it’s wet, there’s a board game café near the station. That way we still get to meet.',
+      'يسعدني الذهاب إلى الحديقة، لكن حالة الطقس غير مؤكّدة. هل نقرّر في الصباح؟ إذا أمطرت، فهناك مقهى لألعاب الطاولة قريب من المحطّة. وبهذا نتمكّن من اللقاء في الحالتين.',
+      [
+        ['Why does the speaker want to decide tomorrow morning?', 'To see what the weather is like.', ['To wait for the café to close.', 'To learn the train timetable.'], 'The uncertainty about weather affects the choice.', 'ما الأمر غير المؤكّد الذي يؤثّر على الخطة؟'],
+        ['What is the alternative if it rains?', 'Meet at the board game café.', ['Cancel all plans.', 'Wait at the park all day.'], 'The café is the wet-weather plan.', 'ما البديل إذا أمطرت؟'],
+      ]),
   ],
   11: [
-    audio('An evening book stop', 'News report', 'A new mobile library will visit three estates on Thursday evenings. The organiser says the evening route was chosen because families often missed daytime stops. During the first month, the council will record borrowing and ask visitors which stops are easiest to reach.', [
-      ['Why was the evening route chosen?', 'Families were often unable to use daytime stops.', ['Evening fuel costs were lower.', 'All the morning stops were fully booked.'], 'The organiser links the evening change to families missing daytime stops.', 'استمع لسبب اختيار الفترة المسائية.'],
-      ['What will the council track besides borrowing?', 'How accessible visitors find the stops.', ['The price of evening meals.', 'Which daytime librarians travel furthest.'], 'They will ask which stops visitors find easiest to reach.', 'ما المعلومة الثانية التي يريدون جمعها؟'],
-    ]),
-    audio('The station café', 'Fiction extract', 'I recognised the café by the bell over the door. Everything else had changed: new tiles, steel tables, a menu printed on thick white card. I ordered what I used to order. When it arrived, I was relieved to find it tasted slightly burnt.', [
-      ['Why might the narrator be relieved by the taste?', 'The familiar flaw brings back a sense of continuity.', ['They had asked for a replacement meal.', 'They wanted the café to close.'], 'Among the visible changes, the taste reconnects the narrator with the past.', 'ما الصلة بين الطعم المألوف والذاكرة؟'],
-      ['What is the contrast in the description?', 'Physical renewal is set against a surviving sensory memory.', ['The bell is compared with a steel table.', 'The narrator compares two cafés’ prices.'], 'The appearance is new, while the bell and taste remain familiar.', 'قارن بين التجديد وما بقي على حاله.'],
-    ]),
-    audio('Night buses', 'Radio opinion', 'We call the late bus an extra service. To the porter clocking off at midnight, it is the thread holding the shift together. Take away the thread and the accounts may look tidier. The porter still has to get home.', [
-      ['What is the purpose of the thread metaphor?', 'It frames the bus as a small but essential connection.', ['It identifies a fault in the seat covers.', 'It describes how a bus ticket is made.'], 'A thread holds things together, as the bus makes the porter’s shift practical.', 'ما وظيفة الخيط في الاستعارة؟'],
-      ['What is implied by “the accounts may look tidier”?', 'Financial presentation can conceal costs shifted onto workers.', ['The speaker thinks transport funding is too high.', 'The porter is also an accountant.'], 'The speaker sets an accounting benefit against a continuing human need.', 'قارن أثر القرار في الحسابات وأثره على العامل.'],
-    ]),
-    audio('The missing headline', 'Newsroom monologue', 'Our first headline said the square had recovered. It was accurate if you counted shoppers on Saturday. It was less accurate if you asked the traders whose leases had trebled. We kept the numbers and rewrote the headline, because a measurement can be true and still tell half a story.', [
-      ['Why did the editor change the headline?', 'The original wording implied a broader recovery than the evidence showed.', ['The number of shoppers was fabricated.', 'It used more words than the template allowed.'], 'Recovery in visits did not necessarily mean recovery for traders.', 'هل عدد الزبائن يكفي لوصف تعافي الجميع؟'],
-      ['What distinction does the final line draw?', 'A fact can be accurate while the framing remains incomplete.', ['Numbers are always less reliable than interviews.', 'No headline should use facts.'], 'The speaker kept the figures while revising the conclusion drawn from them.', 'ميّز بين صحّة القياس واكتمال الرواية.'],
-    ]),
-    audio('The estate archive', 'Personal essay', 'The archive gives our block a neat beginning and a neat end. Here is the ceremonial ribbon; here is the notice to vacate. I am looking for the years between, when someone lent you a dab of paint and the landing smelt of coriander after prayers. None of that was ever important enough to file.', [
-      ['How does the speaker treat the archive’s “neat” story?', 'As an orderly record that leaves lived experience mostly invisible.', ['As a complete account of every important event.', 'As a collection made by unreliable neighbours.'], 'Ceremonial and administrative events appear in the archive; daily life does not.', 'ما الذي وثّقه الأرشيف وما الذي أغفله؟'],
-      ['How is the final sentence best understood?', 'As an ironic criticism of what institutions choose to preserve.', ['As an endorsement of discarding ordinary memories.', 'As a literal rule about storing paint.'], 'The loving detail conflicts with the claim that it was unimportant.', 'قارن قيمة التفاصيل لصاحب الذكرى بقيمتها في الأرشيف.'],
-    ]),
-    audio('The flood warning', 'Public meeting speech', 'Last year we replaced the word “possible” with “likely” in the warning. More people moved their cars. Yet some residents had nowhere higher to put them. Clear wording can change behaviour; it cannot supply the choices that make the behaviour possible.', [
-      ['What is the speaker’s central claim?', 'Better wording helps, but action also depends on available options.', ['The new wording should be reversed.', 'Every resident ignored the first warning.'], 'The speaker accepts a language effect and identifies a separate practical limit.', 'ما الذي تقدر عليه اللغة وما الذي يتطلّب حلولاً عمليّة؟'],
-      ['What does the contrast in the last sentence achieve?', 'It qualifies the success before it can be treated as a complete solution.', ['It denies that more people moved their cars.', 'It establishes that the warning caused the flooding.'], 'The limits qualify the result without denying the observed improvement.', 'كيف يقيّد المتحدّث استنتاجه؟'],
-    ]),
+    audio('At the corner shop', 'Shop conversation',
+      'That’s seven pounds fifty altogether. You gave me ten pounds, so here’s two pounds fifty change. Would you like a bag?',
+      'المجموع سبعة جنيهات وخمسون بنسًا. أعطيتني عشرة جنيهات، فالباقي جنيهان وخمسون بنسًا. هل تريد كيسًا؟',
+      [
+        ['How much does the shopping cost?', 'Seven pounds fifty.', ['Ten pounds.', 'Two pounds fifty.'], '“Altogether” tells you the total cost.', 'استمع إلى السعر الإجمالي.'],
+        ['What does the shop assistant offer?', 'A bag.', ['A seat.', 'A free drink.'], 'The last question offers a bag.', 'ما الشيء الذي يعرضه البائع في النهاية؟'],
+      ]),
+    audio('Lost scarf', 'Phone message',
+      'Hi, this is the library. We found your blue scarf next to the computers. You can collect it at the front desk before six today.',
+      'مرحبًا، معكم المكتبة. وجدنا وشاحك الأزرق قرب أجهزة الكمبيوتر. يمكنك استلامه من مكتب الاستقبال قبل السادسة اليوم.',
+      [
+        ['Where did they find the scarf?', 'Next to the computers.', ['In the car park.', 'By the café door.'], 'The location comes after “found your blue scarf”.', 'أين عُثر على الوشاح؟'],
+        ['What is the latest time to collect it today?', 'Before six.', ['Before nine.', 'After six.'], '“Before six today” gives the deadline.', 'ما آخر موعد للاستلام اليوم؟'],
+      ]),
+    audio('Registering for a class', 'Welcome message',
+      'The beginner class is full tonight, but there are two spaces on Monday. You can book online or give us a call. If you have already paid for tonight, we can move your payment to the new session.',
+      'حصة المبتدئين ممتلئة الليلة، لكن يوجد مكانان يوم الاثنين. يمكنك الحجز عبر الإنترنت أو الاتصال بنا. إذا دفعت بالفعل لحصة الليلة، يمكننا تحويل المبلغ إلى الحصة الجديدة.',
+      [
+        ['When are there spaces left?', 'On Monday.', ['Tonight.', 'On Tuesday.'], 'The word “but” introduces the available day.', 'أيّ يوم فيه أماكن متاحة؟'],
+        ['What can someone do if they already paid?', 'Use the same payment for the new session.', ['Pay again with cash only.', 'Attend tonight even though it is full.'], '“Move your payment” means it can be applied to the later session.', 'كيف يتعامل المركز مع المبلغ المدفوع مسبقًا؟'],
+      ]),
+    audio('Order delay', 'Customer service call',
+      'Your order is running a day late. We expect it to arrive on Wednesday now. If you need the item before then, we do have one available to collect from the shop this afternoon. Just let us know before you set off.',
+      'طلبك متأخّر يومًا واحدًا. نتوقّع وصوله يوم الأربعاء الآن. إذا احتجت إلى الغرض قبل ذلك، فلدينا قطعة متاحة للاستلام من المتجر بعد ظهر اليوم. أخبرنا فقط قبل أن تنطلق.',
+      [
+        ['When is the order expected to arrive?', 'On Wednesday.', ['This afternoon.', 'Next Friday.'], 'Wednesday is the new delivery date. This afternoon is the collection option.', 'ميّز بين موعد التوصيل وموعد الاستلام من المتجر.'],
+        ['What should you do before going to collect it?', 'Contact the shop.', ['Place the same order again.', 'Wait for the Wednesday delivery.'], '“Let us know before you set off” means contact them before leaving.', 'ما المطلوب قبل الانطلاق إلى المتجر؟'],
+      ]),
+    audio('A quiet table', 'Restaurant conversation',
+      'I can seat you by the kitchen now, but it’s quite noisy there. If you don’t mind waiting a few minutes, a quieter table by the window should be available soon. I can bring you a menu while you wait.',
+      'يمكنني إجلاسكم قرب المطبخ الآن، لكن المكان صاخب بعض الشيء. إذا لم تمانعوا الانتظار بضع دقائق، فمن المفترض أن تتوفّر طاولة أهدأ قرب النافذة قريبًا. يمكنني إحضار قائمة الطعام في أثناء انتظاركم.',
+      [
+        ['What is the trade-off between the two tables?', 'The immediate table is noisier, and the quieter one needs a wait.', ['The window table costs more than the other table.', 'The quieter table is available now.'], 'The speaker contrasts immediate seating with a quieter spot later.', 'قارن بين وقت الانتظار والضوضاء.'],
+        ['How does the server make the wait easier?', 'They offer to bring a menu.', ['They offer a free meal.', 'They ask you to wait outside.'], 'The final sentence offers a menu while you wait.', 'ما الشيء المعروض في أثناء الانتظار؟'],
+      ]),
+    audio('Returning a jacket', 'Shop conversation',
+      'I can exchange the jacket straight away if we have the size you need. If we’ve run out, I can order it for next week or give you a refund. Would you mind waiting a moment while I check?',
+      'يمكنني استبدال السترة فورًا إذا كان المقاس الذي تحتاجه متاحًا. وإذا نفد، فيمكنني طلبه للأسبوع المقبل أو إعادة المبلغ إليك. هل تمانع الانتظار لحظة بينما أتحقّق؟',
+      [
+        ['What needs to be true for an immediate exchange?', 'The shop must have the right size.', ['The jacket must be cheaper this week.', 'The customer must order a new one online.'], '“If we have the size” is the condition for exchanging it today.', 'ما الشرط اللازم للاستبدال اليوم؟'],
+        ['What can the customer choose if the right size has run out?', 'Order it or get their money back.', ['Take the same jacket without paying.', 'Wait outside until the shop closes.'], 'The assistant offers an order or a refund.', 'ما الخياران عندما ينفد المقاس؟'],
+      ]),
   ],
 };
 
@@ -232,38 +300,38 @@ const say = (text, keys, hint) => ({ text, keys, hint });
 
 export const speaking = {
   9: [
-    say('The simile makes the street seem peaceful.', ['simile', 'peaceful'], 'يجعل التشبيه الشارع يبدو هادئاً.'),
-    say('I infer that the character feels nervous.', ['infer', 'nervous'], 'أستنتج أن الشخصية تشعر بالتوتّر.'),
-    say('The writer uses contrast to show a sudden change.', ['contrast', 'sudden'], 'يستخدم الكاتب التضاد لإظهار تغيّر مفاجئ.'),
-    say('The repetition helps convey a sense of urgency.', ['repetition', 'convey', 'urgency'], 'يساعد التكرار على نقل الإحساس بالإلحاح.'),
-    say('The early description foreshadows the final argument.', ['foreshadows', 'argument'], 'يمهّد الوصف المبكر للجدال الأخير.'),
-    say('The formal register suits the audience of the letter.', ['register', 'audience'], 'يناسب مستوى اللغة الرسمي جمهور الرسالة.'),
-    say('This juxtaposition emphasises the characters’ opposing experiences.', ['juxtaposition', 'emphasises', 'opposing'], 'تبرز المجاورة اختلاف تجارب الشخصيات.'),
-    say('The ambiguous ending leaves room for a second interpretation.', ['ambiguous', 'interpretation'], 'تتيح النهاية الملتبسة مجالاً لتفسير آخر.'),
-    say('The oxymoron captures the speaker’s conflicting feelings.', ['oxymoron', 'conflicting'], 'يعبّر الجمع بين المتضادّات عن مشاعر المتكلّم المتعارضة.'),
+    say('Could I borrow your pen, please?', ['borrow', 'pen', 'please'], 'هل يمكنني استعارة قلمك من فضلك؟'),
+    say('Is there a bus stop nearby?', ['bus', 'stop', 'nearby'], 'هل توجد محطة حافلات بالقرب من هنا؟'),
+    say('I have an appointment at three.', ['appointment', 'three'], 'لديّ موعد الساعة الثالثة.'),
+    say('Could we reschedule for Monday?', ['reschedule', 'monday'], 'هل يمكننا نقل الموعد إلى يوم الاثنين؟'),
+    say('Can I get a refund for these headphones?', ['refund', 'headphones'], 'هل يمكنني استرداد ثمن سمّاعات الرأس هذه؟'),
+    say('We should have enough time to catch the train.', ['enough', 'catch', 'train'], 'يفترض أن يكون لدينا وقت كافٍ للحاق بالقطار.'),
+    say('Would lunchtime be more convenient for you?', ['lunchtime', 'convenient'], 'هل سيكون وقت الغداء أنسب لك؟'),
+    say('I’m flexible about the date if you need more time.', ['flexible', 'date', 'time'], 'أنا مرن بشأن التاريخ إذا كنت تحتاج إلى وقت إضافي.'),
+    say('Let’s keep in touch when you move to a different city.', ['keep', 'touch', 'different'], 'لنبقَ على تواصل عندما تنتقل إلى مدينة أخرى.'),
   ],
   11: [
-    say('We can evaluate the claim by considering the evidence.', ['evaluate', 'considering', 'evidence'], 'يمكننا تقييم الادّعاء بالنظر إلى الأدلّة.'),
-    say('The writer conveys uncertainty through a series of questions.', ['conveys', 'uncertainty'], 'ينقل الكاتب الشعور بعدم اليقين بسلسلة من الأسئلة.'),
-    say('The repeated image becomes a motif for isolation.', ['repeated', 'motif', 'isolation'], 'تتحوّل الصورة المتكرّرة إلى رمز متواتر للعزلة.'),
-    say('The predatory metaphor presents the city as an overwhelming force.', ['predatory', 'metaphor', 'overwhelming'], 'تقدّم الاستعارة المدينة كقوّة مفترسة وغامرة.'),
-    say('The juxtaposition of silence and applause sharpens the contrast.', ['juxtaposition', 'applause', 'contrast'], 'تبرز مجاورة الصمت والتصفيق التضادّ بينهما.'),
-    say('The verb carries connotations of deliberate restraint.', ['connotations', 'deliberate', 'restraint'], 'يحمل الفعل إيحاءات بضبط النفس المتعمّد.'),
-    say('The narrator’s equivocal reply subtly undermines his credibility.', ['equivocal', 'subtly', 'credibility'], 'يُضعف ردّ السارد الملتبس مصداقيّته بصورة خفيّة.'),
-    say('The cumulative effect of these details is one of mounting unease.', ['cumulative', 'mounting', 'unease'], 'الأثر التراكمي لهذه التفاصيل هو قلق متزايد.'),
-    say('Both accounts acknowledge the retreat but differ in how they frame its consequences.', ['acknowledge', 'consequences'], 'يقرّ السردان بالتراجع، لكنّهما يصوّران عواقبه بطريقة مختلفة.'),
+    say('Could you give me directions to the library?', ['directions', 'library'], 'هل يمكنك إرشادي إلى المكتبة؟'),
+    say('I’ll collect the parcel after lunch.', ['collect', 'parcel', 'lunch'], 'سأستلم الطرد بعد الغداء.'),
+    say('Would you like to share a table with us?', ['share', 'table'], 'هل ترغب في مشاركتنا الطاولة؟'),
+    say('Could you confirm the address before I leave?', ['confirm', 'address'], 'هل يمكنك تأكيد العنوان قبل أن أغادر؟'),
+    say('Let’s leave early to avoid the traffic.', ['early', 'avoid', 'traffic'], 'لنغادر مبكّرًا لتجنّب الازدحام.'),
+    say('Sorry to interrupt, but what time do we meet?', ['sorry', 'interrupt', 'meet'], 'آسف على المقاطعة، لكن في أيّ وقت نلتقي؟'),
+    say('Could you clarify which entrance we should use?', ['clarify', 'entrance'], 'هل يمكنك توضيح أيّ مدخل ينبغي أن نستخدم؟'),
+    say('I really appreciate your help with the move.', ['appreciate', 'help', 'move'], 'أقدّر حقًّا مساعدتك لي في الانتقال.'),
+    say('I’ll check my diary and get back to you tonight.', ['check', 'diary', 'tonight'], 'سأراجع جدول مواعيدي وأردّ عليك الليلة.'),
   ],
 };
 
 export const packs = {
   9: [
-    ['Inference', 'Make a clear inference, choose a short quotation, then explain the clue that led you there.'],
-    ['Writer’s methods', 'Name the word or technique. Explain what it suggests and how it changes the mood or your view of the character.'],
-    ['Sentence check', 'Circle each main verb. If both halves are complete sentences, join them with a full stop, a semicolon or a suitable conjunction.'],
+    ['Asking for help', 'Excuse me, could you show me how this works?', 'عذرًا، هل يمكنك أن تريني كيف يعمل هذا؟'],
+    ['Rearranging a plan', 'I can’t make it at four. Would five work for you?', 'لا أستطيع الحضور الساعة الرابعة. هل تناسبك الخامسة؟'],
+    ['Keeping in touch', 'It was lovely seeing you. Let’s meet again soon.', 'كان من الجميل أن أراك. لنلتقِ مجدّدًا قريبًا.'],
   ],
   11: [
-    ['Analyse', 'Zoom in on a word, contrast or structural shift. Trace the effect it has in context and link it to the writer’s purpose.'],
-    ['Evaluate', 'Make a judgement, ground it in a precise detail, and qualify it when the evidence supports another interpretation.'],
-    ['Compare', 'Link the viewpoints in each paragraph. Use a short reference from each text and then explain what the difference reveals.'],
+    ['Checking a detail', 'Could you confirm which entrance we should use?', 'هل يمكنك تأكيد أيّ مدخل ينبغي أن نستخدم؟'],
+    ['Offering help', 'Would you like me to give you a hand with that?', 'هل تريد أن أساعدك في ذلك؟'],
+    ['Suggesting a different plan', 'That might be tricky for me. Could we try Saturday instead?', 'قد يصعب عليّ ذلك. هل يمكننا اختيار السبت بدلًا من ذلك؟'],
   ],
 };

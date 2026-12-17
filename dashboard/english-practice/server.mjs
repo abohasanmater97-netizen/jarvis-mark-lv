@@ -93,5 +93,5 @@ const server = createServer(async (request, response) => {
 });
 
 server.listen(port, host, () => {
-  process.stdout.write(`Exam Arc is ready at http://${host}:${port}/\n`);
+  process.stdout.write(`English Arc is ready at http://${host}:${port}/\n`);
 });

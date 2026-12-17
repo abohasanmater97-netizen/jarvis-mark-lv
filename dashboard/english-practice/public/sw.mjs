@@ -1,11 +1,10 @@
-const cacheName = 'exam-arc-app-v2';
+const cacheName = 'exam-arc-app-v3';
 const cachePrefix = 'exam-arc-app-';
 const scope = self.registration.scope;
 const assets = [
   './', './styles.css', './manifest.webmanifest', './assets/hero-book.jpg', './assets/app-192.png', './assets/app-512.png',
   './js/app.mjs', './js/audio.mjs', './js/bank.mjs', './js/dashboard.mjs', './js/glossary.mjs',
   './js/icons.mjs', './js/language.mjs', './js/lesson.mjs', './js/speech.mjs', './js/study.mjs',
-  './js/translations.mjs',
 ].map(path => new URL(path, scope).href);
 
 self.addEventListener('install', event => {

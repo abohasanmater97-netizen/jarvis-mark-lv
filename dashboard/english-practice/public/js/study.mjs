@@ -1,16 +1,16 @@
 import { diagnostics, vocabulary, reading, writing, listening, speaking } from './bank.mjs';
 
 export const profiles = {
-  11: { name: 'Brother 1', year: 'Year 11', track: 'GCSE English', initials: '11', avatar: 'year11' },
-  9: { name: 'Brother 2', year: 'Year 9', track: 'KS3 English', initials: '09', avatar: 'year9' },
+  11: { name: 'Brother 1', initials: '1', avatar: 'year11' },
+  9: { name: 'Brother 2', initials: '2', avatar: 'year9' },
 };
 
 export const modules = {
-  vocabulary: { name: 'Exam Vocabulary', description: 'Match command words and literary devices.', icon: 'letters', colour: 'violet', scope: '3 questions' },
-  reading: { name: 'Passage Decoder', description: 'Highlight evidence and read between the lines.', icon: 'book', colour: 'blue', scope: '2 questions' },
-  writing: { name: 'Sentence Upgrade', description: 'Turn everyday English into precise analysis.', icon: 'pen', colour: 'amber', scope: '2 rewrites' },
-  listening: { name: 'Listening Practice', description: 'Hear a British English extract and answer questions.', icon: 'headphones', colour: 'mint', scope: '2 questions' },
-  speaking: { name: 'Speak & Pronounce', description: 'Read an exam sentence aloud and check key words.', icon: 'mic', colour: 'pink', scope: '1 prompt' },
+  vocabulary: { name: 'Everyday Words', description: 'Learn useful words and phrases through real examples.', icon: 'letters', colour: 'violet', scope: '3 words' },
+  reading: { name: 'Reading', description: 'Read messages, signs and notices you might see every day.', icon: 'book', colour: 'blue', scope: '2 questions' },
+  writing: { name: 'Writing', description: 'Write clear texts, polite requests and friendly replies.', icon: 'pen', colour: 'amber', scope: '2 situations' },
+  listening: { name: 'Listening', description: 'Hear British English conversations and announcements.', icon: 'headphones', colour: 'mint', scope: '2 questions' },
+  speaking: { name: 'Speaking', description: 'Say everyday phrases aloud and check the words you used.', icon: 'mic', colour: 'pink', scope: '1 phrase' },
 };
 
 export const shop = [
@@ -22,7 +22,7 @@ export const shop = [
   { id: 'fox', category: 'Profile', name: 'Night Fox', icon: 'fox', colour: 'amber', cost: 30, description: 'Equip a fox avatar on this profile.' },
   { id: 'star', category: 'Profile', name: 'Wordsmith Badge', icon: 'award', colour: 'violet', cost: 35, description: 'Equip a badge beside your profile name.' },
   { id: 'game', category: 'Extras', name: 'Word Sprint', icon: 'game', colour: 'mint', cost: 50, description: 'Unlock a 45-second vocabulary mini-game.' },
-  { id: 'pack', category: 'Extras', name: 'Exam Cheat Sheet', icon: 'layers', colour: 'pink', cost: 40, description: 'Unlock a quick-reference sheet for your school year.' },
+  { id: 'pack', category: 'Extras', name: 'Phrase Pack', icon: 'layers', colour: 'pink', cost: 40, description: 'Unlock a short collection of useful phrases for everyday conversations.' },
 ];
 
 const prefix = 'exam-arc.v1.';
@@ -30,6 +30,7 @@ export const activeKey = prefix + 'active';
 export const prefsKey = prefix + 'prefs';
 export const profileKey = id => prefix + 'profile.' + id;
 export const goals = [5, 10, 15, 20];
+export const course = 'everyday';
 
 export function getLocal(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
@@ -142,18 +143,19 @@ export function setGoal(id, key, minutes) {
   });
 }
 
-export function level(score, id) {
-  if (score < 5) return 'Foundation';
-  if (score < 8) return 'Developing';
-  return id === '11' ? 'Higher · Grade 7–9 practice' : 'Higher · KS3 stretch';
+export function level(score) {
+  if (score < 5) return 'Getting started';
+  if (score < 8) return 'Building confidence';
+  return 'Ready for a challenge';
 }
 
 export function finishPlacement(id, score) {
   return mutate(id, state => {
-    if (state.placement) return 0;
-    state.placement = { score, band: score < 5 ? 0 : score < 8 ? 1 : 2, date: dateKey() };
+    if (state.placement?.course === course) return 0;
+    const firstCheck = !state.placement;
+    state.placement = { course, score, band: score < 5 ? 0 : score < 8 ? 1 : 2, date: dateKey() };
     state.draft = null;
-    return award(state, 15);
+    return firstCheck ? award(state, 15) : 0;
   });
 }
 

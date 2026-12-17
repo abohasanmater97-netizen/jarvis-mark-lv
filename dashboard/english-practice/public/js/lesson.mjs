@@ -3,13 +3,11 @@ import { entryFor, wordDetails } from './glossary.mjs';
 import { icon } from './icons.mjs';
 import { moduleText, t } from './language.mjs';
 import { modules } from './study.mjs';
-import { passageArabic } from './translations.mjs';
-
-const diagnosticInfo = { name: 'Placement test', icon: 'target', colour: 'lime' };
+const diagnosticInfo = { name: 'Level check', icon: 'target', colour: 'lime' };
 const gameInfo = { name: 'Word Sprint', icon: 'game', colour: 'mint' };
 function lessonInfo(kind) {
   const info = modules[kind] ?? (kind === 'game' ? gameInfo : diagnosticInfo);
-  const arabic = moduleText[kind]?.[0] ?? (kind === 'game' ? 'سباق الكلمات' : 'اختبار المستوى');
+  const arabic = moduleText[kind]?.[0] ?? (kind === 'game' ? 'سباق الكلمات' : 'تحديد المستوى');
   return { ...info, name: t(info.name, arabic) };
 }
 
@@ -17,7 +15,8 @@ function feedback(session, question) {
   if (!session.checked || session.kind === 'diagnostic') return '';
   const correct = session.currentResult;
   return `<div class="feedback ${correct ? 'correct' : 'incorrect'}" role="status">
-    ${icon(correct ? 'check' : 'spark', 21)}<div><strong>${correct ? t('Correct', 'صحيح') : t('Review the answer', 'راجع الإجابة')}</strong><p lang="en-GB" dir="ltr">${escape(question.explanation)}</p></div>
+    ${icon(correct ? 'check' : 'spark', 21)}<div><strong>${correct ? t('Correct', 'صحيح') : t('Review the answer', 'راجع الإجابة')}</strong><p lang="en-GB" dir="ltr">${escape(question.explanation)}</p>
+    ${question.modelArabic ? `<p lang="ar" dir="rtl">${escape(question.modelArabic)}</p>` : ''}</div>
   </div>`;
 }
 
@@ -33,7 +32,7 @@ function markable(passage, highlights) {
 function sourceCard(session) {
   const { passage, kind } = session;
   if (!passage) return '';
-  const translation = passageArabic[passage.title];
+  const translation = passage.arabic;
   const translate = translation ? `<details class="passage-translation" id="passage-arabic" ${session.passageArabic ? 'open' : ''}><summary>${t('Read Arabic translation', 'اقرأ الترجمة العربية')}</summary><p lang="ar" dir="rtl">${escape(translation)}</p></details>` : '';
   const heading = `<p class="micro" lang="en-GB" dir="ltr">${escape(passage.genre)}</p><h3 lang="en-GB" dir="ltr">${escape(passage.title)}</h3>`;
   if (kind === 'listening') return `<section class="source-card listening-source">
@@ -44,13 +43,13 @@ function sourceCard(session) {
   </section>`;
   return `<section class="source-card">${heading}
     <p class="source-text" lang="en-GB" dir="ltr">${markable(passage, session.highlights)}</p>
-    <p class="widget-note">${icon('pen', 14)} ${t('Tap an underlined phrase to highlight evidence.', 'اضغط على عبارة تحتها خط لتظليلها كدليل.')}</p>${translate}
+    <p class="widget-note">${icon('pen', 14)} ${t('Tap underlined words to mark useful details.', 'اضغط على الكلمات المسطّرة لتظليل التفاصيل المفيدة.')}</p>${translate}
   </section>`;
 }
 
 function hintView(session, question) {
   if (!question.hint || session.kind === 'game') return '';
-  const entry = question.term ? entryFor(question.term, session.year) : null;
+  const entry = question.term ? entryFor(question.term) : null;
   const label = session.hint ? t('Hide Arabic hint', 'أخفِ التلميح العربي') : t('Show Arabic hint', 'أظهر التلميح العربي');
   return `<div class="hint-block"><button class="button secondary hint-toggle" data-action="hint" aria-expanded="${session.hint}" aria-controls="arabic-hint">${icon('globe', 17)} ${label}</button>
     <div id="arabic-hint" class="arabic-hint" ${session.hint ? '' : 'hidden'}>${entry ? wordDetails(entry) : `<p lang="ar" dir="rtl">${escape(question.hint)}</p>`}</div></div>`;
@@ -58,10 +57,10 @@ function hintView(session, question) {
 
 function writingDraft(session) {
   return `<div class="draft-box">
-    <label for="rewrite">${t('Write your upgrade', 'اكتب صياغتك المحسّنة')}</label>
-    <p class="widget-note">${t('Add a precise word choice, detail or effect.', 'أضف كلمة دقيقة أو تفصيلًا أو أثرًا واضحًا.')}</p>
-    <textarea id="rewrite" lang="en-GB" dir="ltr" rows="3" maxlength="750" placeholder="The writer…"${session.showChoices ? ' readonly' : ''}>${escape(session.draftText)}</textarea>
-    ${session.showChoices ? '' : `<button data-action="compare" class="button secondary" id="compare" ${session.draftText.trim().length < 12 ? 'disabled' : ''}>${t('Compare revisions', 'قارن الصياغات')} ${icon('arrow', 17)}</button>`}
+    <label for="rewrite">${t('What would you write?', 'ماذا ستكتب؟')}</label>
+    <p class="widget-note">${t('Try a short message in your own words.', 'جرّب كتابة رسالة قصيرة بكلماتك الخاصة.')}</p>
+    <textarea id="rewrite" lang="en-GB" dir="ltr" rows="3" maxlength="750" placeholder="Write in English…"${session.showChoices ? ' readonly' : ''}>${escape(session.draftText)}</textarea>
+    ${session.showChoices ? '' : `<button data-action="compare" class="button secondary" id="compare" ${session.draftText.trim().length < 12 ? 'disabled' : ''}>${t('Compare with examples', 'قارن بالأمثلة')} ${icon('arrow', 17)}</button>`}
   </div>`;
 }
 
@@ -133,16 +132,16 @@ export function lessonView(session, goal) {
   </div>`;
 }
 
-export function summaryView(result, id) {
+export function summaryView(result) {
   const isDiagnostic = result.kind === 'diagnostic';
   const name = lessonInfo(result.kind).name;
   return `<div class="lesson-wrap"><section class="panel summary-panel">
     ${iconBox('award', 'lime', 'large')}
     <p class="micro">${name}</p>
     <h1>${isDiagnostic ? t('Your starting level', 'مستواك المبدئي') : result.timedOut ? t('Time’s up!', 'انتهى الوقت!') : t('Practice complete!', 'أكملت التدريب!')}</h1>
-    <p>${isDiagnostic ? levelLabel(result.score, id) : result.selfOnly ? t('Read-aloud self-check complete.', 'اكتملت المراجعة الذاتية للقراءة.') : result.kind === 'speaking' ? t(`${result.speechAccuracy}% word accuracy`, `دقّة التعرّف على الكلمات ${result.speechAccuracy}٪`) : t(`${result.score} / ${result.total} correct`, `${result.score} من ${result.total} إجابة صحيحة`)}</p>
+    <p>${isDiagnostic ? levelLabel(result.score) : result.selfOnly ? t('Read-aloud self-check complete.', 'اكتملت المراجعة الذاتية للقراءة.') : result.kind === 'speaking' ? t(`${result.speechAccuracy}% word accuracy`, `دقّة التعرّف على الكلمات ${result.speechAccuracy}٪`) : t(`${result.score} / ${result.total} correct`, `${result.score} من ${result.total} إجابة صحيحة`)}</p>
     <div class="summary-stats">${isDiagnostic ? `<span>${icon('target', 20)} ${t(`${result.score}/10 correct`, `${result.score} من ١٠ إجابة صحيحة`)}</span>` : ''}<span>${icon('coin', 20)} <bdi>${result.coins ? `+${result.coins}` : '0'}</bdi> ${t('coins', 'عملات')}</span></div>
-    ${isDiagnostic ? `<p class="widget-note">${t('This score sets the difficulty of your daily exercises in Exam Arc.', 'تحدّد نتيجتك صعوبة التمارين اليومية في Exam Arc.')}</p>` : ''}
+    ${isDiagnostic ? `<p class="widget-note">${t('We’ll use this level to choose your daily activities.', 'سنستخدم هذا المستوى لاختيار أنشطتك اليومية.')}</p>` : ''}
     <div class="lesson-actions">${button(isDiagnostic ? t('Go to daily practice', 'انتقل إلى تدريب اليوم') : t('Back to today', 'عُد إلى صفحة اليوم'), 'nav:home', 'button primary', 'arrow')}${isDiagnostic ? button(t('Review answers', 'راجع الإجابات'), 'review', 'button secondary') : ''}</div>
   </section></div>`;
 }
