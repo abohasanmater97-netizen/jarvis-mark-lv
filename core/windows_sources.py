@@ -11,7 +11,8 @@ from urllib.parse import urlsplit
 
 INBOX_COUNT = re.compile(r"\bInbox\s*\(([\d,]+)\)", re.IGNORECASE)
 HOSTS = {"personal_mail": "mail.google.com", "school_portal": "www.bromcomvle.com",
-         "classroom": "classroom.google.com"}
+         "classroom": "classroom.google.com", "chatgpt": "chatgpt.com", "gemini": "gemini.google.com",
+         "claude": "claude.ai", "copilot": "copilot.microsoft.com"}
 PAGES = {
     "personal_mail": ("https://mail.google.com/mail/u/0/#inbox", "personal_chrome_profile"),
     "school_mail": ("https://mail.google.com/mail/u/0/#inbox", "school_chrome_profile"),
@@ -46,7 +47,9 @@ def observed_sources(config):
     requested = config.get("windows_sources", [])
     if not isinstance(requested, list):
         return {}, {}
+    ai_names = {"chatgpt": "ChatGPT", "gemini": "Gemini", "claude": "Claude", "copilot": "Copilot"}
     enabled = {source for source in requested if source in HOSTS or source == "school_mail"}
+    enabled.update(source for source in config.get("ai_chat_sources", []) if source in ai_names)
     if not enabled:
         return {}, {}
     from pywinauto import Desktop
@@ -58,7 +61,7 @@ def observed_sources(config):
     for window in windows:
         title = window.window_text()
         label = title.casefold()
-        if not any(mark in label for mark in ("gmail", "inbox", "bromcom", "student portal", "classroom", "homework")):
+        if not any(mark in label for mark in ("gmail", "inbox", "bromcom", "student portal", "classroom", "homework", *ai_names)):
             continue
         host = _view_host(window)
         if host == HOSTS["personal_mail"]:
@@ -76,11 +79,22 @@ def observed_sources(config):
             rows = _classroom(window)
             if rows is not None:
                 results["Google Classroom"] = rows
+        for source, name in ai_names.items():
+            if source in enabled and host == HOSTS[source]:
+                rows = _chat(window)
+                if rows:
+                    results.setdefault(name + " chats", []).extend(rows)
     for key, label in (("personal_mail", "Personal Gmail"), ("school_mail", "School Gmail"),
                        ("school_portal", "School homework"),
                        ("classroom", "Google Classroom")):
         if key in enabled and label not in results:
             errors[label] = "Keep the signed-in inbox or homework page open in its own Chrome window."
+    for source, name in ai_names.items():
+        label = name + " chats"
+        if source in enabled and label not in results:
+            errors[label] = "Keep a signed-in conversation open in Chrome to read its accessible content."
+        elif label in results:
+            results[label] = list(dict.fromkeys(results[label]))[:24]
     return results, errors
 
 
@@ -102,13 +116,37 @@ def _view_host(window):
 
 
 def _mail(title, window):
+    rows = []
     count = INBOX_COUNT.search(title)
     if count:
-        return [f"{int(count[1].replace(',', ''))} unread in the inbox"]
+        rows.append(f"{int(count[1].replace(',', ''))} unread in the inbox")
     # Gmail shows an Inbox tab title without a count when its inbox is empty.
-    if title.casefold().startswith("inbox"):
-        return ["0 unread in the inbox"]
-    return None
+    elif title.casefold().startswith("inbox"):
+        rows.append("0 unread in the inbox")
+    for item in window.descendants(control_type="DataItem", depth=20)[:25]:
+        message = " ".join(item.window_text().split())
+        if not message:
+            message = " · ".join(dict.fromkeys(" ".join(child.window_text().split()) for child in
+                                    item.descendants(control_type="Text", depth=4) if child.window_text().strip()))
+        if len(message) >= 12:
+            rows.append(message[:300])
+    if not rows and not title.casefold().startswith("inbox"):
+        rows.extend(_chat(window)[:12])
+    return list(dict.fromkeys(rows))[:12] or None
+
+
+def _chat(window):
+    rows = []
+    for document in window.descendants(control_type="Document", depth=10)[:3]:
+        try:
+            content = document.iface_text.DocumentRange.GetText(16000)
+        except Exception:
+            content = "\n".join(item.window_text() for item in document.descendants(control_type="Text", depth=22)[:180])
+        for line in content.splitlines():
+            line = " ".join(line.split())
+            if len(line) >= 25:
+                rows.append(line[:400])
+    return list(dict.fromkeys(rows[-24:]))
 
 
 def _school(window):

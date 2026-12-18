@@ -1005,11 +1005,17 @@ class JarvisLive:
                 raise
             return
         if self._text_lock.locked():
+            if text.startswith("/schedule-ai "):
+                # Saving the actual job must not wait behind model generation or speech.
+                result = await asyncio.to_thread(self._text_assistant.command, text)
+                self.ui.write_log(f"JARVIS: {result}")
+                if self._dashboard:
+                    await self._dashboard.broadcast({"type": "log", "speaker": "jarvis", "text": result})
+                return
             if remote and self._dashboard:
-                await self._dashboard.broadcast({"type": "sys", "text": "JARVIS is finishing a request. Try again in a moment."})
+                await self._dashboard.broadcast({"type": "sys", "text": "Request queued behind the current task."})
             else:
-                self.ui.write_log("SYS: JARVIS is finishing a request. Try again in a moment.")
-            return
+                self.ui.write_log("SYS: Request queued behind the current task.")
         async with self._text_lock:
             self._local_speech_stop.clear()
             self.ui.set_state("THINKING")
@@ -1088,7 +1094,7 @@ class JarvisLive:
         self.ui.set_state(state)
 
     async def _handle_laptop_voice(self, samples):
-        if self.ui.muted or self._text_lock.locked() or self._phone_active:
+        if self.ui.muted or self._phone_active:
             return
         self.ui.set_state("THINKING")
         self._last_user_speech = time.monotonic()
@@ -1121,10 +1127,18 @@ class JarvisLive:
             return
         frames = queue.Queue(maxsize=72)
         turn = Utterance()
-        voice_task = None
+        voice_tasks = set()
         interruption = deque(maxlen=24)
         reported_error = False
         announced = False
+
+        def queue_voice(samples):
+            if len(voice_tasks) >= 4:
+                self.ui.write_log("SYS: Voice queue is full. Repeat the last request when a response finishes.")
+                return
+            task = asyncio.create_task(self._handle_laptop_voice(samples))
+            voice_tasks.add(task)
+            task.add_done_callback(voice_tasks.discard)
 
         def callback(indata, count, timing, status):
             if not self.ui.muted:
@@ -1188,8 +1202,8 @@ class JarvisLive:
                     if self._ptt_enabled and not self._ptt_held and time.monotonic() >= self._local_listen_until:
                         samples = turn.finish()
                         clear_frames()
-                        if samples is not None and (voice_task is None or voice_task.done()):
-                            voice_task = asyncio.create_task(self._handle_laptop_voice(samples))
+                        if samples is not None:
+                            queue_voice(samples)
                         last_block = time.monotonic()
                         await asyncio.sleep(0.04)
                         continue
@@ -1229,15 +1243,10 @@ class JarvisLive:
                         if self._wake_detector:
                             self._wake_detector.feed(pcm)
                         continue
-                    if self._text_lock.locked() and not self._local_speech_stop.is_set():
-                        turn.reset()
-                        continue
                     samples = turn.accept(frame)
                     if samples is not None:
                         self._local_listen_until = 0.0
-                        if voice_task and not voice_task.done():
-                            await voice_task
-                        voice_task = asyncio.create_task(self._handle_laptop_voice(samples))
+                        queue_voice(samples)
                         last_block = time.monotonic()
             finally:
                 self._local_mic_online = False
@@ -2662,6 +2671,7 @@ class JarvisLive:
             try:
                 did_work = await asyncio.to_thread(
                     project_jobs.run_one, self.ui.job_stop, webbrowser.open, projects=kind == "project", only_kind=kind,
+                    run_action=lambda name, args: self._action_registry.run(name, args, {"player": self.ui}),
                 )
                 await asyncio.sleep(0.15 if did_work else 1.5)
             except Exception as exc:
@@ -2678,7 +2688,7 @@ class JarvisLive:
                     if sys.platform == "win32":
                         import ctypes
 
-                        want_awake = await asyncio.to_thread(project_jobs.active_project)
+                        want_awake = await asyncio.to_thread(project_jobs.has_scheduled_work)
                         if want_awake != awake:
                             state = 0x80000000 | (0x00000001 if want_awake else 0)
                             if ctypes.windll.kernel32.SetThreadExecutionState(state):
@@ -2773,7 +2783,7 @@ class JarvisLive:
             except Exception as e:
                 self.ui.write_log(f"SYS: Phone dashboard could not start ({type(e).__name__}).")
                 self._dashboard = None
-        for kind in ("project", "reminder", "meeting"):
+        for kind in ("project", "reminder", "meeting", "prompt", "workflow"):
             asyncio.create_task(self._run_job_worker(kind))
         asyncio.create_task(self._run_job_notifications())
 

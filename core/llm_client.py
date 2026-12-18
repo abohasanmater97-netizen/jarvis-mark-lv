@@ -298,7 +298,7 @@ def call_llm(
         "model":      model,
         "messages":   messages,
         "stream":     False,
-        "keep_alive": "10m",
+        "keep_alive": "30m",
         "options":    {"num_predict": output_tokens},
     }
     if schema is not None:

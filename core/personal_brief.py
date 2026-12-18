@@ -147,11 +147,14 @@ def unread(host, user):
 
 
 def collect(config):
+    from core.project_updates import latest_releases
+
     enabled = {
         "Projects": (projects, [config["projects"]]) if config.get("projects") else None,
         "School": (school, [config["school_calendar"]]) if config.get("school_calendar") else None,
         "Unread email": (unread, [config["imap_host"], config["imap_user"]])
         if config.get("imap_host") and config.get("imap_user") else None,
+        "Project technology news": (latest_releases, [config["project_release_sources"]]) if config.get("project_release_sources") else None,
     }
     sections, errors = {}, {}
     for name, source in enabled.items():
@@ -163,7 +166,7 @@ def collect(config):
         except Exception as exc:
             errors[name] = f"Source unavailable ({type(exc).__name__})"
             # Do not include URLs, credentials, or mailbox server responses in logs.
-    if config.get("windows_sources"):
+    if config.get("windows_sources") or config.get("ai_chat_sources"):
         from core.windows_sources import observed_sources
 
         try:
@@ -178,6 +181,11 @@ def collect(config):
             f"{datetime.fromisoformat(when).astimezone():%a %d %b %H:%M} · {title}"
             for _, title, _, when, _ in events
         ]
+    from core import project_jobs
+
+    queued = [job for job in project_jobs.jobs(limit=40) if job["state"] in {"queued", "running", "awaiting approval"}]
+    if queued:
+        sections["Scheduled work"] = [f"#{job['id']} · {job['title']} · {job['state']} · {job['due']}" for job in queued[:12]]
     return sections, errors
 
 

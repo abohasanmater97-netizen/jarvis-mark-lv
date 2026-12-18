@@ -110,12 +110,17 @@ def intelligence(parameters, player=None):
                     lines.append(str(exc))
             result = "\n\n".join(lines)
         elif mode == "recall":
+            from datetime import datetime
+            from core import conversation_recall
+
             memory = load_memory()
             terms = query.casefold().split()
             sessions = [entry for entry in reversed(memory.get("sessions") or [])
                         if isinstance(entry, dict) and entry.get("summary")
                         and all(term in str(entry["summary"]).casefold() for term in terms)]
             rows = [" · ".join((str(entry.get("date", "")), str(entry["summary"]))) for entry in sessions[:6]]
+            rows.extend(f"{datetime.fromtimestamp(when):%d %b %H:%M}\nYou: {request[:350]}\nJARVIS: {reply[:500]}"
+                        for when, request, reply in conversation_recall.recall(query))
             if query:
                 rows.append(search_memory(query, limit=5))
             result = "\n\n".join(rows) or "No conversation summaries have been saved yet."

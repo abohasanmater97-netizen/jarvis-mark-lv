@@ -68,6 +68,14 @@ Say **“Android devices”** to see connected devices. Name each one, for examp
 
 Say **“Show my jobs”** or use `/jobs`. To start a local review, say **“Run an overnight project job for Mark-LV-main and review the code”**. A job can review source, prepare a plan, run a project's existing Python or npm tests and builds, and pause for an owner decision. Use `/job <number>` for its report. JARVIS checkpoints finished steps, and an interrupted test or build waits for a decision before restarting.
 
+Say **“At 11 am open ChatGPT and send this message: Review my project plan.”** JARVIS saves the exact prompt and local date/time in the jobs database immediately. If you omit the message, it saves a draft and supplies a job number. Say **“Message for job 4: Review my project plan”** using the number it gave you. The worker keeps Windows awake for queued work while JARVIS is running, including before the due time. AI prompts use a new Chrome app window in your normal personal profile. Keep Windows signed in and unlocked for desktop automation. A locked desktop delays prompt jobs until unlock or expiry. If the send outcome is uncertain, check the job report and conversation before retrying.
+
+Say **“Move Notepad to display 2”**, **“Move Chrome to the other screen”**, or ask JARVIS to click an exact label on either display. Display 1 is the primary screen. Say **“Recall what we discussed about my project”** or `/recall project` to search saved conversation turns and session summaries. `/reset` starts a fresh conversation context. The searchable history stays in the private local database.
+
+Personal updates can include visible Gmail message rows and conversation excerpts from signed-in ChatGPT, Gemini, Claude, and Copilot Chrome views. Enable the AI names in `ai_chat_sources` in the personal profile. The monitor reads locally available accessibility content from open views and includes changes in the personal briefing. Full account history may require opening individual conversations or importing an exported history.
+
+Use `project_release_sources` to follow relevant public software releases. The local briefing checks the GitHub release feed periodically, keeps the last result locally, and surfaces version changes with links to the release notes. Say **“Show project updates”** for project activity and technology news. Review the release notes before upgrading development tools.
+
 The paired phone dashboard has **Jobs** for approving or declining pending steps and **Pointer** for a touchpad. Secure mobile browser sessions with motion sensors can use **Use phone tilt**. **Enable alert sound** rings for urgent updates while the phone dashboard remains connected. Regular outbound phone calls still depend on the calling setup.
 
 | Command | What it opens |

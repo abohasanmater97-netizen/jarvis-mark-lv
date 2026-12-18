@@ -77,6 +77,16 @@ def display_name(index, display):
     return f"Display {index}" + (" (primary)" if display.primary else "")
 
 
+def desktop_point(number, x, y):
+    displays = desktop_displays()
+    if not 1 <= number <= len(displays):
+        raise ValueError(f"Display {number} is unavailable.")
+    left, top, right, bottom = displays[number - 1].bounds
+    if not 0 <= x < right - left or not 0 <= y < bottom - top:
+        raise ValueError("The point is outside the selected display.")
+    return left + x, top + y
+
+
 def intersection(a, b):
     left, top = max(a[0], b[0]), max(a[1], b[1])
     right, bottom = min(a[2], b[2]), min(a[3], b[3])

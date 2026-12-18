@@ -89,7 +89,8 @@ def meeting_url(value):
     return url
 
 
-def create(kind, title, *, project="", steps=None, when="", until="", detail="", guest=False, duration=60):
+def create(kind, title, *, project="", steps=None, when="", until="", detail="", guest=False, duration=60,
+           provider="", prompt="", draft=False, app="", routine=""):
     now = time.time()
     due = _timestamp(when, now)
     if due < now - 60:
@@ -98,6 +99,7 @@ def create(kind, title, *, project="", steps=None, when="", until="", detail="",
     if deadline <= max(due, now) or deadline - due > 7 * 86400:
         raise ValueError("The deadline must be after the start and within seven days.")
     title = " ".join(str(title or "").split())[:140]
+    project = project or ""
     if kind == "project":
         project = str(resolve_project(project))
         if steps is None:
@@ -128,15 +130,57 @@ def create(kind, title, *, project="", steps=None, when="", until="", detail="",
         if not title or not when:
             raise ValueError("Give a reminder and a date and time.")
         plan = [{"kind": "reminder", "detail": title}]
+    elif kind == "prompt":
+        from core.ai_chat_windows import PROVIDERS
+
+        provider = str(provider or "").casefold()
+        if (not when or provider not in PROVIDERS or not isinstance(prompt, str)
+                or (not draft and not 1 <= len(prompt.strip()) <= 16000)):
+            raise ValueError("Give a scheduled local time, AI service, and the exact message to send.")
+        title = title or f"Send prompt to {provider}"
+        plan = [{"kind": "prompt", "provider": provider, "detail": prompt}]
+    elif kind == "workflow":
+        if not when:
+            raise ValueError("Give the date and time to run the workflow.")
+        if routine:
+            from actions.routines import BUILT_INS, _action, _plan
+
+            saved = next(((name, steps) for name, steps in (BUILT_INS | local_organizer.routines()).items()
+                          if name.casefold() == routine.casefold()), None)
+            if saved is None:
+                raise ValueError("Choose an existing named routine.")
+            title = title or saved[0]
+            plan = [{"kind": "action", "tool": tool, "parameters": parameters}
+                    for tool, parameters in (_action(key, value) for key, value in _plan(saved[1]))]
+        elif isinstance(app, str) and re.fullmatch(r"[\w .-]{1,100}", app):
+            title = title or f"Open {app}"
+            plan = [{"kind": "action", "tool": "open_app", "parameters": {"app_name": app}}]
+        else:
+            raise ValueError("Choose a named routine or installed application.")
     else:
         raise ValueError("Unknown job type.")
     with closing(_connect()) as db, db:
         row = db.execute(
             "INSERT INTO project_jobs (title, kind, project, plan, state, due, deadline, updated) "
-            "VALUES (?, ?, ?, ?, 'queued', ?, ?, ?)",
-            (title, kind, project, json.dumps(plan, ensure_ascii=False), due, deadline, now),
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (title, kind, project, json.dumps(plan, ensure_ascii=False), "awaiting prompt" if kind == "prompt" and draft else "queued", due, deadline, now),
         )
         return int(row.lastrowid)
+
+
+def fill_prompt(ident, prompt):
+    if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 16000:
+        raise ValueError("Provide the exact message to send.")
+    with closing(_connect()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT * FROM project_jobs WHERE id=? AND state='awaiting prompt'", (ident,)).fetchone()
+        if row is None or row["due"] <= time.time():
+            raise ValueError("This job is not waiting for a message at a future time. Create a new scheduled job.")
+        plan = json.loads(row["plan"])
+        plan[0]["detail"] = prompt
+        db.execute("UPDATE project_jobs SET plan=?, state='queued', updated=?, notified=0 WHERE id=?",
+                   (json.dumps(plan, ensure_ascii=False), time.time(), ident))
+        return public(row)["due"]
 
 
 def _fmt(timestamp):
@@ -176,6 +220,9 @@ def report(ident):
     lines.extend(f"{n}. {item['summary']}" for n, item in enumerate(results, 1))
     if public(row)["approval"]:
         lines.append(public(row)["approval"])
+    if row["kind"] == "prompt":
+        step = json.loads(row["plan"])[0]
+        lines.append(f"Scheduled message to {step['provider']}\n{step['detail']}")
     return "\n\n".join(lines)
 
 
@@ -226,7 +273,8 @@ def _claim(projects, only_kind=None):
     with closing(_connect()) as db, db:
         db.execute("BEGIN IMMEDIATE")
         db.execute("UPDATE project_jobs SET state='expired', notified=0, updated=? "
-                   "WHERE state IN ('queued','awaiting approval') AND deadline<=?", (now, now))
+                   "WHERE (state IN ('queued','awaiting approval') AND deadline<=?) OR (state='awaiting prompt' AND due<=?)",
+                   (now, now, now))
         row = db.execute("SELECT * FROM project_jobs WHERE state='queued' AND due<=? "
                          "AND (kind='project')=? AND (? IS NULL OR kind=?) ORDER BY due, id LIMIT 1",
                          (now, projects, only_kind, only_kind)).fetchone()
@@ -236,11 +284,10 @@ def _claim(projects, only_kind=None):
         return row
 
 
-def active_project():
+def has_scheduled_work():
     with closing(_connect()) as db:
-        return bool(db.execute("SELECT 1 FROM project_jobs WHERE kind='project' "
-                               "AND state IN ('queued','running','awaiting approval') AND due<=? AND deadline>? LIMIT 1",
-                               (time.time(), time.time())).fetchone())
+        return bool(db.execute("SELECT 1 FROM project_jobs WHERE state IN ('queued','running') "
+                               "AND deadline>? LIMIT 1", (time.time(),)).fetchone())
 
 
 def notifications():
@@ -399,9 +446,14 @@ def _running(ident):
         return row is not None and row["state"] == "running"
 
 
-def run_one(stop_event, open_meeting, *, projects=True, only_kind=None):
+def run_one(stop_event, open_meeting, *, projects=True, only_kind=None, run_action=None):
     if stop_event.is_set():
         return False
+    if only_kind in {"prompt", "workflow"}:
+        from core.desktop_screen import desktop_unlocked
+
+        if not desktop_unlocked():
+            return False
     row = _claim(projects, only_kind)
     if row is None:
         return False
@@ -436,6 +488,18 @@ def run_one(stop_event, open_meeting, *, projects=True, only_kind=None):
                 note = "Opened the meeting invitation. Admission is handled by the meeting platform."
         elif kind == "reminder":
             note = step["detail"]
+        elif kind == "prompt":
+            from core.ai_chat_windows import send_prompt
+
+            note = send_prompt(step["provider"], step["detail"], lambda: stop_event.is_set()
+                               or not _running(ident) or time.time() >= row["deadline"])
+        elif kind == "action":
+            if run_action is None:
+                raise RuntimeError("The desktop action runner is unavailable.")
+            note = run_action(step["tool"], step["parameters"])
+            if (note.startswith(("Tool '", "Action '", "Could not", "Failed", "No matching"))
+                    or step["tool"] == "open_app" and not note.startswith("Opened ")):
+                state = "failed"
     except Exception as exc:
         state = "failed"
         note = str(exc) if isinstance(exc, (ValueError, TimeoutError, RuntimeError)) else f"{type(exc).__name__} during {step['kind']}."

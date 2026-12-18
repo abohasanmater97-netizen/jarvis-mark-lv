@@ -16,7 +16,7 @@ import time
 import random
 from pathlib import Path
 
-from core.desktop_screen import desktop_displays, desktop_unlocked, foreground_window, signal_screen_capture
+from core.desktop_screen import desktop_displays, desktop_point, desktop_unlocked, foreground_window, signal_screen_capture
 
 try:
     import pyautogui
@@ -388,8 +388,9 @@ def _screen_find(description: str, display_number=None) -> tuple[int, int] | Non
             raise
         except Exception:
             exact = None
-        if exact or display_number is not None:
+        if exact:
             return exact
+        return _find_visible_control(description, display_number)
     api_key = _get_api_key()
     if not api_key:
         print("[ComputerControl] ⚠️ No API key for screen_find")
@@ -436,6 +437,38 @@ def _screen_find(description: str, display_number=None) -> tuple[int, int] | Non
         print(f"[ComputerControl] ⚠️ screen_find failed: {e}")
 
     return None
+
+
+def _find_visible_control(description, display_number):
+    """Use the configured visual model on each addressed monitor independently."""
+    import mss
+    from PIL import Image
+    from actions.look import vision_answer
+
+    found = []
+    with mss.mss() as capture:
+        displays = desktop_displays(capture)
+        if display_number is not None and not 1 <= display_number <= len(displays):
+            raise ValueError(f"Display {display_number} is unavailable.")
+        targets = displays if display_number is None else [displays[display_number - 1]]
+        with signal_screen_capture(targets):
+            frames = [(display, capture.grab(display.region)) for display in targets]
+    for display, frame in frames:
+        picture = Image.frombytes("RGB", frame.size, frame.rgb)
+        picture.thumbnail((1280, 1280))
+        buffer = io.BytesIO()
+        picture.save(buffer, format="JPEG", quality=85)
+        answer = vision_answer(buffer.getvalue(), f"Find the visible control labeled or described as {description!r}. "
+                               "Return only x,y as integers from 0 to 1000 relative to the image width and height. "
+                               "Return NOT_FOUND if the exact control is absent, ambiguous, or uncertain.")
+        match = re.fullmatch(r"\s*(\d{1,4})\s*,\s*(\d{1,4})\s*", answer or "")
+        if match and all(0 <= int(value) < 1000 for value in match.groups()):
+            left, top, right, bottom = display.bounds
+            x, y = (int(value) / 1000 for value in match.groups())
+            found.append((left + int(x * (right-left)), top + int(y * (bottom-top))))
+    if len(found) > 1:
+        raise ValueError("That control was found on multiple displays. Specify a display number.")
+    return found[0] if found else None
 
 def computer_control(
     parameters: dict,
@@ -497,6 +530,10 @@ def computer_control(
     print(f"[ComputerControl] ▶ {action}  {params}")
 
     try:
+        if (sys.platform == "win32" and action in {"move", "click", "left_click", "right_click", "double_click"}
+                and params.get("display") is not None and params.get("x") is not None and params.get("y") is not None):
+            x, y = desktop_point(int(params["display"]), int(params["x"]), int(params["y"]))
+            params = {**params, "x": x, "y": y}
 
         if action == "type":
             return _type(params.get("text", ""))
@@ -652,7 +689,7 @@ TOOL = {
             },
             "display": {
                 "type": "INTEGER",
-                "description": "Optional display number for a label search, where display 1 is the primary screen"
+                "description": "Optional display number for label search or display-relative x/y mouse coordinates. Display 1 is primary."
             },
             "type": {
                 "type": "STRING",

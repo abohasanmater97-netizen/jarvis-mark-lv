@@ -307,6 +307,8 @@ def desktop_control(
             return result
         if action == "focus":
             return windows_desktop.focus(params.get("query"))
+        if action == "move_window":
+            return windows_desktop.move_window(params.get("query"), int(params.get("display", 0)))
         if action == "apps":
             if _OS != "Windows":
                 return "The installed-app search is available on Windows."
@@ -374,7 +376,7 @@ def desktop_control(
 # ── Tool declaration (auto-discovered by core/action_loader.py) ──────────────
 TOOL = {
     "name": "desktop_control",
-    "description": ("Find installed apps or open Windows, focus a named window, and open multiple explicitly named "
+    "description": ("Find installed apps or open Windows, focus a named window, move a named app between displays, and open multiple explicitly named "
                     "apps in one request. Save and open named workspaces of installed apps. Also manages desktop "
                     "file views and wallpaper. For a single new app or a URL, use open_app."),
     "parameters": {
@@ -382,11 +384,12 @@ TOOL = {
         "properties": {
             "action": {
                 "type": "STRING",
-                "enum": ["apps", "windows", "focus", "open_apps", "workspaces", "save_workspace",
+                "enum": ["apps", "windows", "focus", "move_window", "open_apps", "workspaces", "save_workspace",
                          "open_workspace", "wallpaper", "wallpaper_url", "current_wallpaper", "organize", "clean",
                          "list", "stats"],
             },
             "query": {"type": "STRING", "description": "App search text or the window title to focus"},
+            "display": {"type": "INTEGER", "description": "Destination display (1 is primary; 0 means the other display when exactly two are connected)."},
             "name": {"type": "STRING", "description": "Workspace name for save_workspace or open_workspace"},
             "apps": {"type": "ARRAY", "items": {"type": "STRING"},
                      "description": "Up to six installed app names explicitly named by the owner"},
