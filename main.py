@@ -898,13 +898,16 @@ class JarvisLive:
     def _on_text_command(self, text: str):
         if not self._loop:
             return
-        # Respect wake-word sleep: a typed command must not be answered while
-        # asleep either (the sleep gate is not just for the mic). Wake first with
-        # "Hey Jarvis" or the WAKE NOW button.
-        if (not self._awake and text.strip() != "/wake" and not self._stop_screen_requested(text)
-                and not (self._local_mode and text.strip() == "/listen")):
-            self.ui.write_log("SYS: I'm asleep — say 'Hey Jarvis' or tap WAKE NOW first.")
-            return
+        if not self._awake:
+            command = direct_phrase(text) or text.strip()
+            # Explicitly submitted job controls remain available in wake-word sleep.
+            # Keep the resolved due time so the delay is measured from submission.
+            if command.split(" ", 1)[0] in {"/schedule-ai", "/job", "/jobs"}:
+                text = command
+            elif (command != "/wake" and not self._stop_screen_requested(text)
+                    and not (self._local_mode and command == "/listen")):
+                self.ui.write_log("SYS: I'm asleep — say 'Hey Jarvis' or tap WAKE NOW first.")
+                return
         asyncio.run_coroutine_threadsafe(self._submit_text(text), self._loop)
 
     def _stop_screen_requested(self, text):

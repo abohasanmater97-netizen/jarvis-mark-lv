@@ -184,7 +184,7 @@ def fill_prompt(ident, prompt):
 
 
 def _fmt(timestamp):
-    return datetime.fromtimestamp(timestamp).astimezone().strftime("%d %b %Y at %H:%M %Z")
+    return datetime.fromtimestamp(timestamp).astimezone().strftime("%d %b %Y at %H:%M:%S %Z")
 
 
 def jobs(limit=20):
@@ -258,6 +258,10 @@ def decide(ident, decision):
 def recover():
     with closing(_connect()) as db, db:
         db.execute("BEGIN IMMEDIATE")
+        prepared = db.execute("SELECT * FROM project_jobs WHERE state='preparing'").fetchall()
+        for row in prepared:
+            db.execute("UPDATE project_jobs SET state='queued', results=?, notified=0, updated=? WHERE id=?",
+                       (_result(row, "Resumed after a restart before submitting the prompt."), time.time(), row["id"]))
         rows = db.execute("SELECT * FROM project_jobs WHERE state='running'").fetchall()
         for row in rows:
             kind = json.loads(row["plan"])[row["next_step"]]["kind"]
@@ -275,18 +279,20 @@ def _claim(projects, only_kind=None):
         db.execute("UPDATE project_jobs SET state='expired', notified=0, updated=? "
                    "WHERE (state IN ('queued','awaiting approval') AND deadline<=?) OR (state='awaiting prompt' AND due<=?)",
                    (now, now, now))
+        prepare_until = now + 40 if only_kind == "prompt" else now
         row = db.execute("SELECT * FROM project_jobs WHERE state='queued' AND due<=? "
                          "AND (kind='project')=? AND (? IS NULL OR kind=?) ORDER BY due, id LIMIT 1",
-                         (now, projects, only_kind, only_kind)).fetchone()
+                         (prepare_until, projects, only_kind, only_kind)).fetchone()
         if row is None:
             return None
-        db.execute("UPDATE project_jobs SET state='running', updated=? WHERE id=?", (now, row["id"]))
+        state = "preparing" if row["kind"] == "prompt" else "running"
+        db.execute("UPDATE project_jobs SET state=?, updated=? WHERE id=?", (state, now, row["id"]))
         return row
 
 
 def has_scheduled_work():
     with closing(_connect()) as db:
-        return bool(db.execute("SELECT 1 FROM project_jobs WHERE state IN ('queued','running') "
+        return bool(db.execute("SELECT 1 FROM project_jobs WHERE state IN ('queued','preparing','running') "
                                "AND deadline>? LIMIT 1", (time.time(),)).fetchone())
 
 
@@ -443,7 +449,17 @@ def plan_project(project, objective):
 def _running(ident):
     with closing(_connect()) as db:
         row = db.execute("SELECT state FROM project_jobs WHERE id=?", (ident,)).fetchone()
-        return row is not None and row["state"] == "running"
+        return row is not None and row["state"] in {"preparing", "running"}
+
+
+def _begin_prompt_send(ident):
+    now = time.time()
+    with closing(_connect()) as db, db:
+        # Persist the irreversible boundary before invoking Send. A restart
+        # before this point can resume; after it the receipt may be uncertain.
+        changed = db.execute("UPDATE project_jobs SET state='running', updated=? WHERE id=? AND "
+                             "state='preparing' AND due<=? AND deadline>?", (now, ident, now, now))
+        return changed.rowcount == 1
 
 
 def run_one(stop_event, open_meeting, *, projects=True, only_kind=None, run_action=None):
@@ -492,7 +508,8 @@ def run_one(stop_event, open_meeting, *, projects=True, only_kind=None, run_acti
             from core.ai_chat_windows import send_prompt
 
             note = send_prompt(step["provider"], step["detail"], lambda: stop_event.is_set()
-                               or not _running(ident) or time.time() >= row["deadline"])
+                               or not _running(ident) or time.time() >= row["deadline"],
+                               not_before=row["due"], begin_send=lambda: _begin_prompt_send(ident))
         elif kind == "action":
             if run_action is None:
                 raise RuntimeError("The desktop action runner is unavailable.")
@@ -501,7 +518,9 @@ def run_one(stop_event, open_meeting, *, projects=True, only_kind=None, run_acti
                     or step["tool"] == "open_app" and not note.startswith("Opened ")):
                 state = "failed"
     except Exception as exc:
-        state = "failed"
+        from core.ai_chat_windows import PromptDeferred
+
+        state = "queued" if isinstance(exc, PromptDeferred) else "failed"
         note = str(exc) if isinstance(exc, (ValueError, TimeoutError, RuntimeError)) else f"{type(exc).__name__} during {step['kind']}."
     if stop_event.is_set():
         return True
@@ -513,5 +532,5 @@ def run_one(stop_event, open_meeting, *, projects=True, only_kind=None, run_acti
             state = "queued"
     with closing(_connect()) as db, db:
         db.execute("UPDATE project_jobs SET state=?, next_step=?, results=?, notified=0, updated=? "
-                   "WHERE id=? AND state='running'", (state, step_index, _result(row, note), time.time(), ident))
+                   "WHERE id=? AND state IN ('preparing','running')", (state, step_index, _result(row, note), time.time(), ident))
     return True

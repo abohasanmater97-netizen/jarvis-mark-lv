@@ -183,7 +183,7 @@ def collect(config):
         ]
     from core import project_jobs
 
-    queued = [job for job in project_jobs.jobs(limit=40) if job["state"] in {"queued", "running", "awaiting approval"}]
+    queued = [job for job in project_jobs.jobs(limit=40) if job["state"] in {"queued", "preparing", "running", "awaiting approval"}]
     if queued:
         sections["Scheduled work"] = [f"#{job['id']} · {job['title']} · {job['state']} · {job['due']}" for job in queued[:12]]
     return sections, errors
