@@ -23,7 +23,7 @@ Maintained by [@abohasanmater97-netizen](https://github.com/abohasanmater97-neti
 
 ## Situation Briefing
 
-Read the full response, open an image, or step through earlier briefs. Use voice, webcam gestures, or the mouse. The demo below shows how a question can bring the answer and reference material into one view.
+Say “Open Situation Briefing” to search a topic. Switch between the overview, media and web sources, compare adjacent briefs, or save a snapshot to local notes. Use voice, webcam gestures, or the mouse. The example below shows an overview.
 
 ![Situation Briefing about the northern lights with answer highlights, NASA sources, two images, and an animated recap](docs/images/situation-briefing.png)
 

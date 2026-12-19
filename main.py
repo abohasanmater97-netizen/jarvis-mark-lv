@@ -677,7 +677,8 @@ class JarvisLive:
         # _awake gates the mic (see _listen_audio) and the background speakers.
         # It is True whenever wake word is OFF, so default behaviour is unchanged.
         self._wake_enabled     = get_wake_word_enabled()
-        self._awake            = not self._wake_enabled
+        self._awake            = self.ui.muted or not self._wake_enabled
+        self.ui.on_mute_change = self._on_mute_change
         self._wake_detector: WakeWordDetector | None = None
         self._wake_sleep_timeout = WAKE_SLEEP_TIMEOUT
 
@@ -745,9 +746,19 @@ class JarvisLive:
             return
         self._awake = True
         self._last_user_speech = time.monotonic()   # start the auto-sleep clock now
-        if not self.ui.muted:
-            self.ui.set_state("LISTENING")
+        self.ui.set_state("MUTED" if self.ui.muted else "LISTENING")
         self.ui.write_log(f"SYS: Awake — {reason}.")
+
+    def _on_mute_change(self, muted, manual):
+        """Mute gates audio only. Resume the normal idle timer from unmute."""
+        self._last_user_speech = time.monotonic()
+        if muted and manual:
+            self.wake(reason="microphone muted, keyboard available")
+        if not self._awake:
+            return "SLEEPING"
+        if muted:
+            return "MUTED"
+        return "READY" if self._ptt_enabled and not self._ptt_held else "LISTENING"
 
     def sleep(self, reason: str = "timeout") -> None:
         if not self._awake:
@@ -761,13 +772,13 @@ class JarvisLive:
         """Auto-sleep after the configured silence window (wake-word mode only)."""
         while True:
             await asyncio.sleep(5)
-            if not self._wake_enabled or not self._awake or self._screen_watch.active():
+            if not self._wake_enabled or not self._awake or self.ui.muted or self._screen_watch.active():
                 continue
             with self._speaking_lock:
                 speaking = self._is_speaking
             if speaking:
                 continue
-            if (time.monotonic() - self._last_user_speech) > self._wake_sleep_timeout:
+            if not self.ui.muted and (time.monotonic() - self._last_user_speech) > self._wake_sleep_timeout:
                 self.sleep(reason="no speech for 2 minutes")
 
     # ── Wake word: UI callbacks (called from the Qt thread) ──────────────────
@@ -781,7 +792,8 @@ class JarvisLive:
             self._wake_enabled = True
             save_wake_word_enabled(True)
             self._ensure_wake_detector()
-            self.sleep(reason="wake word enabled")
+            if not self.ui.muted:
+                self.sleep(reason="wake word enabled")
             return "enabled"
         else:
             self._wake_enabled = False
@@ -972,6 +984,7 @@ class JarvisLive:
         text = str(text).strip()
         if not text:
             return
+        self._last_user_speech = time.monotonic()
         question = text
         visual_revision = self.ui.visual_briefs.revision
         if self._stop_screen_requested(text):
@@ -1081,6 +1094,8 @@ class JarvisLive:
             finally:
                 if not self.session:
                     self._local_idle_state()
+                elif self.ui.muted:
+                    self.ui.set_state("MUTED" if self._awake else "SLEEPING")
 
     def _transcribe_local(self, samples):
         with self._local_stt_lock:
@@ -1094,14 +1109,16 @@ class JarvisLive:
             return self._local_stt.transcribe(samples)
 
     def _local_idle_state(self):
-        if self.ui.muted:
+        if not self._awake:
+            state = "SLEEPING"
+        elif self.ui.muted:
             state = "MUTED"
         elif self._local_mic_online and self._awake and (
             not self._ptt_enabled or self._ptt_held or time.monotonic() < self._local_listen_until
         ):
             state = "LISTENING"
         else:
-            state = "SLEEPING"
+            state = "READY"
         self.ui.set_state(state)
 
     async def _handle_laptop_voice(self, samples):
@@ -1340,8 +1357,8 @@ class JarvisLive:
             self._out_level = 0.0
         if value:
             self.ui.set_state("SPEAKING")
-        elif not self.ui.muted:
-            self.ui.set_state("LISTENING" if self._awake else "SLEEPING")
+        else:
+            self.ui.set_state(("MUTED" if self.ui.muted else "LISTENING") if self._awake else "SLEEPING")
 
     def set_push_to_talk(self, enabled: bool) -> str:
         """Turn hold-to-talk on or off. Returns the scope actually achieved."""
@@ -1380,7 +1397,7 @@ class JarvisLive:
                 self._awake = True
                 self._last_user_speech = time.monotonic()
         try:
-            self.ui.set_state("LISTENING" if held else "SLEEPING")
+            self.ui.set_state("MUTED" if self.ui.muted else "LISTENING" if held else "READY")
         except Exception:
             pass
 
@@ -1835,6 +1852,8 @@ class JarvisLive:
     async def _send_realtime(self):
         while True:
             msg = await self.out_queue.get()
+            if self.ui.muted:
+                continue
             # Gemini 3.x Live rejects the old realtime_input.media_chunks field
             # (what `media=...` maps to) and closes the socket with a 1007. Send
             # mic / phone PCM through the new `audio` field instead. Queue items
@@ -2857,7 +2876,7 @@ class JarvisLive:
 
         if self._local_mode:
             asyncio.create_task(self._run_system_monitor())
-            self.ui.set_state("MUTED" if self.ui.muted else "SLEEPING")
+            self._local_idle_state()
             if self._wake_enabled:
                 await asyncio.to_thread(self._ensure_wake_detector)
                 asyncio.create_task(self._run_sleep_watch())
@@ -2916,16 +2935,14 @@ class JarvisLive:
                         # is the whole point, and it is invisible otherwise.
                         self.ui.write_log("SYS: Reconnected — conversation restored.")
 
-                    # Wake word: if enabled, come up ASLEEP (mic gated, silent)
-                    # until the user says "Hey Jarvis" or taps wake in the UI.
+                    # A Live reconnect must preserve the mic and manual sleep choices.
                     if self._wake_enabled:
                         self._ensure_wake_detector()
-                        self._awake = False
+                    if not self._awake:
                         self.ui.set_state("SLEEPING")
                         self.ui.write_log("SYS: JARVIS online — sleeping. Say 'Hey Jarvis' to wake me.")
                     else:
-                        self._awake = True
-                        self.ui.set_state("LISTENING")
+                        self.ui.set_state("MUTED" if self.ui.muted else "LISTENING")
                         self.ui.write_log("SYS: JARVIS online.")
 
                     if self._dashboard:
@@ -3070,10 +3087,10 @@ class JarvisLive:
                     asyncio.create_task(self._save_session_summary())
 
             self.set_speaking(False)
-            self.ui.set_state("SLEEPING")
+            self.ui.set_state("RECONNECTING" if self._awake else "SLEEPING")
 
             if self._dashboard:
-                await self._dashboard.broadcast({"type": "status", "state": "sleeping"})
+                await self._dashboard.broadcast({"type": "status", "state": "reconnecting" if self._awake else "sleeping"})
 
             delay = getattr(self, "_conn_backoff", 3)
             print(f"[JARVIS] Reconnecting in {delay}s...")

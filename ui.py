@@ -904,7 +904,8 @@ class HudCanvas(QWidget):
         # status text
         sy = _sy_status
         if self.muted:
-            txt, col = "⊘  MUTED",     qcol(C.MUTED_C)
+            label = self.state if self.state in {"SLEEPING", "THINKING", "SPEAKING", "RECONNECTING"} else "AWAKE"
+            txt, col = f"⊘  MIC OFF  ·  {label}", qcol(C.MUTED_C)
         elif self.speaking:
             txt, col = "●  SPEAKING",  qcol(C.ACC)
         elif self.state == "THINKING":
@@ -3049,6 +3050,7 @@ class MainWindow(QMainWindow):
         self.ptt_hold          = None   # callable: (held: bool) -> None — windowed chord
         self.wake_get_state    = None   # callable: () -> dict {enabled, awake, ready}
         self._muted            = False
+        self.on_mute_change    = None
         self._current_file: str | None = None
         self._remote_overlay: RemoteKeyOverlay | None = None
         self._customize_overlay: CustomizeOverlay | None = None
@@ -3414,7 +3416,7 @@ class MainWindow(QMainWindow):
 
             self._brief_panel = BriefingPanel(
                 C.PRI, self._visual_stack, camera_index=_read_full_config().get("camera_index", 0),
-                camera_ready=self._gesture_camera_ready,
+                camera_ready=self._gesture_camera_ready, service=self._visual_briefs,
             )
             self._visual_stack.addWidget(self._brief_panel)
         active_model = (self._hud_cam_stack.currentWidget() is self._video_cont
@@ -5987,20 +5989,21 @@ class MainWindow(QMainWindow):
         # A deliberate press settles the question: whatever the video did, or is
         # about to do, the user has now said what they want.
         self._video_auto_muted = False
-        self._set_muted(not self._muted)
+        self._set_muted(not self._muted, manual=True)
 
-    def _set_muted(self, muted: bool, note: str = ""):
+    def _set_muted(self, muted: bool, note: str = "", *, manual=False):
         muted = bool(muted)
         if muted == self._muted:
             return
         self._muted = muted
         self.hud.muted = muted
         self._style_mute_btn()
+        state = self.on_mute_change(muted, manual) if self.on_mute_change else ("MUTED" if muted else "LISTENING")
+        self._apply_state(state)
+        self._wake_btns_sig.emit()
         if muted:
-            self._apply_state("MUTED")
             self._log.append_log("SYS: Microphone muted." + (f" {note}" if note else ""))
         else:
-            self._apply_state("LISTENING")
             self._log.append_log("SYS: Microphone active." + (f" {note}" if note else ""))
 
     def _set_local_mic_online(self, online):
@@ -6122,6 +6125,14 @@ class JarvisUI:
     @property
     def current_file(self) -> str | None:
         return self._win._drop_zone.current_file()
+
+    @property
+    def on_mute_change(self):
+        return self._win.on_mute_change
+
+    @on_mute_change.setter
+    def on_mute_change(self, cb):
+        self._win.on_mute_change = cb
 
     @property
     def on_text_command(self):

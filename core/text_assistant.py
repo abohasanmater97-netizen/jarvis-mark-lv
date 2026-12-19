@@ -223,10 +223,14 @@ def direct_phrase(text):
         return f"/android key {phone} | {android_key[1]}"
     if lower in {"close briefing", "close the briefing", "close the visual briefing", "close the situation briefing"}:
         return "/briefing close"
+    if re.fullmatch(r"(?:(?:open|start|show)(?: me)? (?:the )?)?(?:visual |situation )briefing|"
+                    r"(?:افتح|اعرض) (?:الموجز|الملخص المرئي)", lower):
+        return "/briefing"
     if lower in {"turn on visual briefings", "turn off visual briefings", "visual briefing status"}:
         return "/briefing " + {"turn on visual briefings": "on", "turn off visual briefings": "off",
                                "visual briefing status": "status"}[lower]
-    visual = re.fullmatch(r"(?:open|show)(?: me)? (?:a |the )?(?:visual |situation )?briefing (?:on|about|for) (.+)",
+    visual = re.fullmatch(r"(?:(?:(?:open|start|show|give)(?: me)? (?:a |the )?)?(?:visual |situation )?briefing (?:on|about|for)|"
+                          r"(?:افتح|اعرض|ورجيني) (?:لي )?(?:ال)?(?:موجز|ملخص)(?: مرئي)? عن) (.+)",
                           request, flags=re.IGNORECASE)
     if visual:
         return "/briefing " + visual[1]
@@ -473,7 +477,7 @@ class TextAssistant:
             return self.registry.run("desktop_control", json.loads(value), {"player": self.player})
         if command == "/help":
             return ("Commands: /globe [place], /open <app>, /brief, "
-                    "/briefing [topic|on|off|close|next|previous|pause|resume|photo <number>|hands-on|hands-off], /listen, "
+                    "/briefing [topic|on|off|close|overview|media|sources|compare|refresh|save|next|previous|pause|resume|photo <number>|brief-hands-on|brief-hands-off], /listen, "
                     "/calls, /latest-call, /whatsapp-notes, /whatsapp-calls, /whatsapp-answer, /whatsapp-away, /whatsapp-stop, /call-test, "
                     "/phone-status, /away, /home, /notes, /calendar, /inbox, /school, /windows, /phone, "
                     "/apps [search], /windows-open, /switch <window>, /workspace [name | app, app], "

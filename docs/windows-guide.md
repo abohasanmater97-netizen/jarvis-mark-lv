@@ -25,6 +25,14 @@ Say **“JARVIS, watch my screen”** or use `/watch-screen`. Each watched monit
 
 ### Situation briefing
 
+Say **“Open Situation Briefing”** or type `/briefing` to open the last brief or choose a topic. Enter a public topic in the search box, or say **“افتح موجز عن المريخ”**. New searches take priority. Recent public results stay in memory for five minutes. **Refresh** repeats the public lookup and keeps the original answer.
+
+Use **Media**, **Sources**, or **Compare** to focus on photos and clips, read web excerpts, or see adjacent briefs together. Say **“Compare briefs”**, **“ورجيني المصادر”**, **“Briefing overview”**, or **“Save this briefing”**. Saving creates a snapshot in `/notes` with available links. A long answer is shortened to fit the note. Web excerpts are related reading and may not support every claim in the answer.
+
+In an enlarged photo, swipe left or right, use the arrow keys, or say **“Next photo”**. Double-click to zoom or reset and drag to pan. With briefing hand controls on, point and pinch to select the view tabs.
+
+**F4** toggles microphone mute. Muting keeps JARVIS awake for typed commands and controls. Unmuting starts a fresh idle interval in wake-word mode. **Sleep now** still works while muted.
+
 Ask a question by voice or text to see answer highlights, source excerpts, related images and muted video previews in the main dashboard. Try **“What causes aurora borealis?”** or open a briefing directly with `/briefing aurora borealis`.
 
 Select **Read full answer** to read or copy the reply, click an image to enlarge it, and use **Previous brief** and **Next brief** once you have more than one. JARVIS keeps up to eight briefings in memory for the current session. The panel fits next to a 3D model when there is one. An animated recap fills the video area while previews load or when no clip can play. Use `/briefing off` to pause automatic briefings or `/briefing on` to resume them.

@@ -6,7 +6,8 @@ import html
 import re
 import threading
 import time
-from dataclasses import dataclass, replace
+from collections import OrderedDict
+from dataclasses import dataclass, field, replace
 from queue import Empty, Queue
 from textwrap import shorten
 from urllib.parse import quote, unquote, urlsplit
@@ -19,7 +20,7 @@ _COMMONS = "https://commons.wikimedia.org/w/api.php"
 _MEDIA_HOST = "upload.wikimedia.org"
 _NASA_MEDIA_HOST = "images-assets.nasa.gov"
 _HEADERS = {"User-Agent": "JARVIS-Visual-Briefing/1.0 (personal desktop assistant; Mark-LV)"}
-_BOT_NAME = re.compile(r"^(?:hey\s+)?jarvis[ ,:]+", re.IGNORECASE)
+_BOT_NAME = re.compile(r"^(?:(?:hey\s+)?jarvis|(?:يا )?جار[فڤ]يس)[ ،,:]+", re.IGNORECASE)
 _ACTION = re.compile(
     r"^(?:(?:please|can you|could you|would you)\s+)*(?:open|close|run|start|stop|watch|play|turn|send|"
     r"write|type|call|record|delete|save|remind|create|build|move|click|mute|install|schedule|"
@@ -33,14 +34,16 @@ _INFORMATION = re.compile(
 )
 _PERSONAL = re.compile(
     r"\b(?:my|mine|our|ours|private|password|passcode|credential|school account|access token|"
-    r"call notes|screen capture)\b|(?:https?://|[A-Z]:[\\/]|[\w.+-]+@\w+\.|\.(?:pdf|docx|xlsx|csv)\b|"
-    r"\+?\d[\d ()-]{7,}\d)|(?:شاشتي|حسابي|بريدي|هاتفي|رقمي|ملفاتي)",
+    r"call notes|screen capture|i|me|myself|inbox|clipboard|api[ _-]?key|secret|login|otp|"
+    r"local files?|user profile|saved tasks|last conversation)\b|(?:https?://|[A-Z]:[\\/]|[\w.+-]+@\w+\.|\.(?:pdf|docx|xlsx|csv)\b|"
+    r"\+?\d[\d ()-]{7,}\d)|(?:شاشتي|حسابي|بريدي|هاتفي|رقمي|ملفاتي|مهامي|عني|اسمي|كلمة السر|مشروعي)",
     re.IGNORECASE,
 )
 _QUESTION_PREFIX = re.compile(
     r"^(?:(?:please|can you|could you|would you)\s+)*(?:search (?:the web )?for|tell me about|"
     r"give me an overview of|explain(?: to me)?|describe|define|research|what (?:is|are)|"
-    r"what(?:'|’)s|what causes|how (?:do|does|did|is|are)|why (?:do|does|is|are)|where (?:is|are))\s+", re.IGNORECASE,
+    r"what(?:'|’)s|what causes|how (?:do|does|did|is|are)|why (?:do|does|is|are)|where (?:is|are)|"
+    r"اشرح(?: لي)?|ما (?:هو|هي)|شو (?:هو|هي)|ابحث عن)\s+", re.IGNORECASE,
 )
 _SPACE = re.compile(
     r"\b(?:nasa|space|solar|spacecraft|shuttle|rocket|astronaut|planet|planetary|moon|lunar|"
@@ -76,6 +79,23 @@ class Brief:
     status: str = ""
     alongside: bool = False
     answer: str = ""
+    topic: str = ""
+    timestamp: float = field(default_factory=time.time)
+    pending: tuple[str, ...] = ()
+    cached: bool = False
+    refresh_of: int | None = None
+    home: bool = False
+
+    def note(self):
+        """Keep references even when the answer exceeds the organizer's note limit."""
+        links = list(dict.fromkeys(item.url for item in self.sources))
+        references = "\n".join(url for url in links if len(url) <= 500)
+        footer = "\n\nSources\n" + references if references else ""
+        body = self.answer or "\n\n".join(self.summary) or "\n\n".join(s.excerpt for s in self.sources)
+        if not body:
+            body = "\n".join(dict.fromkeys(item.source for item in (*self.images, *self.clips)))
+        budget = 4000 - len(footer)
+        return (body if len(body) <= budget else body[:budget - 1] + "…") + footer
 
 
 def _plain(value):
@@ -96,10 +116,14 @@ def information_request(text):
 
 def _public_topic(text):
     query = _question(text)
-    if not query or _PERSONAL.search(query) or len(query) > 200:
+    if not query or len(query) > 200:
         return ""
     query = _QUESTION_PREFIX.sub("", query, count=1).strip(" ?؟.!،")
     query = re.sub(r"\s+(?:please|and show me (?:pictures|images|videos?)(?: of it)?)$", "", query, flags=re.IGNORECASE)
+    if _PERSONAL.search(query):
+        return ""
+    if re.match(r"^how (?:do|does) ", _question(text), re.I):
+        query = re.sub(r"\s+(?:work|function)$", "", query, flags=re.I)
     query = re.sub(r"^(?:a|an|the)\s+", "", query, flags=re.IGNORECASE)
     return " ".join(query.split()[:16])[:128]
 
@@ -249,14 +273,32 @@ def public_images(query):
 
 def _nasa_results(session, query, kind):
     match = _SPACE.search(query)
-    terms = dict.fromkeys((query, match.group(0).casefold() if match else query))
+    aurora = query.casefold() in ("northern lights", "southern lights", "aurora borealis", "aurora australis", "aurora")
+    if aurora:
+        pole = "australis" if query.casefold() in ("southern lights", "aurora australis") else "borealis"
+        terms = ("aurora " + pole, "aurora") if kind == "image" else ("aurora", query)
+    else:
+        terms = dict.fromkeys((query, match.group(0).casefold() if match else query))
     for term in terms:
         search = session.get("https://images-api.nasa.gov/search",
-                             params={"q": term, "media_type": kind, "page_size": 4}, timeout=(3, 5))
+                             params={"q": term, "media_type": kind, "page_size": 16}, timeout=(3, 5))
         search.raise_for_status()
         items = search.json().get("collection", {}).get("items", [])
         if items:
-            return items
+            def score(item):
+                data = (item.get("data") or [{}])[0]
+                title = str(data.get("title", "")).casefold()
+                description = str(data.get("description", "")).casefold()
+                words = set(re.findall(r"\w{3,}", term.casefold()))
+                return (term.casefold() in title, sum(word in title for word in words),
+                        term.casefold() in description)
+            if aurora:
+                items = [item for item in items if not re.search(
+                    r"\b(?:saturn|jupiter|mars|uranus|neptune|titan)\b",
+                    (item.get("data") or [{}])[0].get("title", ""), re.I)]
+            ranked = sorted(items, key=score, reverse=True)
+            if ranked:
+                return ranked[:5]
     return []
 
 
@@ -381,7 +423,8 @@ def public_sources(query):
                 url = str(hit.get("href", ""))
                 title, excerpt = _plain(hit.get("title")), _plain(hit.get("body"))
                 subject = f"{title} {excerpt}".casefold()
-                if not _valid_link(url) or not title or not excerpt or (words and not any(word in subject for word in words)):
+                if (not _valid_link(url) or not title or not excerpt or "may refer to:" in excerpt.casefold()
+                        or (words and not any(word in subject for word in words))):
                     continue
                 host = urlsplit(url).hostname.removeprefix("www.")
                 if host in hosts:
@@ -389,11 +432,13 @@ def public_sources(query):
                 hosts.add(host)
                 sources.append(Source(shorten(title, width=145, placeholder="…"),
                                       shorten(excerpt, width=240, placeholder="…"), url))
-                if len(sources) == 3:
-                    break
-            if len(sources) >= 2:
+            if len(sources) >= 4:
                 break
-    return tuple(sources)
+    def relevance(source):
+        host = urlsplit(source.url).hostname
+        coverage = sum(word in (source.title + " " + source.excerpt).casefold() for word in words)
+        return coverage, host.endswith((".gov", ".edu", ".ac.uk", ".gov.uk")), query.casefold() in source.title.casefold()
+    return tuple(sorted(sources, key=relevance, reverse=True)[:4])
 
 
 class VisualBriefs:
@@ -408,6 +453,8 @@ class VisualBriefs:
         self._pending = None
         self._worker = None
         self._closed = False
+        self._cache = OrderedDict()
+        self._slots = threading.BoundedSemaphore(9)
         self._enabled = bool(get_visual_brief_enabled())
 
     @property
@@ -438,9 +485,25 @@ class VisualBriefs:
         with self._lock:
             self.invalidate()
             self._closed = True
+            self._cache.clear()
             self._work.notify_all()
 
-    def present(self, question, answer="", *, revision=None, manual=False):
+    def refresh(self, brief):
+        if not brief.topic:
+            return False
+        return self.present(brief.title, brief.answer, manual=True, refresh=brief)
+
+    def open_panel(self):
+        """Opening the panel alone never starts a search or camera."""
+        with self._lock:
+            if self._closed:
+                return False
+            self.invalidate()
+            self._publish(Brief(self._revision, "What would you like to explore?", (), home=True,
+                                status="Enter a public topic above or choose one below."))
+            return True
+
+    def present(self, question, answer="", *, revision=None, manual=False, refresh=None):
         question = _question(question)
         answer = str(answer or "").strip()
         summary = _summary(answer)
@@ -450,18 +513,28 @@ class VisualBriefs:
             ("the request failed", "ollama http error", "unknown command", "i didn't hear any speech")
         ):
             return False
-        topic = _public_topic(question)
+        topic = refresh.topic if refresh else _public_topic(question)
         with self._lock:
             stale = revision is not None and revision < self._last_reset
             if self._closed or (not manual and not self._enabled) or stale:
                 return False
-            alongside = revision is not None and revision != self._revision
+            alongside = refresh.alongside if refresh else revision is not None and revision != self._revision
             self.invalidate()
-            title = question.strip(" ?.؟")[:120]
-            status = "Looking up public sources and media…" if topic else ""
+            title = question.strip()[:120]
+            status = "" if topic else "Private briefing · No web lookup"
             if not topic and not summary:
                 status = "Ask a question here for a briefing with your local context."
-            initial = Brief(self._revision, title, summary, status=status, alongside=alongside, answer=answer)
+            initial = Brief(self._revision, title, summary, status=status, alongside=alongside, answer=answer,
+                            topic=topic, refresh_of=refresh.number if refresh else None)
+            key = topic.casefold()
+            if topic and not refresh and key in self._cache:
+                saved, timestamp, fields = self._cache[key]
+                if time.monotonic() - saved < 300:
+                    self._cache.move_to_end(key)
+                    self._publish(replace(initial, **fields, timestamp=timestamp, cached=True))
+                    return True
+            if topic:
+                initial = replace(initial, pending=("sources", "images", "clips"))
             self._publish(initial)
             if topic:
                 self._pending = (initial, topic)
@@ -481,9 +554,20 @@ class VisualBriefs:
                 self._pending = None
             results = Queue()
 
-            def fetch(field, find, search_topic=topic, output=results):
+            def fetch(field, find, search_topic=topic, output=results, number=brief.number):
                 try:
-                    value = find(search_topic)
+                    # Recheck the revision after waiting for a free network slot.
+                    while number == self.revision:
+                        if self._slots.acquire(timeout=.15):
+                            try:
+                                if number != self.revision:
+                                    return
+                                value = find(search_topic)
+                            finally:
+                                self._slots.release()
+                            break
+                    else:
+                        return
                 except Exception:
                     value = None
                 output.put((field, value))
@@ -493,21 +577,27 @@ class VisualBriefs:
                 threading.Thread(target=fetch, args=(field, find), name=f"brief-{field}", daemon=True).start()
             fields = {}
             deadline = time.monotonic() + 23
-            received = 0
-            while received < len(lookups) and time.monotonic() < deadline:
+            remaining = list(brief.pending)
+            while remaining and time.monotonic() < deadline and self.revision == brief.number:
                 try:
-                    field, value = results.get(timeout=.3)
+                    field, value = results.get(timeout=.1)
                 except Empty:
                     if self._closed:
                         return
                     continue
-                received += 1
-                if value is not None:
-                    fields[field] = value
+                remaining.remove(field)
+                if value:
+                    fields[field] = tuple(value)
                 with self._lock:
-                    if brief.number == self._revision and not self._closed:
-                        self._publish(replace(brief, **fields))
+                    if remaining and brief.number == self._revision and not self._closed:
+                        self._publish(replace(brief, **fields, pending=tuple(remaining)))
             with self._lock:
                 if brief.number == self._revision and not self._closed:
-                    status = "" if fields.get("sources") else "Public source excerpts are unavailable for this topic."
-                    self._publish(replace(brief, **fields, status=status))
+                    if not remaining and fields.get("sources"):
+                        key = topic.casefold()
+                        self._cache[key] = time.monotonic(), brief.timestamp, fields
+                        self._cache.move_to_end(key)
+                        while len(self._cache) > 8:
+                            self._cache.popitem(last=False)
+                    status = "" if fields.get("sources") else "No public excerpts found. Try Refresh or a shorter topic."
+                    self._publish(replace(brief, **fields, pending=(), status=status))

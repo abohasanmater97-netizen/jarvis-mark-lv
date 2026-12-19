@@ -3,17 +3,20 @@
 from __future__ import annotations
 
 import html
+import sqlite3
 import time
 from collections import deque
+from dataclasses import replace
 from textwrap import shorten
 from urllib.parse import urlsplit
 
 from PyQt6.QtCore import QPoint, QPointF, QRectF, Qt, QTimer, QUrl, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
+from PyQt6.QtGui import QColor, QFont, QKeySequence, QPainter, QPen, QPixmap, QShortcut
 from PyQt6.QtWidgets import (QApplication, QBoxLayout, QDialog, QFrame, QHBoxLayout, QLabel,
-                             QPlainTextEdit, QPushButton, QScrollArea, QStackedWidget,
+                             QLayout, QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QStackedWidget,
                              QVBoxLayout, QWidget)
 
+from core import local_organizer
 from core.visual_brief import Brief
 from core.viewport import CAMERA_CONTROLS, GestureCamera
 
@@ -50,7 +53,8 @@ def _link(label, text, url):
     label.setOpenExternalLinks(True)
     label.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
     label.setTextFormat(Qt.TextFormat.RichText)
-    label.setText(f'<a style="color:#9edfe7" href="{html.escape(url, quote=True)}">{html.escape(text)}</a>')
+    label.setText(f'<a style="color:#a9e6f4; text-decoration:none" href="{html.escape(url, quote=True)}">{html.escape(text)}</a>')
+    label.setToolTip(url)
 
 
 def _clear(layout):
@@ -127,6 +131,8 @@ class _ExpandedPhoto(QWidget):
         self.reset_view()
 
     def reset_view(self):
+        self._drag = None
+        self.unsetCursor()
         self.zoom = 1.0
         self.offset = QPointF()
         self.update()
@@ -167,6 +173,26 @@ class _ExpandedPhoto(QWidget):
         else:
             super().wheelEvent(event)
 
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton and self.zoom > 1:
+            self._drag = event.position()
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+
+    def mouseMoveEvent(self, event):
+        if self._drag is not None:
+            self.zoom_by(1, translation=event.position() - self._drag)
+            self._drag = event.position()
+
+    def mouseReleaseEvent(self, event):
+        self._drag = None
+        self.unsetCursor()
+
+    def mouseDoubleClickEvent(self, event):
+        if self.zoom > 1:
+            self.reset_view()
+        else:
+            self.zoom_by(2, event.position())
+
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.fillRect(self.rect(), QColor("#071017"))
@@ -183,7 +209,7 @@ class _PhotoDialog(QDialog):
         layout = QVBoxLayout(self)
         self.view = _ExpandedPhoto("", QPixmap())
         self.source = _label(name="briefLink")
-        self.status = _label("Scroll to zoom, or enable hand controls.", "briefDetail")
+        self.status = _label("Scroll to zoom, drag to pan, or double-click to reset.", "briefDetail")
         layout.addWidget(self.view, 1)
         layout.addWidget(self.source)
         layout.addWidget(self.status)
@@ -195,6 +221,12 @@ class _PhotoDialog(QDialog):
         close = QPushButton("Close")
         close.clicked.connect(self.accept)
         buttons.addWidget(self.hands)
+        for caption, direction, key in (("Previous", -1, "Left"), ("Next", 1, "Right")):
+            button = QPushButton(caption)
+            button.clicked.connect(lambda checked, d=direction: parent._step_photo(d))
+            button.setShortcut(QKeySequence(key))
+            button.setVisible(len(parent._photos) > 1)
+            buttons.addWidget(button)
         buttons.addStretch()
         buttons.addWidget(reset)
         buttons.addWidget(close)
@@ -368,16 +400,17 @@ class _SourceLoop(QWidget):
 
 
 class BriefingPanel(QWidget):
-    def __init__(self, accent, parent=None, *, camera_index=0, camera_ready=None):
+    def __init__(self, accent, parent=None, *, camera_index=0, camera_ready=None, service=None):
         super().__init__(parent)
         self.setObjectName("visualBrief")
         self.setStyleSheet(f"""
             QWidget#visualBrief, QWidget#briefBody, QWidget#briefHistory, QDialog#briefDialog {{ background:#09141b; }}
             QWidget#briefItem, QWidget#briefVideoRow, QStackedWidget#briefLoops {{ background:transparent; }}
-            QFrame#briefCard {{ background:#10212b; border:1px solid #28434f; border-radius:7px; }}
+            QFrame#briefCard {{ background:#0e202a; border:1px solid #233e4b; border-radius:8px; }}
             QLabel {{ color:#d8e8ef; background:transparent; border:none; font: 10pt "Segoe UI"; }}
-            QLabel#briefTitle {{ color:#f4fcff; font: 600 23pt "Segoe UI"; }}
-            QLabel#briefSection {{ color:{accent}; font: 600 11pt "Segoe UI"; }}
+            QLabel#briefTitle {{ color:#f4fcff; font: 600 21pt "Segoe UI"; }}
+            QLabel#briefSection {{ color:{accent}; font: 600 10pt "Segoe UI"; }}
+            QLabel#briefMeta {{ color:#94b6c6; font: 9pt "Consolas"; }}
             QLabel#briefLead {{ color:#edf9ff; font: 600 12pt "Segoe UI"; }}
             QLabel#briefDetail {{ color:#b6ced9; font: 9pt "Segoe UI"; }}
             QLabel#briefLink {{ color:#9edfe7; }}
@@ -386,6 +419,14 @@ class BriefingPanel(QWidget):
             QPushButton:hover {{ background:#234653; border-color:#64919e; }}
             QPushButton:focus {{ border-color:#a0e9e7; }}
             QPushButton:pressed {{ background:#142a34; }}
+            QPushButton#briefTab {{ background:transparent; color:#b3c9d3; border:0;
+                                    border-bottom:2px solid #233946; border-radius:0; padding:7px 9px; }}
+            QPushButton#briefTab:hover {{ color:white; background:#142b36; }}
+            QPushButton#briefTab:checked {{ color:{accent}; border-bottom:2px solid {accent}; background:#112632; }}
+            QPushButton#briefTab:focus {{ border-bottom:2px solid #dbfdff; }}
+            QLineEdit {{ background:#0d1e28; color:#edf9ff; border:1px solid #28434f; border-radius:5px;
+                         padding:6px 10px; font:10pt "Segoe UI"; }}
+            QLineEdit:focus {{ border-color:{accent}; }}
             QPushButton:disabled {{ color:#829aa6; background:#13232c; border-color:#2b414c; }}
             QPushButton#briefPhoto {{ background:#091820; padding:0; }}
             QPushButton#briefPhoto:hover, QPushButton#briefPhoto:focus {{ border:2px solid #8bddd9; }}
@@ -399,6 +440,10 @@ class BriefingPanel(QWidget):
             QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background:transparent; }}
         """)
         self._current = None
+        self._service = service
+        self._saved = {}
+        self._mode = "overview"
+        self._photo_index = 0
         self._history = deque(maxlen=8)
         self._compact = False
         self._narrow = None
@@ -416,32 +461,69 @@ class BriefingPanel(QWidget):
         self._camera_ready = camera_ready
         self.worker = None
         outer = QVBoxLayout(self)
+        outer.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
 
         toolbar = QHBoxLayout()
-        toolbar.setContentsMargins(16, 8, 16, 2)
+        toolbar.setSpacing(8)
+        toolbar.setContentsMargins(16, 10, 16, 4)
         self.hand_status = _label(name="briefDetail")
-        self.hands_button = QPushButton("Enable briefing hand controls")
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("New topic…")
+        self.search.setAccessibleName("Open a new briefing topic")
+        self.search.setClearButtonEnabled(True)
+        self.search.setMaxLength(180)
+        self.search.setMinimumWidth(54)
+        self.search.returnPressed.connect(self._search)
+        self.search.setVisible(service is not None)
+        toolbar.addWidget(self.search, 1)
+        self.hands_button = QPushButton("Hand controls")
         self.hands_button.clicked.connect(self._toggle_brief_hands)
-        toolbar.addWidget(self.hand_status, 1)
-        toolbar.addWidget(self.hands_button)
-        outer.addLayout(toolbar)
-
-        self.history_bar = QWidget()
-        self.history_bar.setObjectName("briefHistory")
-        nav = QHBoxLayout(self.history_bar)
-        nav.setContentsMargins(16, 8, 16, 4)
-        self.history_position = _label(name="briefDetail")
-        self.previous = QPushButton("Previous brief")
-        self.next = QPushButton("Next brief")
+        self.history_position = _label(name="briefMeta")
+        self.history_position.setWordWrap(False)
+        self.previous = QPushButton("‹")
+        self.next = QPushButton("›")
         self.previous.clicked.connect(lambda: self._browse(-1))
         self.next.clicked.connect(lambda: self._browse(1))
-        nav.addWidget(self.history_position, 1)
-        nav.addWidget(self.previous)
-        nav.addWidget(self.next)
-        outer.addWidget(self.history_bar)
-        self.history_bar.hide()
+        for button, label, key in ((self.previous, "Previous brief", "Alt+Left"), (self.next, "Next brief", "Alt+Right")):
+            button.setAccessibleName(label)
+            button.setToolTip(f"{label}  ({key})")
+            button.setFixedSize(32, 32)
+            button.setStyleSheet('font: 16pt "Segoe UI"; padding:0;')
+            QShortcut(QKeySequence(key), self, activated=button.click,
+                      context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        toolbar.addWidget(self.previous)
+        toolbar.addWidget(self.history_position)
+        toolbar.addWidget(self.next)
+        outer.addLayout(toolbar)
+        self._nav = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self._nav.setSpacing(6)
+        self._nav.setContentsMargins(16, 0, 16, 2)
+        tabs = QHBoxLayout()
+        tabs.setSpacing(0)
+        self.tabs = {}
+        for key in ("overview", "media", "sources", "compare"):
+            tab = QPushButton(key.title())
+            tab.setCheckable(True)
+            tab.setObjectName("briefTab")
+            tab.clicked.connect(lambda checked, k=key: self.control(k))
+            tabs.addWidget(tab)
+            self.tabs[key] = tab
+        self._nav.addLayout(tabs)
+        tools = QHBoxLayout()
+        tools.setSpacing(6)
+        self.refresh_button = QPushButton("Refresh")
+        self.refresh_button.clicked.connect(lambda: self.control("refresh"))
+        self.save_button = QPushButton("Save note")
+        self.save_button.clicked.connect(lambda: self.control("save"))
+        tools.addStretch()
+        for button in (self.hands_button, self.refresh_button, self.save_button):
+            tools.addWidget(button)
+        self._nav.addLayout(tools)
+        outer.addLayout(self._nav)
+        self.hand_status.setContentsMargins(16, 0, 16, 0)
+        outer.addWidget(self.hand_status)
 
         scroll = QScrollArea()
         self._scroll = scroll
@@ -455,21 +537,40 @@ class BriefingPanel(QWidget):
         layout.setSpacing(10)
         self.title = _label(name="briefTitle")
         self.status = _label(name="briefDetail")
+        self.meta = _label(name="briefMeta")
+        layout.addWidget(self.meta)
         layout.addWidget(_selectable(self.title))
         layout.addWidget(self.status)
+        self._ideas, idea_layout = self._card("Explore a topic")
+        self._topics = []
+        for topic in ("Northern lights", "Computer processors", "Solar eclipses"):
+            button = QPushButton(topic)
+            button.clicked.connect(lambda checked, t=topic: self._service.present(t, manual=True))
+            self._topics.append(button)
+            idea_layout.addWidget(button)
+        self._ideas.hide()
+        layout.addWidget(self._ideas)
+        self._comparison = QWidget()
+        self._compare_layout = QBoxLayout(QBoxLayout.Direction.LeftToRight, self._comparison)
+        self._compare_layout.setContentsMargins(0, 0, 0, 0)
+        self._compare_layout.setSpacing(12)
+        layout.addWidget(self._comparison)
 
         self._columns = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         self._columns.setSpacing(12)
         layout.addLayout(self._columns)
-        text_column, media_column = QVBoxLayout(), QVBoxLayout()
+        self._text, self._media = QWidget(), QWidget()
+        text_column, media_column = QVBoxLayout(self._text), QVBoxLayout(self._media)
         for column, stretch in ((text_column, 11), (media_column, 9)):
+            column.setContentsMargins(0, 0, 0, 0)
             column.setSpacing(12)
             column.setAlignment(Qt.AlignmentFlag.AlignTop)
-            self._columns.addLayout(column, stretch)
+            self._columns.addWidget(column.parentWidget(), stretch)
 
         self.summary_card, summary = self._card()
         answer_bar = QHBoxLayout()
-        answer_bar.addWidget(_label("Answer highlights", "briefSection"), 1)
+        self.heading = _label("Key points", "briefSection")
+        answer_bar.addWidget(self.heading, 1)
         self.full_answer = QPushButton("Read full answer")
         self.full_answer.clicked.connect(self._open_answer)
         answer_bar.addWidget(self.full_answer)
@@ -479,13 +580,13 @@ class BriefingPanel(QWidget):
         summary.addLayout(self.summary_items)
         text_column.addWidget(self.summary_card)
 
-        self.sources_card, sources = self._card("Source excerpts")
+        self.sources_card, sources = self._card("Web sources")
         self.source_items = QVBoxLayout()
         self.source_items.setSpacing(10)
         sources.addLayout(self.source_items)
         text_column.addWidget(self.sources_card)
 
-        self.photos_card, media = self._card("Images")
+        self.photos_card, media = self._card("Photo gallery")
         self.photo_items = QHBoxLayout()
         self.photo_items.setSpacing(9)
         media.addLayout(self.photo_items)
@@ -523,11 +624,118 @@ class BriefingPanel(QWidget):
 
     def _fit_layout(self, width):
         narrow = self._compact or width < 675
+        self._nav.setDirection(QBoxLayout.Direction.TopToBottom if width < 770 else QBoxLayout.Direction.LeftToRight)
+        tiny = width < 380
+        for tab in self.tabs.values():
+            tab.setStyleSheet("padding:6px 3px;" if tiny else "")
+        self.hands_button.setText(("Hands off" if self._brief_hands else "Hands") if tiny else
+                                  ("Disable hand controls" if self._brief_hands else "Hand controls"))
+        self._compare_layout.setDirection(QBoxLayout.Direction.TopToBottom if narrow else QBoxLayout.Direction.LeftToRight)
         if self._narrow == narrow:
             return
         self._narrow = narrow
         self._columns.setDirection(QBoxLayout.Direction.TopToBottom if narrow else QBoxLayout.Direction.LeftToRight)
         self.title.setStyleSheet('font: 600 17pt "Segoe UI";' if narrow else "")
+
+    def _search(self):
+        topic = self.search.text().strip()
+        if topic and self._service and self._service.present(topic, manual=True):
+            self.search.clear()
+            self.search.clearFocus()
+
+    def _apply_view(self):
+        brief = self._current
+        if brief is None:
+            return
+        for key, tab in self.tabs.items():
+            tab.setChecked(key == self._mode)
+            tab.setEnabled(not brief.home)
+        self._ideas.setVisible(brief.home and self._service is not None)
+        compare = self._mode == "compare"
+        self._comparison.setVisible(compare)
+        self._text.setVisible(self._mode in ("overview", "sources") and
+                              bool(brief.summary or brief.answer or brief.sources))
+        self._media.setVisible(self._mode in ("overview", "media") and
+                               bool(self._photos or self._recap.lines or brief.clips))
+        self.summary_card.setVisible(self._mode == "overview" and bool(brief.summary or brief.answer))
+        self.sources_card.setVisible(bool(brief.sources))
+        for tile in self._photo_tiles:
+            tile.setFixedHeight(272 if self._mode == "media" else 150)
+        self.title.setVisible(not compare)
+        self.full_answer.setVisible(bool(brief.answer))
+        self.refresh_button.setEnabled(bool(self._service and brief.topic))
+        self.tabs["compare"].setEnabled(len(self._history) > 1 and not brief.home)
+        self.save_button.setEnabled(bool(brief.note()) and brief.number not in self._saved)
+        self.save_button.setText("Saved" if brief.number in self._saved else "Save note")
+        self.save_button.setToolTip("Save the current briefing to your private local notes")
+        self.save_button.setVisible(not compare)
+        self.refresh_button.setVisible(not compare)
+        timestamp = time.strftime("%H:%M", time.localtime(brief.timestamp))
+        counts = [f"{count} {name}" + ("s" if count != 1 else "")
+                  for count, name in ((len(brief.sources), "source"), (len(self._photos), "photo"),
+                                      (len(brief.clips), "clip")) if count]
+        self.meta.setText("  /  ".join([("Cached " if brief.cached else "") + timestamp, *counts]))
+        message = brief.status
+        if brief.pending:
+            message = "Looking for " + ", ".join(brief.pending) + "…"
+        elif self._mode == "media" and not (self._photos or brief.clips):
+            message = "No photos or source clips available for this briefing."
+        elif self._mode == "sources" and not brief.sources:
+            message = "No source links available for this briefing."
+        if compare:
+            self._show_comparison()
+            self.meta.setText("BRIEF COMPARISON")
+            message = ""
+        self.status.setText(message)
+        self.status.setVisible(bool(message))
+        self._sync_playback()
+
+    def _show_comparison(self):
+        _clear(self._compare_layout)
+        end = max(1, self._history_index())
+        for i in (end - 1, end):
+            item = self._history[i]
+            card, column = self._card(f"BRIEF {i + 1:02}    /    " + time.strftime("%H:%M", time.localtime(item.timestamp)))
+            column.addWidget(_selectable(_label(item.title, "briefLead")))
+            if item.images:
+                image = _pixmap(item.images[0].image)
+                if not image.isNull():
+                    thumb = _VideoPreview()
+                    thumb.image = image
+                    thumb.setAccessibleName(item.images[0].title)
+                    column.addWidget(thumb)
+                    link = _label(name="briefLink")
+                    _link(link, item.images[0].credit, item.images[0].source)
+                    column.addWidget(link)
+            for point in item.summary[:3]:
+                column.addWidget(_selectable(_label(point)))
+            for source in item.sources[:3]:
+                link = _label(name="briefLink")
+                _link(link, source.title, source.url)
+                column.addWidget(link)
+                if not item.summary:
+                    column.addWidget(_selectable(_label(source.excerpt, "briefDetail")))
+            if not (item.summary or item.sources or item.images):
+                column.addWidget(_label("No highlights available.", "briefDetail"))
+            self._compare_layout.addWidget(card, 1)
+
+    def _save_note(self):
+        brief = self._current
+        if self._mode == "compare":
+            return "Choose Overview to save an individual briefing."
+        if not brief.note():
+            return "Wait for briefing content before saving."
+        if brief.number not in self._saved:
+            try:
+                self._saved[brief.number] = local_organizer.save("note", brief.title, brief.note())
+            except (OSError, sqlite3.Error, ValueError):
+                self.status.setText("Could not save the local note. Try again.")
+                self.status.show()
+                return self.status.text()
+        self._apply_view()
+        self.status.setText(f"Saved local note #{self._saved[brief.number]}. Find it in /notes.")
+        self.status.show()
+        return self.status.text()
 
     @staticmethod
     def _card(title=None):
@@ -558,7 +766,8 @@ class BriefingPanel(QWidget):
             pass
 
     def _sync_playback(self):
-        active = self._current is not None and self.isVisible() and not self._paused
+        active = (self._current is not None and self.isVisible() and not self._paused
+                  and self._mode in {"overview", "media"} and self._photo_dialog is None)
         ready = sum(clip.ready for clip in self._source_loops)
         if ready:
             self._loop_stack.setCurrentWidget(self._video_row)
@@ -617,16 +826,32 @@ class BriefingPanel(QWidget):
             self.worker.wait(3000)
 
     def update_brief(self, brief: Brief):
-        latest = self._history[-1] if self._history else None
-        if latest is not None and latest.number == brief.number:
-            self._history[-1] = brief
+        if brief.home:
+            self._mode = "overview"
+            if self._history and self._history[-1].pending:
+                self._history[-1] = replace(self._history[-1], pending=(), status="Refresh to finish this lookup.")
+            self._display(self._history[-1] if self._history else brief)
+            self._update_navigation()
+            self.search.setFocus()
+            return
+        existing = next((i for i, item in enumerate(self._history) if item.number == brief.number), None)
+        refresh = next((i for i, item in enumerate(self._history) if item.number == brief.refresh_of), None)
+        if existing is not None:
+            self._history[existing] = brief
+        elif refresh is not None:
+            self._history[refresh] = brief
         else:
+            for i, old in enumerate(self._history):
+                if old.pending:
+                    self._history[i] = replace(old, pending=(), status="Lookup interrupted. Refresh to finish.")
             self._history.append(brief)
-        visible = self._current
-        if (visible is None or visible.number == brief.number
-                or (latest is not None and visible.number == latest.number)
-                or visible.number < self._history[0].number):
+        self._saved = {b.number: self._saved[b.number] for b in self._history if b.number in self._saved}
+        if existing is None or self._current is None or self._current.number == brief.number:
+            if existing is None and refresh is None:
+                self._mode = "overview"
             self._display(brief)
+        elif self._mode == "compare":
+            self._show_comparison()
         self._update_navigation()
 
     def _history_index(self):
@@ -636,8 +861,8 @@ class BriefingPanel(QWidget):
     def _update_navigation(self):
         count = len(self._history)
         index = self._history_index()
-        self.history_bar.setVisible(count > 1)
-        self.history_position.setText(f"Brief {index + 1} of {count}")
+        self.history_position.setText(f"{index + 1:02} / {count:02}" if count else "New")
+        self.history_position.setAccessibleName(f"Brief {index + 1} of {count}")
         self.previous.setEnabled(index > 0)
         self.next.setEnabled(index < count - 1)
 
@@ -682,6 +907,7 @@ class BriefingPanel(QWidget):
         dialog.open()
 
     def _open_photo(self, asset, photo):
+        self._photo_index = next((i for i, entry in enumerate(self._photos) if entry[0] == asset), 0)
         if self._photo_dialog is not None:
             self._photo_dialog.set_photo(asset, photo)
             return
@@ -694,6 +920,14 @@ class BriefingPanel(QWidget):
         dialog.finished.connect(self._photo_closed)
         self._photo_dialog = dialog
         dialog.open()
+        self._sync_playback()
+
+    def _step_photo(self, offset):
+        if not self._photos:
+            return "No briefing photos available."
+        index = ((self._photo_index + offset) if self._photo_dialog else (0 if offset > 0 else -1)) % len(self._photos)
+        self._open_photo(*self._photos[index])
+        return f"Showing photo {index + 1} of {len(self._photos)}."
 
     def _close_photo(self):
         if self._photo_dialog is not None:
@@ -701,6 +935,7 @@ class BriefingPanel(QWidget):
 
     def _photo_closed(self):
         self._photo_dialog = None
+        self._sync_playback()
         if not self._brief_hands:
             self.stop_photo_camera()
 
@@ -752,7 +987,7 @@ class BriefingPanel(QWidget):
 
     def _enable_brief_hands(self):
         self._brief_hands = True
-        self.hands_button.setText("Disable hand controls")
+        self._fit_layout(self.width())
         self.hand_status.setText(BRIEF_HAND_CONTROLS)
 
     def _photo_motion(self, movement):
@@ -762,6 +997,8 @@ class BriefingPanel(QWidget):
         if dialog and dialog.isVisible():
             if movement.swipe[1] > 0:
                 self._close_photo()
+            elif movement.swipe[0]:
+                self._step_photo(-movement.swipe[0])
             else:
                 dialog.view.hand_motion(movement)
         elif self._brief_hands:
@@ -779,7 +1016,8 @@ class BriefingPanel(QWidget):
             return
         x, y = (max(0.0, min(1.0, (coordinate - .12) / .76)) for coordinate in movement.pointer)
         position = QPoint(round(x * (self.width()-1)), round(y * (self.height()-1)))
-        target = next((button for button in (*self._photo_tiles, self._play_button, self.previous, self.next)
+        target = next((button for button in (*self._photo_tiles, *self._topics, self._play_button, self.previous, self.next,
+                                             *self.tabs.values(), self.refresh_button, self.save_button)
                        if self._hand_hit(button, position)), None)
         self._set_hand_target(target)
         self._hand_reticle.targeted = target is not None
@@ -793,7 +1031,7 @@ class BriefingPanel(QWidget):
     def _hand_hit(self, button, position):
         if not button.isVisible() or not button.isEnabled():
             return False
-        if button in self._photo_tiles or button is self._play_button:
+        if button in self._photo_tiles or button in self._topics or button is self._play_button:
             viewport = self._scroll.viewport()
             if not viewport.rect().contains(viewport.mapFrom(self, position)):
                 return False
@@ -840,7 +1078,7 @@ class BriefingPanel(QWidget):
             worker.deleteLater()
         self._brief_hands = False
         self._hide_hand_pointer()
-        self.hands_button.setText("Enable briefing hand controls")
+        self._fit_layout(self.width())
         self.hands_button.setEnabled(True)
         if worker and worker.stop_event.is_set():
             self.hand_status.clear()
@@ -853,6 +1091,29 @@ class BriefingPanel(QWidget):
     def control(self, action, photo=1):
         if self._current is None:
             return "Open a Situation Briefing first."
+        if self._current.home and action not in {"brief-hands-on", "brief-hands-off"}:
+            return "Choose a briefing topic first."
+        if action == "save":
+            return self._save_note()
+        if action == "refresh":
+            if self._service and self._service.refresh(self._current):
+                return "Refreshing public sources and media."
+            return "There is no public lookup to refresh."
+        if action == "latest":
+            self._mode = "overview"
+            self._display(self._history[-1])
+            self._update_navigation()
+            return f"Showing {self._current.title}."
+        if action in self.tabs:
+            if action == "compare" and len(self._history) < 2:
+                return "Open a second brief to compare them."
+            self._close_photo()
+            self._mode = action
+            self._apply_view()
+            self._scroll.verticalScrollBar().setValue(0)
+            return f"Showing briefing {action}." if action != "compare" else "Showing two briefs side by side."
+        if action in {"next-photo", "previous-photo"}:
+            return self._step_photo(1 if action == "next-photo" else -1)
         if action in {"next", "previous"}:
             brief = self._browse(1 if action == "next" else -1)
             return f"Showing {brief.title}." if brief else f"There is no {action} briefing."
@@ -897,8 +1158,6 @@ class BriefingPanel(QWidget):
             self._paused = False
             self._scroll.verticalScrollBar().setValue(0)
         self.title.setText(brief.title)
-        self.status.setText(brief.status)
-        self.status.setVisible(bool(brief.status))
         if previous is None or previous.summary != brief.summary:
             _clear(self.summary_items)
             for index, highlight in enumerate(brief.summary):
@@ -908,7 +1167,7 @@ class BriefingPanel(QWidget):
         self.summary_card.setVisible(bool(brief.summary or brief.answer))
         if previous is None or previous.sources != brief.sources:
             _clear(self.source_items)
-            for source in brief.sources:
+            for i, source in enumerate(brief.sources, 1):
                 block = QWidget()
                 block.setObjectName("briefItem")
                 column = QVBoxLayout(block)
@@ -916,10 +1175,10 @@ class BriefingPanel(QWidget):
                 column.setSpacing(3)
                 link = _label(name="briefLink")
                 _link(link, source.title, source.url)
-                column.addWidget(link)
                 host = urlsplit(source.url).hostname
                 if host:
-                    column.addWidget(_label(host.removeprefix("www."), "briefDetail"))
+                    column.addWidget(_label(f"{i:02}   /   {host.removeprefix('www.')}", "briefMeta"))
+                column.addWidget(link)
                 column.addWidget(_selectable(_label(source.excerpt, "briefDetail")))
                 self.source_items.addWidget(block)
         self.sources_card.setVisible(bool(brief.sources))
@@ -942,9 +1201,11 @@ class BriefingPanel(QWidget):
                 button.clicked.connect(lambda checked, asset=asset, photo=photo: self._open_photo(asset, photo))
                 column.addWidget(button)
                 label = _label(name="briefLink")
-                _link(label, f"{len(self._photos)} · {asset.title}", asset.source)
+                _link(label, f"{len(self._photos)} · {shorten(asset.title, width=48, placeholder='…')}", asset.source)
                 column.addWidget(label)
-                column.addWidget(_label(asset.credit, "briefDetail"))
+                credit = _label(shorten(asset.credit, width=52, placeholder="…"), "briefDetail")
+                credit.setToolTip(asset.credit)
+                column.addWidget(credit)
                 column.addStretch()
                 self.photo_items.addWidget(block, 1)
         self.photos_card.setVisible(bool(self.photo_items.count()))
@@ -960,4 +1221,4 @@ class BriefingPanel(QWidget):
                 link = _label(name="briefLink")
                 _link(link, f"Source video · {asset.title}", asset.source)
                 self._clip_links.addWidget(link)
-        self._sync_playback()
+        self._apply_view()

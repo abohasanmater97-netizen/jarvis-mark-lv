@@ -6,8 +6,20 @@ import re
 BRIEFING_CONTROLS = (
     "next", "previous", "pause", "resume", "photo", "close-photo",
     "hands-on", "hands-off", "brief-hands-on", "brief-hands-off", "zoom-in", "zoom-out", "reset-photo",
+    "overview", "sources", "media", "compare", "save", "refresh", "next-photo", "previous-photo", "latest",
 )
 _PHRASES = {
+    "overview": ("briefing overview", "show the briefing overview", "back to the overview", "ارجع للموجز", "عرض الملخص"),
+    "sources": ("show briefing sources", "show the sources", "show sources", "briefing sources", "ورجيني المصادر", "اعرض المصادر"),
+    "media": ("show briefing media", "show the media", "show the photos and videos", "ورجيني الصور والفيديوهات", "اعرض الوسائط"),
+    "compare": ("compare briefs", "compare briefings", "compare the briefings", "compare with the previous brief",
+                "compare the last two briefs", "قارن الموجزين", "قارن الملخصين"),
+    "refresh": ("refresh briefing", "refresh this brief", "refresh the briefing", "update this briefing", "حدث الموجز", "حدّث الموجز"),
+    "save": ("save this brief", "save this briefing", "save the briefing", "save briefing to notes",
+             "save this briefing to notes", "احفظ الموجز", "احفظ الملخص", "احفظ الموجز بالملاحظات"),
+    "latest": ("latest brief", "go to latest briefing", "latest briefing", "آخر موجز"),
+    "next-photo": ("next photo", "next picture", "next image", "الصورة التالية", "الصورة اللي بعدها"),
+    "previous-photo": ("previous photo", "previous picture", "previous image", "الصورة السابقة", "الصورة اللي قبلها"),
     "next": ("next brief", "next briefing", "الموجز التالي", "الملخص التالي"),
     "previous": ("previous brief", "previous briefing", "last brief", "الموجز السابق", "الملخص السابق"),
     "pause": ("pause videos", "pause the videos", "pause briefing videos", "pause the briefing videos",
@@ -24,8 +36,10 @@ _PHRASES = {
     "zoom-in": ("zoom in on the photo", "zoom in on the image", "كبر الصورة", "كبّر الصورة"),
     "zoom-out": ("zoom out on the photo", "zoom out on the image", "صغر الصورة", "صغّر الصورة"),
     "reset-photo": ("reset photo zoom", "reset the photo zoom", "رجع الصورة لحجمها"),
-    "brief-hands-on": ("enable briefing hand controls", "turn on briefing hand controls", "enable hand controls for the briefing"),
-    "brief-hands-off": ("disable briefing hand controls", "turn off briefing hand controls", "disable hand controls for the briefing"),
+    "brief-hands-on": ("enable briefing hand controls", "turn on briefing hand controls", "enable hand controls for the briefing",
+                       "شغل التحكم بالموجز بالإيد", "شغل التحكم باليد"),
+    "brief-hands-off": ("disable briefing hand controls", "turn off briefing hand controls", "disable hand controls for the briefing",
+                        "وقف التحكم بالموجز بالإيد", "وقف التحكم باليد"),
 }
 _CONTROL_PHRASES = {phrase: action for action, phrases in _PHRASES.items() for phrase in phrases}
 _PHOTO_NUMBER = {"first": 1, "one": 1, "second": 2, "two": 2}
@@ -71,7 +85,7 @@ def visual_briefing(parameters, player=None):
     topic = str(parameters.get("topic") or "").strip()
     summary = str(parameters.get("summary") or "").strip()
     if not topic:
-        return "Give me a topic for the situation briefing."
+        return "Opening the situation briefing." if service.open_panel() else "The briefing panel is unavailable."
     if service.present(topic, summary, manual=True):
         return f"Opening the visual briefing for {topic[:100]}."
     return "The visual briefing could not open."
@@ -83,6 +97,9 @@ TOOL = {
         "Control the central visual briefing. For an explicitly requested visual briefing, use the user's public "
         "topic and optionally a short grounded answer. The panel looks up sources, images and playable media itself. "
         "Use next or previous for briefing history, pause or resume for the briefing's video previews, "
+        "latest for the newest brief, overview, media or sources to focus, compare for adjacent briefs, "
+        "refresh to repeat the public lookup, save only when explicitly asked to save this brief to local notes, "
+        "next-photo and previous-photo to browse photos, "
         "photo with a one-based photo number to enlarge a briefing image, and close-photo to close it. "
         "Use brief-hands-on or brief-hands-off for hands-free dashboard navigation, hands-on or hands-off for "
         "photo camera controls, and zoom-in, zoom-out or reset-photo for the enlarged image. "
