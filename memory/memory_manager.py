@@ -1,7 +1,10 @@
 import json
+import os
+import tempfile
+from functools import wraps
 import re
 from datetime import datetime
-from threading import Lock
+from threading import RLock
 from pathlib import Path
 import sys
 
@@ -14,30 +17,10 @@ def get_base_dir() -> Path:
 
 BASE_DIR         = get_base_dir()
 MEMORY_PATH      = BASE_DIR / "memory" / "long_term.json"
-_lock            = Lock()
+_lock            = RLock()
 MAX_VALUE_LENGTH = 380
 
-# ── Why there are two very different numbers here ────────────────────────────
-#
-# There used to be one: MEMORY_MAX_CHARS = 2200, applied to the whole store. It
-# was a *storage* limit, and it existed only because the entire memory was
-# pasted into the system prompt on every connect — so growing the memory grew
-# every single request. When it filled, _trim_to_limit() deleted the oldest
-# entries and printed one line to a console nobody reads. A memory described as
-# "deeply remembers projects, preferences and personal context" was in practice
-# two pages long, and quietly forgot your sister's name after a few weeks.
-#
-# Storage and prompt budget are now separate concerns:
-#
-#   MEMORY_MAX_CHARS  — a runaway guard, not a feature limit. Nothing normal
-#                       reaches it; a bug writing in a loop does.
-#   PROMPT_CORE_CHARS — what actually rides in the system prompt every session.
-#                       Smaller than the old whole-memory dump, so sessions
-#                       start *faster* than before, not slower.
-#
-# Everything above the core stays on disk and is fetched on demand by the
-# recall_memory tool — see search_memory() and format_memory_for_prompt().
-MEMORY_MAX_CHARS  = 200_000
+# Storage is independent of the context window. A full prompt never evicts facts.
 PROMPT_CORE_CHARS = 900
 PROMPT_INDEX_CHARS = 420
 # Most entries any one category may contribute to the core block, so a person
@@ -54,77 +37,57 @@ def _empty_memory() -> dict:
         "notes":         {},
     }
 
-def load_memory() -> dict:
-    if not MEMORY_PATH.exists():
+def _locked(fn):
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        with _lock:
+            return fn(*args, **kwargs)
+    return wrapped
+
+
+def _read():
+    try:
+        raw = MEMORY_PATH.read_text(encoding="utf-8")
+    except FileNotFoundError:
         return _empty_memory()
-    with _lock:
-        try:
-            data = json.loads(MEMORY_PATH.read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                base = _empty_memory()
-                for key in base:
-                    if key not in data:
-                        data[key] = {}
-                return data
-            return _empty_memory()
-        except Exception as e:
-            print(f"[Memory] ⚠️ Load error: {e}")
-            return _empty_memory()
-
-def _all_entries(memory: dict) -> list[tuple]:
-    entries = []
-    for cat, items in memory.items():
-        if not isinstance(items, dict):
-            continue
-        for key, entry in items.items():
-            if isinstance(entry, dict) and "value" in entry:
-                entries.append((cat, key, entry))
-    return entries
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError("Invalid profile format")
+    return _empty_memory() | data
 
 
-# Set by main.py so a trim can reach the activity log. Deleting something a
-# person told you and mentioning it only on stdout is how a memory loses trust.
-_trim_notifier = None
+@_locked
+def load_memory() -> dict:
+    try:
+        return _read()
+    except (OSError, ValueError) as exc:
+        # A read failure must never authorize a later write of an empty profile.
+        print(f"[Memory] Cannot read profile ({type(exc).__name__}).")
+        return _empty_memory()
 
 
-def set_trim_notifier(fn) -> None:
-    """Register a callable(str) that surfaces trims to the user."""
-    global _trim_notifier
-    _trim_notifier = fn
-
-
-def _trim_to_limit(memory: dict) -> dict:
-    if len(json.dumps(memory, ensure_ascii=False)) <= MEMORY_MAX_CHARS:
-        return memory
-    entries = _all_entries(memory)
-    entries.sort(key=lambda t: t[2].get("updated", "0000-00-00"))
-    dropped = []
-    for cat, key, _ in entries:
-        if len(json.dumps(memory, ensure_ascii=False)) <= MEMORY_MAX_CHARS:
-            break
-        del memory[cat][key]
-        dropped.append(f"{cat}/{key}")
-        print(f"[Memory] 🗑️  Trimmed {cat}/{key}")
-    if dropped and _trim_notifier:
-        try:
-            _trim_notifier(
-                f"SYS: Memory full — forgot {len(dropped)} oldest entries "
-                f"({', '.join(dropped[:3])}{'…' if len(dropped) > 3 else ''})"
-            )
-        except Exception:
-            pass
-    return memory
-
+@_locked
 def save_memory(memory: dict) -> None:
     if not isinstance(memory, dict):
-        return
-    memory = _trim_to_limit(memory)
+        raise ValueError("Invalid profile format")
     MEMORY_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with _lock:
-        MEMORY_PATH.write_text(
-            json.dumps(memory, indent=2, ensure_ascii=False),
-            encoding="utf-8",
-        )
+    tmp = tempfile.NamedTemporaryFile(dir=MEMORY_PATH.parent, prefix=".profile-", delete=False,
+                                      mode="w", encoding="utf-8")
+    try:
+        with tmp:
+            json.dump(memory, tmp, indent=2, ensure_ascii=False)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+        os.replace(tmp.name, MEMORY_PATH)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
+
+
+@_locked
+def save_monitors(monitors: dict) -> None:
+    memory = _read()
+    memory["monitors"] = monitors
+    save_memory(memory)
 
 
 def _truncate_value(val: str) -> str:
@@ -148,7 +111,7 @@ def _recursive_update(target: dict, updates: dict) -> bool:
                 changed = True
         else:
             new_val  = _truncate_value(str(value["value"] if isinstance(value, dict) else value))
-            entry    = {"value": new_val, "updated": datetime.now().strftime("%Y-%m-%d")}
+            entry = {"value": new_val, "updated": datetime.now().isoformat(timespec="seconds")}
             existing = target.get(key, {})
             if not isinstance(existing, dict) or existing.get("value") != new_val:
                 target[key] = entry
@@ -156,13 +119,13 @@ def _recursive_update(target: dict, updates: dict) -> bool:
     return changed
 
 
+@_locked
 def update_memory(memory_update: dict) -> dict:
     if not isinstance(memory_update, dict) or not memory_update:
         return load_memory()
-    memory = load_memory()
+    memory = _read()
     if _recursive_update(memory, memory_update):
         save_memory(memory)
-        print(f"[Memory] 💾 Saved: {list(memory_update.keys())}")
     return memory
 
 def _entry_value(entry) -> str:
@@ -185,6 +148,7 @@ _CATEGORY_LABELS = {
     "relationships": "People in their life",
     "wishes":        "Wishes / plans",
     "notes":         "Notes",
+    "hobbies":       "Hobbies",
 }
 
 _IDENTITY_FIELDS = ["name", "age", "birthday", "city", "job",
@@ -357,7 +321,7 @@ def search_memory(query: str, limit: int = 8) -> str:
 
     rows: list[tuple[int, str, str, str]] = []
     for cat, items in memory.items():
-        if not isinstance(items, dict):
+        if cat == "monitors" or not isinstance(items, dict):
             continue                     # skip 'sessions', which is a list
         for key, entry in items.items():
             val = _entry_value(entry)
@@ -409,8 +373,9 @@ def remember(key: str, value: str, category: str = "notes") -> str:
     return f"Remembered: {category}/{key} = {value}"
 
 
+@_locked
 def forget(key: str, category: str = "notes") -> str:
-    memory = load_memory()
+    memory = _read()
     cat    = memory.get(category, {})
     if key in cat:
         del cat[key]
@@ -428,12 +393,13 @@ forget_memory = forget
 _SESSION_MAX = 3   # safety cap — in practice 0-1 entries after pop
 
 
+@_locked
 def save_session_summary(summary: str, language: str = "") -> None:
     """Append a 1-2 sentence session summary to long_term.json['sessions']."""
     summary = (summary or "").strip()
     if not summary:
         return
-    memory   = load_memory()
+    memory = _read()
     sessions = memory.get("sessions", [])
     if not isinstance(sessions, list):
         sessions = []
@@ -445,35 +411,20 @@ def save_session_summary(summary: str, language: str = "") -> None:
         entry["language"] = language
     sessions.append(entry)
     memory["sessions"] = sessions[-_SESSION_MAX:]
-    with _lock:
-        MEMORY_PATH.parent.mkdir(parents=True, exist_ok=True)
-        MEMORY_PATH.write_text(
-            json.dumps(memory, indent=2, ensure_ascii=False),
-            encoding="utf-8",
-        )
-    print(f"[Memory] 📝 Session saved ({entry['date']}): {summary[:60]}…")
+    save_memory(memory)
 
 
+@_locked
 def pop_last_session() -> dict | None:
-    """
-    Return AND remove the most recent session entry.
-    Calling this consumes the entry so it is never repeated in future briefings.
-    """
-    with _lock:
-        if not MEMORY_PATH.exists():
+    """Consume the most recent briefing without removing other saved facts."""
+    try:
+        memory = _read()
+        sessions = memory.get("sessions", [])
+        if not isinstance(sessions, list) or not sessions:
             return None
-        try:
-            memory   = json.loads(MEMORY_PATH.read_text(encoding="utf-8"))
-            sessions = memory.get("sessions", [])
-            if not isinstance(sessions, list) or not sessions:
-                return None
-            entry = sessions.pop()          # remove the last entry
-            memory["sessions"] = sessions
-            MEMORY_PATH.write_text(
-                json.dumps(memory, indent=2, ensure_ascii=False),
-                encoding="utf-8",
-            )
-            return entry
-        except Exception as e:
-            print(f"[Memory] ⚠️ pop_last_session error: {e}")
-            return None
+        entry = sessions.pop()
+        save_memory(memory)
+        return entry
+    except (OSError, ValueError) as exc:
+        print(f"[Memory] Could not read briefing ({type(exc).__name__}).")
+        return None

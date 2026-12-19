@@ -384,9 +384,10 @@
           title.textContent = `#${job.id} · ${job.title} · ${job.state}`;
           card.append(title);
           const detail = document.createElement('p');
-          detail.textContent = job.approval || (job.kind === 'reminder' ? job.due : `${job.done}/${job.total} steps · ${job.due}`);
+          detail.textContent = job.approval || (['reminder','todo'].includes(job.kind) ? job.due : `${job.done}/${job.total} steps · ${job.due}`);
           card.append(detail);
-          const choices = job.approval ? ['approve', 'decline'] : ['queued', 'running'].includes(job.state) ? ['cancel'] : [];
+          const choices = job.approval ? ['approve', 'decline'] : job.state === 'to do' ? ['done', 'cancel'] :
+            ['queued', 'preparing', 'running', 'awaiting prompt'].includes(job.state) ? ['cancel'] : [];
           for (const decision of choices) {
             const button = document.createElement('button');
             button.className = 'btn btn-wake';

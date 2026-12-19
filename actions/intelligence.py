@@ -152,14 +152,17 @@ def intelligence(parameters, player=None):
             result = _workshop(parameters)
         elif mode == "predict":
             rows = project_jobs.jobs(30)
-            queued = sorted((job for job in rows if job["state"] == "queued"), key=lambda job: job["due_timestamp"])
+            queued = [job for job in rows if job["state"] in {"queued", "preparing", "running"}]
+            todos = [f"#{job['id']} · {job['title']}" for job in rows if job["state"] == "to do"]
+            drafts = [f"#{job['id']} · {job['title']} · {job['due']}" for job in rows if job["state"] == "awaiting prompt"]
             upcoming = [f"#{job['id']} · {job['title']} · {job['due']}" for job in queued]
             decisions = [f"#{job['id']} · {job['approval']}" for job in rows if job["approval"]]
             checks = [f"#{job['id']} · {job['title']}" for job in rows if job["state"] in {"failed", "expired"}]
             events = [f"{title} · {local_organizer.local_date(start).strftime('%d %b %H:%M')}"
                       for _, title, _, start, _ in local_organizer.list_entries("event", upcoming=True, limit=5)]
             sections = [heading+"\n"+"\n".join(items[:8]) for heading, items in [
-                ("Decisions to make", decisions), ("Upcoming jobs and reminders", upcoming),
+                ("Decisions to make", decisions), ("Waiting for a message", drafts),
+                ("Upcoming jobs and reminders", upcoming), ("To do", todos),
                 ("Upcoming calendar items", events), ("Jobs to review", checks),
             ] if items]
             if decisions:

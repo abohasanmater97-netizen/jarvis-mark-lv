@@ -18,7 +18,8 @@ Maintained by [@abohasanmater97-netizen](https://github.com/abohasanmater97-neti
 | **Camera gestures** | Say “Enable briefing hand controls.” Swipe between briefs, point and pinch to open a photo, or use both hands to zoom. |
 | **Screen and document help** | Ask JARVIS to look at your displays or index a local document for later questions. |
 | **Phone controls** | Pair the phone dashboard to command the PC, or name an authorized Android device and say “Mirror my old phone.” |
-| **Project jobs and reminders** | Say “Show my jobs” to see local reviews, test and build jobs, reminders, and pending approvals. |
+| **Personal memory** | Say “Remember that I learn best with diagrams” or “What do you remember about me?” Review and correct saved details in English or Arabic. |
+| **Tasks and reminders** | Say “Remember to revise physics”, then “Remind me about that tomorrow at 6 pm”. Ask “What did I ask you to do yesterday?” to check saved work and its status. |
 
 ## Situation Briefing
 

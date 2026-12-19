@@ -777,7 +777,7 @@ class DashboardServer:
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
             from core import project_jobs
 
-            return {"jobs": await asyncio.to_thread(project_jobs.jobs)}
+            return {"jobs": await asyncio.to_thread(project_jobs.jobs, limit=100)}
 
         @app.post("/api/jobs/{ident}/decision")
         async def decide_job(ident: int, req: Request):
@@ -787,9 +787,9 @@ class DashboardServer:
                 payload = await req.json()
                 decision = payload["decision"]
             except (ValueError, KeyError, TypeError):
-                return JSONResponse({"error": "Choose approve, decline or cancel."}, status_code=400)
-            if decision not in ("approve", "decline", "cancel"):
-                return JSONResponse({"error": "Choose approve, decline or cancel."}, status_code=400)
+                return JSONResponse({"error": "Choose approve, decline, done or cancel."}, status_code=400)
+            if decision not in ("approve", "decline", "cancel", "done"):
+                return JSONResponse({"error": "Choose approve, decline, done or cancel."}, status_code=400)
             from core import project_jobs
 
             if not await asyncio.to_thread(project_jobs.decide, ident, decision):

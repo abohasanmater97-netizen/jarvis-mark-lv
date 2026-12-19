@@ -66,6 +66,23 @@ Say **“Android devices”** to see connected devices. Name each one, for examp
 
 ### Projects, phone controls and devices
 
+### Personal memory and tasks
+
+| Say or type | Result |
+| --- | --- |
+| “My favourite subject is physics” then “Actually, my favourite subject is maths” | Updates one profile entry. Check it with “What's my favourite subject?” or “شو مادتي المفضلة؟” |
+| “What do you remember about me?” or `/profile` | Lists saved facts. Use “Forget my favourite subject” or the memory panel to remove an entry. |
+| “What did we talk about yesterday?” or `/recall telescope` | Searches recorded exchanges by day or topic. |
+| “Remember to revise physics” | Saves an untimed to-do with a number. It can't run an app or send a message. |
+| “Remind me about that in 20 minutes” | Sets an alert for the single recent to-do if it was the last task saved within ten minutes. Otherwise use the number, as in “Remind me about task 3 tomorrow at 6 pm”. |
+| “ذكرني بكرا الساعة ٨ الصبح أدرس” | Saves an alert for 8 am tomorrow in local time. |
+| “Show my tasks”, “What's due tomorrow?” or “What did I ask you to do yesterday?” | Lists open work, work due tomorrow, or work submitted yesterday. Older jobs without a recorded submission date remain available in `/jobs`. |
+| “Mark task 3 done” or **Done** in the paired phone's Jobs panel | Completes an untimed to-do. Scheduled actions report their own results. |
+
+Check the job number, time and status in the activity log. A draft needs the missing message. A voice reply without a saved job receipt does not guarantee scheduling. Leave JARVIS running for its alerts. It checks saved tasks when reopened and reports expired work. A reminder being delivered means the alert ran, not that the person completed the work.
+
+The profile and searchable turns live under `memory/`. Removing a profile entry does not erase separate conversation history, notes or summaries. Local models use relevant saved facts. Gemini Live receives profile context when enabled and can request saved details through tools. Avoid dictating passwords or keys.
+
 Say **“Show my jobs”** or use `/jobs`. To start a local review, say **“Run an overnight project job for Mark-LV-main and review the code”**. A job can review source, prepare a plan, run a project's existing Python or npm tests and builds, and pause for an owner decision. Use `/job <number>` for its report. JARVIS checkpoints finished steps, and an interrupted test or build waits for a decision before restarting.
 
 Say **“At 11 am open ChatGPT and send this message: Review my project plan.”** JARVIS saves the exact prompt and local date/time in the jobs database immediately. If you omit the message, it saves a draft and supplies a job number. Say **“Message for job 4: Review my project plan”** using the number it gave you. The worker keeps Windows awake for queued work while JARVIS is running, including before the due time. AI prompts prepare a blank Chrome app window in your normal personal profile up to 40 seconds ahead, then enter and submit the message when the scheduled time arrives. Keep Windows signed in and unlocked for desktop automation. A locked desktop delays prompt jobs until unlock or expiry. If the send outcome is uncertain, check the job report and conversation before retrying.

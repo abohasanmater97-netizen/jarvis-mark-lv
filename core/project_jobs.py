@@ -11,9 +11,10 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from contextlib import closing
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -26,6 +27,9 @@ SKIP = {".git", ".venv", "venv", "node_modules", "__pycache__", ".idea", "dist",
 SOURCE = {".py", ".js", ".ts", ".tsx", ".jsx", ".rs", ".go", ".cs", ".java", ".cpp", ".c"}
 
 
+_schema_lock = threading.Lock()
+
+
 def _connect():
     db = local_organizer._connect()
     db.row_factory = sqlite3.Row
@@ -34,9 +38,16 @@ def _connect():
             id INTEGER PRIMARY KEY, title TEXT NOT NULL, kind TEXT NOT NULL, project TEXT NOT NULL,
             plan TEXT NOT NULL, state TEXT NOT NULL, next_step INTEGER NOT NULL DEFAULT 0,
             due REAL NOT NULL, deadline REAL NOT NULL, results TEXT NOT NULL DEFAULT '[]',
-            notified INTEGER NOT NULL DEFAULT 0, updated REAL NOT NULL
+            notified INTEGER NOT NULL DEFAULT 0, updated REAL NOT NULL, created REAL
         )
     """)
+    # An older job's last update is not necessarily its submission date.
+    with _schema_lock:
+        if not any(col[1] == "created" for col in db.execute("PRAGMA table_info(project_jobs)")):
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                if not any(col[1] == "created" for col in db.execute("PRAGMA table_info(project_jobs)")):
+                    db.execute("ALTER TABLE project_jobs ADD COLUMN created REAL")
     return db
 
 
@@ -98,7 +109,11 @@ def create(kind, title, *, project="", steps=None, when="", until="", detail="",
     deadline = _timestamp(until, due + (12 * 3600 if kind == "project" else 900 if kind == "meeting" else 86400))
     if deadline <= max(due, now) or deadline - due > 7 * 86400:
         raise ValueError("The deadline must be after the start and within seven days.")
-    title = " ".join(str(title or "").split())[:140]
+    title = " ".join(str(title or "").split())
+    if kind in {"todo", "reminder"} and len(title) > 500:
+        raise ValueError("Please shorten the task to 500 characters or split it into smaller tasks.")
+    if kind not in {"todo", "reminder"}:
+        title = title[:140]
     project = project or ""
     if kind == "project":
         project = str(resolve_project(project))
@@ -126,6 +141,10 @@ def create(kind, title, *, project="", steps=None, when="", until="", detail="",
             if not 1 <= duration <= 240:
                 raise ValueError("Choose a meeting duration from one to 240 minutes.")
             plan[0].update(guest=True, duration=duration)
+    elif kind == "todo":
+        if not title or when or until:
+            raise ValueError("Give a task without a time, or use a timed reminder.")
+        plan = [{"kind": "todo", "detail": title}]
     elif kind == "reminder":
         if not title or not when:
             raise ValueError("Give a reminder and a date and time.")
@@ -159,13 +178,51 @@ def create(kind, title, *, project="", steps=None, when="", until="", detail="",
             raise ValueError("Choose a named routine or installed application.")
     else:
         raise ValueError("Unknown job type.")
+    state = "to do" if kind == "todo" else "awaiting prompt" if kind == "prompt" and draft else "queued"
+    encoded = json.dumps(plan, ensure_ascii=False)
     with closing(_connect()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        # A repeated transcript or tool call should only queue one copy.
+        if kind == "todo" or when:
+            duplicate = db.execute(
+                "SELECT id FROM project_jobs WHERE kind=? AND project=? AND plan=? AND state=? "
+                "AND (kind='todo' OR (due=? AND deadline=?)) LIMIT 1",
+                (kind, project, encoded, state, due, deadline),
+            ).fetchone()
+            if duplicate:
+                return duplicate["id"]
         row = db.execute(
-            "INSERT INTO project_jobs (title, kind, project, plan, state, due, deadline, updated) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (title, kind, project, json.dumps(plan, ensure_ascii=False), "awaiting prompt" if kind == "prompt" and draft else "queued", due, deadline, now),
+            "INSERT INTO project_jobs (title, kind, project, plan, state, due, deadline, updated, created) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (title, kind, project, encoded, state, due, deadline, now, now),
         )
         return int(row.lastrowid)
+
+
+def set_reminder(ident, when, *, recent=False):
+    """Attach or move an alert. A task title can never become executable code."""
+    due = _timestamp(when, 0)
+    with closing(_connect()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        if recent:
+            candidates = db.execute("SELECT id FROM project_jobs WHERE state='to do' AND created>=? "
+                                    "ORDER BY id DESC LIMIT 2", (time.time()-600,)).fetchall()
+            if len(candidates) != 1 or candidates[0]["id"] != db.execute("SELECT max(id) FROM project_jobs").fetchone()[0]:
+                raise ValueError("Which task? Say 'Remind me about task 3 at 6 pm' using the number in /jobs.")
+            ident = candidates[0]["id"]
+        row = db.execute("SELECT * FROM project_jobs WHERE id=? AND "
+                         "((kind='todo' AND state='to do') OR (kind='reminder' AND state='queued'))",
+                         (ident,)).fetchone()
+        if not row:
+            raise ValueError("Choose an open to-do or a queued reminder by number.")
+        now = time.time()
+        if due <= now:
+            raise ValueError("Choose a future date and time.")
+        plan = json.dumps([{"kind": "reminder", "detail": row["title"]}], ensure_ascii=False)
+        db.execute("UPDATE project_jobs SET kind='reminder', plan=?, state='queued', due=?, deadline=?, "
+                   "updated=?, notified=0, results=? WHERE id=?",
+                   (plan, due, due + 86400, now, _result(row, f"Reminder set for {_fmt(due)}."), ident))
+    return ident, row["title"], _fmt(due)
 
 
 def fill_prompt(ident, prompt):
@@ -184,13 +241,52 @@ def fill_prompt(ident, prompt):
 
 
 def _fmt(timestamp):
-    return datetime.fromtimestamp(timestamp).astimezone().strftime("%d %b %Y at %H:%M:%S %Z")
+    return datetime.fromtimestamp(timestamp, timezone.utc).astimezone().strftime("%d %b %Y at %H:%M:%S %Z")
 
 
-def jobs(limit=20):
+def job(ident):
     with closing(_connect()) as db:
-        rows = db.execute("SELECT * FROM project_jobs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
-        return [public(row) for row in rows]
+        row = db.execute("SELECT * FROM project_jobs WHERE id=?", (ident,)).fetchone()
+        return public(row) if row else None
+
+
+def jobs(limit=20, *, scope="all", kind="", day="", query=""):
+    """Filter before applying the limit so recent history cannot hide active work."""
+    filters, args = [], []
+    active = "state NOT IN ('completed','failed','expired','cancelled')"
+    order = f"({active}) DESC, CASE WHEN {active} THEN (kind='todo') END, CASE WHEN {active} THEN due END, id DESC"
+    if scope == "open":
+        filters.append(active)
+    elif scope in {"created", "latest"}:
+        order = "id DESC"
+    elif scope == "updated":
+        order = "updated DESC"
+    elif scope == "attention":
+        filters.append("state IN ('expired','failed','awaiting approval','awaiting prompt')")
+        order = "updated DESC"
+    if kind in {"todo", "reminder", "project", "workflow", "prompt", "meeting"}:
+        filters.append("kind=?")
+        args.append(kind)
+    if day in {"today", "yesterday", "tomorrow", "last night"}:
+        start = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        start += timedelta(days={"today": 0, "tomorrow": 1, "yesterday": -1, "last night": -1}[day])
+        if day == "last night":
+            start += timedelta(hours=18)
+        end = start + timedelta(hours=18 if day == "last night" else 24)
+        column = "created" if scope == "created" else "updated" if scope == "updated" else "due"
+        if column == "due":
+            filters.append("kind!='todo'")
+        filters.append(f"{column}>=? AND {column}<?")
+        args.extend([start.timestamp(), end.timestamp()])
+    if query:
+        filters.append("instr(lower(title),lower(?))>0")
+        args.append(query)
+    where = " WHERE " + " AND ".join(filters) if filters else ""
+    if scope == "latest":
+        limit = 1
+    with closing(_connect()) as db:
+        return [public(row) for row in db.execute(
+            f"SELECT * FROM project_jobs{where} ORDER BY {order} LIMIT ?", [*args, limit])]
 
 
 def public(row):
@@ -203,8 +299,10 @@ def public(row):
                     if plan[step]["kind"] != "approval" else plan[step]["detail"] or "Continue the project job?")
     return {
         "id": row["id"], "title": row["title"], "kind": row["kind"], "state": row["state"],
-        "done": step, "total": len(plan), "due": _fmt(row["due"]), "due_timestamp": row["due"],
-        "deadline": _fmt(row["deadline"]),
+        "done": step, "total": len(plan), "due": "No time set" if row["kind"] == "todo" else _fmt(row["due"]),
+        "due_timestamp": None if row["kind"] == "todo" else row["due"],
+        "created": _fmt(row["created"]) if row["created"] is not None else "",
+        "deadline": "" if row["kind"] == "todo" else _fmt(row["deadline"]),
         "approval": approval, "latest": results[-1]["summary"] if results else "",
     }
 
@@ -216,7 +314,11 @@ def report(ident):
         return None
     results = json.loads(row["results"])
     heading = f"#{row['id']} · {row['title']} · {row['state'].title()}"
-    lines = [heading, f"Scheduled {_fmt(row['due'])} · Deadline {_fmt(row['deadline'])}"]
+    lines = [heading]
+    if row["created"] is not None:
+        lines.append(f"Saved {_fmt(row['created'])}")
+    lines.append("No time set" if row["kind"] == "todo" else
+                 f"Scheduled {_fmt(row['due'])} · Deadline {_fmt(row['deadline'])}")
     lines.extend(f"{n}. {item['summary']}" for n, item in enumerate(results, 1))
     if public(row)["approval"]:
         lines.append(public(row)["approval"])
@@ -233,14 +335,18 @@ def _result(row, summary):
 
 
 def decide(ident, decision):
-    if decision not in {"approve", "decline", "cancel"}:
+    if decision not in {"approve", "decline", "cancel", "done"}:
         return False
     with closing(_connect()) as db, db:
         db.execute("BEGIN IMMEDIATE")
         row = db.execute("SELECT * FROM project_jobs WHERE id=?", (ident,)).fetchone()
         if row is None or row["state"] in TERMINAL:
             return False
-        if decision == "cancel":
+        if decision == "done":
+            if row["kind"] != "todo" or row["state"] != "to do":
+                return False
+            state, step, note = "completed", 1, "Marked done by the owner."
+        elif decision == "cancel":
             state, step, note = "cancelled", row["next_step"], "Cancelled by the owner."
         else:
             if row["state"] != "awaiting approval" or time.time() >= row["deadline"]:
