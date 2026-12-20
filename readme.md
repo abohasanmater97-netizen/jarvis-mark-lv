@@ -13,6 +13,8 @@ Maintained by [@abohasanmater97-netizen](https://github.com/abohasanmater97-neti
 | Feature | Try it |
 | --- | --- |
 | **Voice and Windows controls** | Say “Open Calculator.” Talk through your laptop microphone or type in the command box. Wake by name or double clap when enabled. |
+| **Browser shortcuts** | “Open Google Drive in my school profile”, “Open Instagram DMs” or “Search GitHub for hand tracking”. |
+| **Music and connections** | “What's playing?”, “Next track”, “Pause music” or “Wi-Fi and Bluetooth status”. |
 | **Situation Briefing** | Ask “What causes the northern lights?” to see answer highlights, sources, images, and media when available. |
 | **Interactive 3D** | Say “Create a 3D model of a desk lamp with a curved stem” to build a custom model. Try `/3d human-hand`, `/3d cpu`, or `/globe London` for ready-made views. |
 | **Camera gestures** | Say “Enable briefing hand controls.” Swipe between briefs, point and pinch to open a photo, or use both hands to zoom. |
@@ -20,6 +22,21 @@ Maintained by [@abohasanmater97-netizen](https://github.com/abohasanmater97-neti
 | **Phone controls** | Pair the phone dashboard to command the PC, or name an authorized Android device and say “Mirror my old phone.” |
 | **Personal memory** | Say “Remember that I learn best with diagrams” or “What do you remember about me?” Review and correct saved details in English or Arabic. |
 | **Tasks and reminders** | Say “Remember to revise physics”, then “Remind me about that tomorrow at 6 pm”. Ask “What did I ask you to do yesterday?” to check saved work and its status. |
+
+## Windows shortcuts
+
+These phrases run directly from text or local voice without an extra model call. For Windows media and radio access, install the optional packages in `requirements-personal.txt`.
+
+| Command | What happens |
+| --- | --- |
+| `/chrome` · `/chrome Profile 1` | Show local profile names on the dashboard or open an exact Chrome profile. Use a directory name if two profiles share a name. |
+| `/site drive in school` · `/site youtube in profile Alex` | Open a tab in an existing Chrome profile. The school and personal aliases use local settings. An unmatched profile stops the action. |
+| `/site instagram inbox` · `/site facebook marketplace` | Open a page in the default browser. Add `in profile Alex` to choose Chrome instead. |
+| `/site amazon USB microphone` · `/site amazon us USB microphone` | Search Amazon UK or US. GitHub, YouTube, Instagram and Facebook Marketplace searches also work. These shortcuts only open results. |
+| `/media` · `/media pause` · `/media play` · `/media next` · `/media previous` · `/media stop` | Read or control the active Windows media session. Supported actions depend on the player. “Pause videos” still controls Situation Briefing. |
+| `/radio` · `/radio wifi on` · `/radio bluetooth off` | Check radio states or request a change. Confirm changes on the dashboard. Windows may restrict access. |
+
+Arabic examples include “افتح جوجل درايف بحساب المدرسة”, “ابحث في أمازون عن سماعة”, “الأغنية التالية” and “حالة الواي فاي”.
 
 ## Situation Briefing
 
@@ -56,6 +73,8 @@ The first local speech session downloads the Whisper voice recognition model. Wh
 - **Phone and account features** require pairing or authorization on each computer. The [Windows guide](docs/windows-guide.md) covers Android, the phone dashboard, messaging, calls, and email.
 
 ## License and credits
+
+Chrome profile discovery and web shortcuts adapt [ULTRON's web productivity code](https://github.com/ayush-cyber2007/ULTRON-AI-OS-Agent/blob/c7b3ed64e48dbe93658c90769cffa5e37e00e3c6/ultron/tools/web_productivity.py) by Ayush Agarwal under the [MIT license](docs/third-party/ULTRON-MIT.txt). Its Windows radio and media tools inspired the native Python WinRT integrations.
 
 This Windows build adapts [MARK LV by FatihMakes](https://github.com/FatihMakes/Mark-LV). It is shared for non-commercial use under [CC BY-NC 4.0](LICENSE). See the [third-party asset notices](docs/windows-guide.md#asset-credits) for additional licenses.
 

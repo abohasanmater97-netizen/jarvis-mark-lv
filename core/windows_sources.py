@@ -29,14 +29,17 @@ def open_page(source, config):
     return open_in_profile(url, str(config.get(setting, "")))
 
 
-def open_in_profile(url, profile, *, require_profile=False):
+def open_in_profile(url, profile, *, require_profile=False, app_window=True):
     paths = [Path(os.environ[key]) / "Google" / "Chrome" / "Application" / "chrome.exe"
              for key in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA") if os.environ.get(key)]
     executable = next((path for path in paths if path.is_file()), None)
     if profile and executable and re.fullmatch(r"Default|Profile [0-9]+", profile):
         # Use Chrome's ordinary app window and the existing profile, keeping a
         # dedicated page open for the on-device watcher. No debugging port.
-        subprocess.Popen([str(executable), f"--profile-directory={profile}", f"--app={url}"])
+        cmd = [str(executable), f"--profile-directory={profile}"]
+        if url:
+            cmd.append(f"--app={url}" if app_window else url)
+        subprocess.Popen(cmd)
         return True
     return False if require_profile else webbrowser.open(url)
 

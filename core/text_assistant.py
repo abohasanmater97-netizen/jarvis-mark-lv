@@ -4,7 +4,10 @@ import json
 import re
 from urllib.parse import urlsplit
 
+from actions.media_control import COMMANDS as MEDIA_COMMANDS
 from actions.visual_briefing import BRIEFING_CONTROLS, briefing_control
+from actions.windows_radio import radio_command
+from core.browser_shortcuts import parse_site, shortcut_command
 from core import conversation_recall, llm_client, personal_memory, speech_profiles
 from core.scheduled_requests import prompt_request
 from core.task_requests import task_request
@@ -19,7 +22,7 @@ TOOLS = {
     "organizer", "windows_integration", "convert_units", "desktop_control",
     "cad_workshop", "bench_inventory", "message_draft", "schematic", "clap_wake",
     "routine", "action_activity", "screen_watch", "project_job", "device_hub", "intelligence", "live_traffic",
-    "assistant_health", "visual_briefing", "android_phone",
+    "assistant_health", "visual_briefing", "android_phone", "browser_shortcut", "windows_radio", "media_control",
 }
 
 SYSTEM = (
@@ -39,6 +42,9 @@ SYSTEM = (
 )
 
 INTENTS = {
+    "media_control": r"\b(song|track|music|playback|playing)\b|موسيقى|أغنية",
+    "browser_shortcut": r"\b(chrome profile|instagram|facebook|messenger|amazon|github|marketplace)\b|انستغرام|أمازون|حساب كروم",
+    "windows_radio": r"\b(wi[ -]?fi|bluetooth|wireless status)\b|بلوتوث|واي\s*فاي",
     "open_app": r"\b(open|launch|start|application|app|calculator|notepad)\b|افتح|شغّل|شغل",
     "desktop_control": r"\b(workspace|workspaces|installed apps|open windows|switch to|focus window|move .+ (?:display|monitor|screen))\b|مساحة العمل|البرامج المفتوحة",
     "computer_control": r"\b(click|mouse|keyboard|type|paste|press|scroll|shortcut|focus|window|cursor)\b|اكبس|اضغط|اكتب|الماوس",
@@ -189,6 +195,8 @@ def direct_phrase(text):
     request = text.strip().rstrip(".!?؟").strip()
     request = re.sub(r"^(?:jarvis|(?:يا )?جارفيس)[، ,]+", "", request, flags=re.IGNORECASE)
     lower = request.casefold()
+    if shortcut := MEDIA_COMMANDS.get(lower) or radio_command(request) or shortcut_command(request):
+        return shortcut
     if lower in {"android devices", "show android devices", "list android phones", "show connected android phones"}:
         return "/android list"
     if lower in {"pair android wirelessly", "pair my android wirelessly", "connect my android wirelessly"}:
@@ -455,6 +463,15 @@ class TextAssistant:
             return None
         command, _, value = text.partition(" ")
         value = value.strip()
+        if command == "/radio":
+            args = value.split()
+            params = {"kind": args[0] if args else "all", "state": " ".join(args[1:]) or "status"}
+            return self.registry.run("windows_radio", params, {"player": self.player})
+        if command == "/site":
+            params = parse_site(value)
+            if not params:
+                return "Try /site instagram inbox, /site github robotics or /site drive in school."
+            return self.registry.run("browser_shortcut", params, {"player": self.player})
         if command == "/profile":
             data = personal_memory.parse(value) if value else {"action": "list"}
             if not data:
@@ -477,6 +494,8 @@ class TextAssistant:
             return self.registry.run("desktop_control", json.loads(value), {"player": self.player})
         if command == "/help":
             return ("Commands: /globe [place], /open <app>, /brief, "
+                    "/chrome [profile], /site <page> [query] [in profile <name>], /radio [wifi|bluetooth] [on|off], "
+                    "/media [status|play|pause|next|previous|stop], "
                     "/briefing [topic|on|off|close|overview|media|sources|compare|refresh|save|next|previous|pause|resume|photo <number>|brief-hands-on|brief-hands-off], /listen, "
                     "/calls, /latest-call, /whatsapp-notes, /whatsapp-calls, /whatsapp-answer, /whatsapp-away, /whatsapp-stop, /call-test, "
                     "/phone-status, /away, /home, /notes, /calendar, /inbox, /school, /windows, /phone, "
@@ -644,6 +663,8 @@ class TextAssistant:
             "/presence": ("intelligence", {"action": "presence", "presence": value or "normal"}),
             "/globe": ("globe", {"place": value}),
             "/open": ("open_app", {"app_name": value}),
+            "/chrome": ("browser_shortcut", {"site": "chrome" if value else "profiles", "profile": value}),
+            "/media": ("media_control", {"action": value or "status"}),
             "/apps": ("desktop_control", {"action": "apps", "query": value}),
             "/windows-open": ("desktop_control", {"action": "windows"}),
             "/switch": ("desktop_control", {"action": "focus", "query": value}),
@@ -768,6 +789,8 @@ class TextAssistant:
                         "parts": [{"id": ident, "label": rename[2].strip("'\"")}]}
                 return self.registry.run("show_3d", data, {"player": self.player})
         names = {name for name, pattern in INTENTS.items() if re.search(pattern, text, re.IGNORECASE)}
+        if "windows_radio" in names:
+            names.discard("computer_settings")
         scheduled_intent = (re.search(r"\b(?:tomorrow|tonight|midnight|overnight|at \d|in \d+ (?:minutes?|hours?))\b|بكرا|غدا|غداً", text, re.I)
                             and re.search(r"\b(?:schedule|send|open|run|start|review|build|test|remind|do|work|join)\b|افتح|ابعث|أرسل|ذكرني", text, re.I))
         if scheduled_intent:

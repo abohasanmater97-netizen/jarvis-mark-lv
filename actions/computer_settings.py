@@ -554,16 +554,8 @@ def toggle_wifi():
         subprocess.run(["networksetup", "-setairportpower", iface, state],
             capture_output=True)
     elif _OS == "Windows":
-        try:
-            subprocess.run(
-                ["powershell", "-Command",
-                 "$adapter = Get-NetAdapter | Where-Object {$_.PhysicalMediaType -eq 'Native 802.11'};"
-                 "if ($adapter.Status -eq 'Up') { Disable-NetAdapter -Name $adapter.Name -Confirm:$false }"
-                 "else { Enable-NetAdapter -Name $adapter.Name -Confirm:$false }"],
-                capture_output=True, timeout=10, **_WIN_HIDE
-            )
-        except Exception as e:
-            print(f"[Settings] toggle_wifi Windows failed: {e}")
+        from actions.windows_radio import windows_radio
+        return windows_radio({"kind": "wifi", "state": "toggle"})
     else:
         try:
             result = subprocess.run(["nmcli", "radio", "wifi"], capture_output=True, text=True)
@@ -815,6 +807,8 @@ def computer_settings(
     # write its own permission slip, and the action itself is handed to the UI
     # rather than performed here — so returning early is not "declining", it is
     # "parked until someone says yes".
+    if _OS == "Windows" and action == "toggle_wifi":
+        return toggle_wifi()
     if action in _IRREVERSIBLE:
         title, detail = _IRREVERSIBLE[action]
         func = ACTION_MAP.get(action)
