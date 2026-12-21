@@ -1,0 +1,169 @@
+import {
+  ArrowRight,
+  BookOpen,
+  Check,
+  Coffee,
+  Droplet,
+  Dumbbell,
+  GraduationCap,
+  Moon,
+  Pencil,
+  ShowerHead,
+  Sunrise,
+  Sunset,
+  Utensils,
+} from "lucide-react";
+import { Modal, useApp } from "./context";
+import { plan, schedule, subjects } from "./plan";
+import { Week } from "./Training";
+
+const icons: Record<string, typeof Coffee> = {
+  wake: Sunrise,
+  water: Droplet,
+  breakfast: Coffee,
+  training: Dumbbell,
+  school: GraduationCap,
+  shower: ShowerHead,
+  study1: BookOpen,
+  study2: BookOpen,
+  wind: Sunset,
+  bed: Moon,
+  free: Coffee,
+};
+export function Timeline() {
+  const {
+    today,
+    date,
+    holiday,
+    idx,
+    day,
+    t,
+    edit,
+    page,
+    go,
+    pop,
+    settings,
+    locked,
+  } = useApp();
+  const home = page === "today";
+  const rows = schedule(
+    holiday,
+    idx,
+    t,
+    day.subjects,
+    settings.ar ? settings.schoolAr : settings.school,
+  );
+  const count = rows.filter((r) => day.checked[r.key]).length;
+  function toggle(key: string) {
+    const done = !day.checked[key];
+    const checked = { ...day.checked, [key]: done };
+    if (key === "training") {
+      if (
+        !done &&
+        Object.values(day.exercises).some(Boolean) &&
+        !confirm(
+          t(
+            "Reopen this session and clear exercise ticks? Weights will be kept.",
+            "إعادة فتح الحصة ومسح علامات التمارين مع حفظ الأوزان؟",
+          ),
+        )
+      )
+        return;
+      edit({
+        checked,
+        exercises: done ? day.exercises : {},
+        active: false,
+        timer: undefined,
+      });
+    } else edit({ checked });
+  }
+  return (
+    <div className="stack">
+      {!home && <Week />}
+      <section className="card timeline">
+        <div className="row pb-4">
+          <h2>
+            {home && date === today
+              ? t("Today’s schedule", "جدول اليوم")
+              : t("Daily timeline", "الجدول اليومي")}{" "}
+            <span className="counter">
+              {count}/{rows.length}
+            </span>
+          </h2>
+          {home && (
+            <button className="inline link" onClick={() => go("schedule")}>
+              {t("View all", "عرض الكل")}
+              <ArrowRight size={15} />
+            </button>
+          )}
+        </div>
+        {(home ? rows.slice(0, 6) : rows).map(({ time, key, name, detail }) => {
+          const Icon = icons[key] || Utensils;
+          const checked = day.checked[key];
+          const study = key === "study1" || key === "study2";
+          return (
+            <div className={"event " + (checked ? "checked" : "")} key={key}>
+              <time dir="ltr">{time}</time>
+              <div className="node">
+                <Icon size={17} />
+              </div>
+              <div className="grow min-w-0">
+                <div>{name}</div>
+                {detail && <small>{detail}</small>}
+              </div>
+              {study && (
+                <button
+                  className="icon"
+                  aria-label={t("Change subject", "تغيير المادة")}
+                  onClick={() => pop(key)}
+                >
+                  <Pencil size={15} />
+                </button>
+              )}
+              {key === "training" && !home && (
+                <button
+                  className="icon"
+                  title={t(...plan[idx].name)}
+                  onClick={() => go("training")}
+                >
+                  <ArrowRight />
+                </button>
+              )}
+              <button
+                className="tick"
+                aria-label={name}
+                role="checkbox"
+                disabled={locked}
+                aria-checked={!!checked}
+                onClick={() => toggle(key)}
+              >
+                <span>{checked && <Check size={14} />}</span>
+              </button>
+            </div>
+          );
+        })}
+      </section>
+    </div>
+  );
+}
+export function SubjectModal({ slot }: { slot: "study1" | "study2" }) {
+  const { day, t, edit, pop } = useApp();
+  return (
+    <Modal title={t("Revision subject", "مادة المراجعة")}>
+      <div className="grid grid-cols-2 gap-2">
+        {subjects.map((s, i) => (
+          <button
+            className="btn"
+            key={i}
+            onClick={() => {
+              edit({ subjects: { ...day.subjects, [slot]: i } });
+              pop(null);
+            }}
+          >
+            {t(...s)}
+          </button>
+        ))}
+      </div>
+    </Modal>
+  );
+}

@@ -1,0 +1,39 @@
+{
+  "name": "forma",
+  "version": "1.0.0",
+  "description": "Offline bilingual training and GCSE planner",
+  "scripts": {
+    "test": "node --test tests/*.test.ts",
+    "dev": "node icons.mjs && vite",
+    "build": "node icons.mjs && tsc && vite build && node offline.mjs",
+    "preview": "vite preview --port 4173 --strictPort",
+    "portable": "node icons.mjs && tsc && vite build --mode portable --outDir portable && node offline.mjs portable",
+    "test:browser": "playwright test"
+  },
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource/ibm-plex-sans-arabic": "^5.3.1",
+    "framer-motion": "^15.0.3",
+    "ical.js": "^2.2.1",
+    "idb": "^8.0.4",
+    "lucide-react": "^1.94.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "prettier": "^3.10.3",
+    "sharp": "^0.35.6",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  },
+  "private": true
+}

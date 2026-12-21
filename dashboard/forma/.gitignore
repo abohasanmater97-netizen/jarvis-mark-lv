@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.local
+.vercel/
+playwright-report/
+test-results/
+public/icon-*.png
+portable/
+Forma-web.zip
