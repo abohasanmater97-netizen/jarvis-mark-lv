@@ -74,8 +74,35 @@ export function visibleEntries(s: State, local: Entry[]) {
   }
   return [...map.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
-// Guest data never replaces an existing cloud log. The untouched original
-// remains available after sign-out, even if an overlapping day exists.
+// Only recover missing positive checks. An explicit false is an undo, and
+// the same slot on a swapped exercise or subject can mean different work.
+export function addMissingChecks(account: State, source: State) {
+  let state = account;
+  for (const [date, from] of Object.entries(source.days)) {
+    const current = state.days[date] ?? emptyDay();
+    const checked = { ...current.checked };
+    const exercises = { ...current.exercises };
+    const patch: Partial<Day> = {};
+    for (const [id, done] of Object.entries(from.checked)) {
+      if (!done || Object.hasOwn(checked, id)) continue;
+      if (id.startsWith("study") && from.subjects[id] !== current.subjects[id])
+        continue;
+      if (id === "training" && current.active) continue;
+      checked[id] = true;
+      patch.checked = checked;
+    }
+    if (checked.training !== false) {
+      for (const [id, done] of Object.entries(from.exercises)) {
+        if (!done || Object.hasOwn(exercises, id)) continue;
+        if ((current.swaps?.[id] ?? 0) !== (from.swaps?.[id] ?? 0)) continue;
+        exercises[id] = true;
+        patch.exercises = exercises;
+      }
+    }
+    if (patch.checked || patch.exercises) state = editDay(state, date, patch);
+  }
+  return state;
+}
 export function hasCustomSettings(s: State["settings"]) {
   const defaults = initial(true).settings;
   return (
@@ -111,7 +138,7 @@ export function seedMissing(
   for (const entry of entries)
     if (!result.checkins?.[entry.date])
       result = checkin(result, entry.date, entry);
-  return result;
+  return addMissingChecks(result, source);
 }
 export function restoreState(prior: State, data: Backup) {
   let state: State = {
@@ -196,7 +223,11 @@ export function merge(local: State, remote: Snapshot, uid: string) {
       updatedAt: stamp(r),
       checked: {
         ...object(r.completed_blocks),
-        training: workoutAt ? !!d.checked.training : r.workout_done,
+        ...(workoutAt && d.checked.training !== undefined
+          ? { training: d.checked.training }
+          : r.workout_done
+            ? { training: true }
+            : {}),
       },
       sleep: r.morning_sleep_hours ?? undefined,
       energy: r.morning_energy_1_to_5 ?? undefined,
@@ -221,7 +252,12 @@ export function merge(local: State, remote: Snapshot, uid: string) {
       completedAt: r.completed_at
         ? Date.parse(String(r.completed_at))
         : undefined,
-      checked: { ...d.checked, training: !!r.completed_at },
+      checked: {
+        ...d.checked,
+        ...(r.completed_at || d.checked.training !== undefined
+          ? { training: !!r.completed_at }
+          : {}),
+      },
     } as Day;
   }
   for (const r of remote.progress_checkins) {

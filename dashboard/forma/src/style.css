@@ -1321,3 +1321,26 @@ body:has(dialog[open]) {
     margin-inline-start: 0;
   }
 }
+
+.local-notice {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  width: 100%;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 13px;
+  text-align: start;
+  color: var(--dim);
+}
+.local-notice strong {
+  margin-inline-start: auto;
+  color: var(--green);
+}
+.local-notice svg {
+  color: var(--gold);
+}

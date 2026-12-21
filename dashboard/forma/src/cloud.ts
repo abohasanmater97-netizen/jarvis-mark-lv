@@ -213,7 +213,7 @@ export function connect(
   document.addEventListener("visibilitychange", wake);
   let checks = 0;
   const fallback = setInterval(() => {
-    if (!subscribed || dirty.size || ++checks >= 5) {
+    if (!subscribed || dirty.size || ++checks >= 2) {
       checks = 0;
       wake();
     }
@@ -221,6 +221,7 @@ export function connect(
   schedule(0);
   return {
     change: () => schedule(),
+    refresh: wake,
     close: () => {
       closed = true;
       abort.abort();

@@ -7,6 +7,7 @@ import {
   checkin,
   editDay,
   merge,
+  addMissingChecks,
   visibleEntries,
   seedMissing,
 } from "../src/replica.ts";
@@ -208,4 +209,61 @@ test("link keeps both original copies and preserves customized schedules on repe
   assert.deepEqual(linked.days[d].water, [500]);
   assert.equal(linked.days["2027-01-02"].sleep, 8);
   assert.deepEqual(guest.days[d].water, [250]);
+});
+
+test("link and backup recovery combine same-day training with phone water and preserve explicit undos", () => {
+  const d = "2026-12-21";
+  const guest = editDay(initial(true), d, {
+    checked: { training: true, wake: true, bed: true },
+    exercises: { 0: true, 1: true, 2: true },
+  });
+  const phone = editDay(initial(true), d, {
+    water: [1000, 1000, 500, 250],
+    sleep: 8,
+    checked: { training: true, bed: false },
+    swaps: { 1: 1 },
+    exercises: { 2: false },
+  });
+  const remote = merge(phone, blank(), "u").pending;
+  const account = merge(initial(true), remote, "u").state;
+  const merged = addMissingChecks(account, guest);
+  const linked = seedMissing(account, guest, []);
+  assert.deepEqual(merged.days[d].checked, linked.days[d].checked);
+  assert.deepEqual(merged.days[d].exercises, linked.days[d].exercises);
+  assert.deepEqual(merged.days[d].water, phone.days[d].water);
+  assert.equal(merged.days[d].completedAt, phone.days[d].completedAt);
+  assert.deepEqual(merged.days[d].exercises, { 0: true, 2: false });
+  assert.deepEqual(merged.days[d].checked, {
+    training: true,
+    bed: false,
+    wake: true,
+  });
+  assert.equal(addMissingChecks(merged, guest), merged);
+  const next = merge(merged, remote, "u").pending;
+  assert.equal(next.daily_logs[0].water_ml, 2750);
+  assert.equal(next.workout_sessions.length, 1);
+  const after = merge(
+    initial(true),
+    {
+      ...remote,
+      workout_sessions: next.workout_sessions,
+      daily_logs: next.daily_logs,
+    },
+    "u",
+  );
+  assert.deepEqual(after.pending, blank());
+  assert.equal(after.state.days[d].exercises[0], true);
+  const justWater = editDay(initial(true), d, { water: [500] });
+  const refreshed = merge(
+    initial(true),
+    merge(justWater, blank(), "u").pending,
+    "u",
+  ).state;
+  const filled = seedMissing(refreshed, guest, []);
+  assert.equal(filled.days[d].checked.training, true);
+  assert.deepEqual(filled.days[d].water, [500]);
+  assert.equal(
+    merge(filled, blank(), "u").pending.daily_logs[0].workout_done,
+    true,
+  );
 });

@@ -16,6 +16,7 @@ export const Context = createContext<{
   scope: string;
   status: import("./cloud").Status;
   retry: () => void;
+  recoverChecks: (source: State) => boolean;
   logEntry: (date: string, item?: Entry) => Promise<void>;
   t: Translate;
   today: string;

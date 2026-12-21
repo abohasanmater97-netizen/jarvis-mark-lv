@@ -157,6 +157,7 @@ test("monthly prompt, comparison, local day reset and missed streak", async ({
   await page.getByText("New check-in").click();
   await page.locator("textarea").fill("First month");
   await page.getByText("Save check-in").click();
+  await expect(page.locator("dialog")).toHaveCount(0);
   await expect(page.getByText("First month")).toBeVisible();
   await page.getByText("Overview", { exact: true }).click();
   await page.getByRole("checkbox", { name: "Upper Body A" }).click();
@@ -174,6 +175,7 @@ test("monthly prompt, comparison, local day reset and missed streak", async ({
   await page.getByText("New check-in").click();
   await page.locator("textarea").fill("Next month");
   await page.getByText("Save check-in").click();
+  await expect(page.locator("dialog")).toHaveCount(0);
   await expect(page.getByText("First month")).toBeVisible();
   await expect(page.getByText("Next month")).toBeVisible();
 });

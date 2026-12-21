@@ -133,8 +133,8 @@ function Login({ close }: { close: () => void }) {
             <p>
               {hasProfile
                 ? t(
-                    "Keep your plan and history. Signing in adds missing days to your account and keeps the original copy on this device. Photos stay local.",
-                    "احتفظ بجدولك وسجلّك. يضيف تسجيل الدخول الأيام الناقصة إلى حسابك ويُبقي النسخة الأصلية على جهازك. الصور محلية.",
+                    "Keep your plan and history. Signing in adds missing days and checks to your account and keeps the original copy on this device. Photos stay local.",
+                    "احتفظ بجدولك وسجلّك. يضيف تسجيل الدخول الأيام والعلامات الناقصة إلى حسابك ويُبقي النسخة الأصلية على جهازك. الصور محلية.",
                   )
                 : t(
                     "Use the same email as your laptop to load your saved profile and schedule.",
@@ -294,6 +294,24 @@ const statusText = (s: Status, t: Translate) =>
       : s === "error"
         ? t("Retry sync", "إعادة المزامنة")
         : t("Offline", "غير متصل");
+export function LocalNotice() {
+  const { user, signIn } = useContext(Account);
+  const { t, state } = useApp();
+  if (
+    !client ||
+    user ||
+    (!Object.keys(state.days).length &&
+      !Object.keys(state.checkins ?? {}).length)
+  )
+    return null;
+  return (
+    <button className="local-notice" onClick={signIn}>
+      <CloudOff size={16} />
+      <span>{t("Saved only on this device", "محفوظ على هذا الجهاز فقط")}</span>
+      <strong>{t("Sign in to sync", "سجّل الدخول للمزامنة")}</strong>
+    </button>
+  );
+}
 export function SyncIndicator() {
   const { status, t, go } = useApp();
   const { user, signIn } = useContext(Account);
@@ -430,8 +448,8 @@ export function CloudSettings() {
                 !user.email ||
                 !confirm(
                   t(
-                    "Add missing days from this browser without replacing saved days?",
-                    "هل تريد إضافة الأيام الناقصة من هذا المتصفح مع الاحتفاظ بالأيام المحفوظة؟",
+                    "Add missing days and checks from this browser? Existing values stay unchanged.",
+                    "هل تريد إضافة الأيام والعلامات الناقصة من هذا المتصفح مع الاحتفاظ بالأيام المحفوظة؟",
                   ),
                 )
               )

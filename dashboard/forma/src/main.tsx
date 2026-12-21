@@ -1,6 +1,12 @@
-import { Access, SyncIndicator } from "./Account";
+import { Access, LocalNotice, SyncIndicator } from "./Account";
 import { connect, type Status } from "./cloud";
-import { checkin, editDay, nextTime, visibleEntries } from "./replica";
+import {
+  addMissingChecks,
+  checkin,
+  editDay,
+  nextTime,
+  visibleEntries,
+} from "./replica";
 import { finishFocus } from "./metrics";
 import { Readiness } from "./Routine";
 import { createRoot } from "react-dom/client";
@@ -550,7 +556,15 @@ function App({
       value={{
         scope,
         status,
-        retry: () => connection.current?.change(),
+        retry: () => connection.current?.refresh(),
+        recoverChecks: (source) => {
+          const merged = addMissingChecks(live.current, source);
+          if (merged === live.current) return false;
+          save(merged);
+          if (live.current !== merged)
+            throw Error("Could not save recovered checks");
+          return true;
+        },
         logEntry,
         today,
         date,
@@ -601,6 +615,7 @@ function App({
             <Header />
             <main className="container-in">
               <Heading hour={hour} />
+              {page !== "settings" && <LocalNotice />}
               {page === "today" && <Readiness key={date} />}
               {locked && page !== "settings" && page !== "progress" && (
                 <p className="mb-4">

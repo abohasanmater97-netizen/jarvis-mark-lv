@@ -214,7 +214,16 @@ function Calendar() {
   );
 }
 export function Settings() {
-  const { t, entries, scope, state, settings: s, configure, toast } = useApp();
+  const {
+    t,
+    entries,
+    scope,
+    state,
+    recoverChecks,
+    settings: s,
+    configure,
+    toast,
+  } = useApp();
   const [values, set] = useState(s);
   useEffect(() => set(s), [s.energy, s.protein, s.water, s.rest]);
   const fields = ["water", "energy", "rest", "protein"] as const;
@@ -326,6 +335,42 @@ export function Settings() {
             <Download />
             {t("Export JSON", "تصدير JSON")}
           </button>
+          <FileButton
+            label={
+              <>
+                <RefreshCw />
+                {t(
+                  "Recover missing checks from JSON",
+                  "استعادة العلامات الناقصة من JSON",
+                )}
+              </>
+            }
+            accept=".json,application/json"
+            read={async (file) => {
+              try {
+                const backup = await parseBackup(file);
+                if (
+                  !confirm(
+                    t(
+                      "Add missing schedule and exercise checks from this backup? Existing entries and unchecked items stay unchanged.",
+                      "هل تريد إضافة علامات الجدول والتمارين الناقصة؟ ستبقى السجلات الحالية والعلامات التي ألغيتها كما هي.",
+                    ),
+                  )
+                )
+                  return;
+                toast(
+                  recoverChecks(backup.state)
+                    ? t(
+                        "Missing checks recovered",
+                        "تمت استعادة العلامات الناقصة",
+                      )
+                    : t("No missing checks", "لا توجد علامات ناقصة"),
+                );
+              } catch {
+                error();
+              }
+            }}
+          />
           <FileButton
             label={
               <>

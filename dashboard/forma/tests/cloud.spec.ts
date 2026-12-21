@@ -188,8 +188,39 @@ test("two clients sign in, receive realtime changes, survive offline edits and i
     await expect.poll(() => broadcast.size).toBe(2);
     await laptop.getByText("+250 ml").click();
     await expect(phone.locator(".hydration .metric")).toHaveText("0.25 L");
+    await laptop
+      .getByRole("checkbox", { name: "Wake up", exact: true })
+      .click();
+    await expect(
+      phone.getByRole("checkbox", { name: "Wake up", exact: true }),
+    ).toBeChecked();
+    await synced(phone);
+    const workout = await laptop.locator(".hero h2").innerText();
+    await laptop.getByText("View all").click();
+    await laptop
+      .locator(".timeline")
+      .getByRole("checkbox", { name: workout, exact: true })
+      .click();
+    await expect(phone.locator(".hero")).toContainText("Session complete");
+    await synced(phone);
+    await laptop.getByRole("button", { name: "Overview", exact: true }).click();
+    // A missed WebSocket event must be recovered by Sync now.
+    const row = db.daily_logs[0];
+    row.completed_blocks = { ...(row.completed_blocks as object), water: true };
+    row.updated_at = new Date(Date.parse(row.updated_at) + 1).toISOString();
+    await phone.getByRole("button", { name: "Settings", exact: true }).click();
+    await phone
+      .getByRole("button", { name: "Sync now", exact: true })
+      .and(phone.locator("button:enabled"))
+      .click();
+    await synced(phone);
+    await phone.getByRole("button", { name: "Overview", exact: true }).click();
+    await expect(
+      phone.getByRole("checkbox", { name: "Morning hydration", exact: true }),
+    ).toBeChecked();
     await phone.reload();
     await synced(phone);
+    await expect(phone.locator(".hero")).toContainText("Session complete");
     await devices[1].setOffline(true);
     await expect(phone.locator(".sync-label")).toHaveAttribute(
       "aria-label",
