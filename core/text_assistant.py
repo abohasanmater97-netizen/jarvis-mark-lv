@@ -5,6 +5,7 @@ import re
 from urllib.parse import urlsplit
 
 from actions.media_control import COMMANDS as MEDIA_COMMANDS
+from actions.self_upgrade import command_args as upgrade_args, upgrade_command
 from actions.visual_briefing import BRIEFING_CONTROLS, briefing_control
 from actions.windows_radio import radio_command
 from core.browser_shortcuts import parse_site, shortcut_command
@@ -23,6 +24,7 @@ TOOLS = {
     "cad_workshop", "bench_inventory", "message_draft", "schematic", "clap_wake",
     "routine", "action_activity", "screen_watch", "project_job", "device_hub", "intelligence", "live_traffic",
     "assistant_health", "visual_briefing", "android_phone", "browser_shortcut", "windows_radio", "media_control",
+    "self_upgrade",
 }
 
 SYSTEM = (
@@ -42,6 +44,7 @@ SYSTEM = (
 )
 
 INTENTS = {
+    "self_upgrade": r"\b(upgrade yourself|upgrade jarvis|your own code|publish the upgrade)\b|طور نفسك|انشر التحديث",
     "media_control": r"\b(song|track|music|playback|playing)\b|موسيقى|أغنية",
     "browser_shortcut": r"\b(chrome profile|instagram|facebook|messenger|amazon|github|marketplace)\b|انستغرام|أمازون|حساب كروم",
     "windows_radio": r"\b(wi[ -]?fi|bluetooth|wireless status)\b|بلوتوث|واي\s*فاي",
@@ -195,7 +198,7 @@ def direct_phrase(text):
     request = text.strip().rstrip(".!?؟").strip()
     request = re.sub(r"^(?:jarvis|(?:يا )?جارفيس)[، ,]+", "", request, flags=re.IGNORECASE)
     lower = request.casefold()
-    if shortcut := MEDIA_COMMANDS.get(lower) or radio_command(request) or shortcut_command(request):
+    if shortcut := upgrade_command(request) or MEDIA_COMMANDS.get(lower) or radio_command(request) or shortcut_command(request):
         return shortcut
     if lower in {"android devices", "show android devices", "list android phones", "show connected android phones"}:
         return "/android list"
@@ -463,6 +466,8 @@ class TextAssistant:
             return None
         command, _, value = text.partition(" ")
         value = value.strip()
+        if command == "/upgrade":
+            return self.registry.run("self_upgrade", upgrade_args(value), {"player": self.player})
         if command == "/radio":
             args = value.split()
             params = {"kind": args[0] if args else "all", "state": " ".join(args[1:]) or "status"}
@@ -496,6 +501,7 @@ class TextAssistant:
             return ("Commands: /globe [place], /open <app>, /brief, "
                     "/chrome [profile], /site <page> [query] [in profile <name>], /radio [wifi|bluetooth] [on|off], "
                     "/media [status|play|pause|next|previous|stop], "
+                    "/upgrade <improvement|status|review|publish|retry|install>, "
                     "/briefing [topic|on|off|close|overview|media|sources|compare|refresh|save|next|previous|pause|resume|photo <number>|brief-hands-on|brief-hands-off], /listen, "
                     "/calls, /latest-call, /whatsapp-notes, /whatsapp-calls, /whatsapp-answer, /whatsapp-away, /whatsapp-stop, /call-test, "
                     "/phone-status, /away, /home, /notes, /calendar, /inbox, /school, /windows, /phone, "
@@ -718,7 +724,7 @@ class TextAssistant:
         command = direct_phrase(text) or text
         result = self._reply(command, spoken=spoken)
         if (command.partition(" ")[0] not in {"/reset", "/profile", "/recall", "/job", "/jobs", "/send",
-                                             "/schedule-ai", "/learning-profile"} and result
+                                             "/schedule-ai", "/learning-profile", "/upgrade"} and result
                 and not personal_memory.sensitive(text) and not personal_memory.sensitive(result)):
             try:
                 conversation_recall.save(text, result)

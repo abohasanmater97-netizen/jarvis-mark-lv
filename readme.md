@@ -15,6 +15,7 @@ Maintained by [@abohasanmater97-netizen](https://github.com/abohasanmater97-neti
 | **Voice and Windows controls** | Say “Open Calculator.” Talk through your laptop microphone or type in the command box. Wake by name or double clap when enabled. |
 | **Browser shortcuts** | “Open Google Drive in my school profile”, “Open Instagram DMs” or “Search GitHub for hand tracking”. |
 | **Music and connections** | “What's playing?”, “Next track”, “Pause music” or “Wi-Fi and Bluetooth status”. |
+| **Code upgrades** | Ask “Jarvis, upgrade yourself to recognize ‘skip ahead’ as the next music track.” Review the proposed change and regression test before publication. |
 | **Situation Briefing** | Ask “What causes the northern lights?” to see answer highlights, sources, images, and media when available. |
 | **Interactive 3D** | Say “Create a 3D model of a desk lamp with a curved stem” to build a custom model. Try `/3d human-hand`, `/3d cpu`, or `/globe London` for ready-made views. |
 | **Camera gestures** | Say “Enable briefing hand controls.” Swipe between briefs, point and pinch to open a photo, or use both hands to zoom. |
@@ -22,6 +23,22 @@ Maintained by [@abohasanmater97-netizen](https://github.com/abohasanmater97-neti
 | **Phone controls** | Pair the phone dashboard to command the PC, or name an authorized Android device and say “Mirror my old phone.” |
 | **Personal memory** | Say “Remember that I learn best with diagrams” or “What do you remember about me?” Review and correct saved details in English or Arabic. |
 | **Tasks and reminders** | Say “Remember to revise physics”, then “Remind me about that tomorrow at 6 pm”. Ask “What did I ask you to do yesterday?” to check saved work and its status. |
+
+## Reviewed code upgrades
+
+JARVIS can propose a focused Python change, check it and publish it on a separate GitHub branch. This integration targets the owner's configured JARVIS checkout on `main`. It needs Git, signed-in Codex and GitHub CLIs, Gitleaks, Ruff from `requirements-personal.txt`, and local publishing enabled. Codex usage limits apply.
+
+| Step | Command | What JARVIS does |
+| --- | --- | --- |
+| 1 | `/upgrade Add “skip ahead” to actions/media_control.py as a next-track command` | Sends the request and excerpts of committed source to Codex, creates a patch and new test, and checks Python syntax, undefined names, whitespace and secrets. It retries a correctable static check once. |
+| 2 | `/upgrade status` or `/upgrade review` | Show progress or the complete diff on the laptop. Check every change, including the new test. |
+| 3 | `/upgrade publish` | After dashboard confirmation, run the regression test against both revisions and run the full suite. If the old version fails the new test and the new version passes all checks, push a separate branch and open a public draft pull request. |
+| 4 | `/upgrade retry` | If testing failed, request a fresh patch using the failure summary. Review it again before publishing. |
+| 5 | `/upgrade install` | After another confirmation, fast-forward GitHub main and the clean local checkout to the tested commit. Restart JARVIS to load it. |
+
+The writer can edit up to three existing modules in `core/` or `actions/` plus one new regression test. The updater, permission gate and existing tests are protected. Only the latest candidate is active. Starting a new request replaces the previous candidate when a new patch is ready.
+
+**Review before confirming.** Tests run under your Windows account in temporary checkouts. Those checkouts exclude local settings and notes, but they do not sandbox Python or restrict access to the PC. Reject any unexpected commands, private data, permission changes or unrelated edits. A passing suite cannot guarantee bug-free code.
 
 ## Windows shortcuts
 

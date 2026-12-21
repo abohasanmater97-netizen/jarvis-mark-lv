@@ -1,4 +1,5 @@
 # Optional speech, gesture and account features. Install requirements.txt first.
+ruff>=0.11,<1
 faster-whisper>=1.1,<2
 webrtcvad-wheels>=2.0.14,<3
 mediapipe>=0.10.21,<2
