@@ -1,3 +1,8 @@
+import { Access, SyncIndicator } from "./Account";
+import { connect, type Status } from "./cloud";
+import { checkin, editDay, nextTime, visibleEntries } from "./replica";
+import { finishFocus } from "./metrics";
+import { Readiness } from "./Routine";
 import { createRoot } from "react-dom/client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, MotionConfig } from "framer-motion";
@@ -20,6 +25,8 @@ import {
 import { Context, Modal, useApp, type Page, type Popup } from "./context";
 import {
   emptyDay,
+  writeEntry,
+  removeEntry,
   history,
   initial,
   key,
@@ -151,6 +158,7 @@ function Header() {
           )}
         </div>
         <div className="inline tools">
+          <SyncIndicator />
           <div className="language" dir="ltr">
             <button
               aria-pressed={!s.ar}
@@ -196,7 +204,7 @@ function Heading({ hour }: { hour: number }) {
     hour < 12
       ? t("Good morning", "صباح الخير")
       : hour < 18
-        ? t("Good afternoon", "مساء الخير")
+        ? t("Good afternoon", "طاب نهارك")
         : t("Good evening", "مساء الخير");
   const home = page === "today";
   const ModeIcon = holiday ? Sun : GraduationCap;
@@ -329,18 +337,29 @@ function Content() {
   if (page === "progress") return <Progress />;
   return <Settings />;
 }
-function App() {
+function App({
+  scope,
+  uid,
+  email,
+}: {
+  scope: string;
+  uid: string;
+  email?: string;
+}) {
+  const [status, setStatus] = useState<Status>(uid ? "syncing" : "offline");
+  const connection = useRef<ReturnType<typeof connect> | null>(null);
   const [blocked, setBlocked] = useState(false);
   const [state, update] = useState<State>(() => {
     try {
-      return read();
+      return read(scope);
     } catch {
       setBlocked(true);
-      return initial();
+      return initial(!!scope);
     }
   });
   const live = useRef(state);
-  const [entries, list] = useState<Entry[]>([]);
+  const [photos, list] = useState<Entry[]>([]);
+  const entries = visibleEntries(state, photos);
   const [today, roll] = useState(dateKey);
   const [hour, tick] = useState(() => new Date().getHours());
   const [chosen, choose] = useState("");
@@ -368,13 +387,15 @@ function App() {
     localDay(d).toLocaleDateString(ar ? "ar-EG-u-nu-latn" : "en-GB", options);
   const day = state.days[date] ?? emptyDay();
   const locked = date > today;
-  function save(next: State) {
+  function save(next: State, local = true) {
     if (blocked) return;
     try {
-      localStorage.setItem(key, JSON.stringify(next));
+      localStorage.setItem(key + scope, JSON.stringify(next));
       live.current = next;
       update(next);
-    } catch {
+      if (local) connection.current?.change();
+    } catch (err) {
+      if (!local) throw err;
       toast(
         t(
           "Save failed. Check available storage.",
@@ -384,25 +405,67 @@ function App() {
     }
   }
   function edit(patch: Partial<Day>) {
-    const s = live.current;
-    save({
-      ...s,
-      days: {
-        ...s.days,
-        [date]: { ...(s.days[date] ?? emptyDay()), ...patch },
-      },
-    });
+    save(editDay(live.current, date, patch));
   }
-  const refresh = useCallback(async () => list(await history()), []);
+  const refresh = useCallback(async () => list(await history(scope)), [scope]);
+  async function logEntry(d: string, item?: Entry) {
+    if (item) await writeEntry(item, scope);
+    else await removeEntry(d, scope);
+    save(checkin(live.current, d, item));
+    await refresh();
+  }
+  useEffect(() => {
+    if (!uid || blocked) return;
+    const c = connect(
+      uid,
+      () => live.current,
+      (s) => save(s, false),
+      setStatus,
+      scope,
+      email,
+      refresh,
+    );
+    connection.current = c;
+    return () => {
+      c.close();
+      connection.current = null;
+    };
+  }, [uid, blocked, email, scope, refresh]);
+  useEffect(() => {
+    const dates = Object.keys(state.days).filter((d) => !!state.days[d].focus);
+    if (!dates.length) return;
+    function settle() {
+      for (const d of dates) {
+        const patch = finishFocus(
+          live.current.days[d] ?? emptyDay(),
+          Date.now(),
+        );
+        if (!patch) continue;
+        save(editDay(live.current, d, patch));
+        if (patch.studyMinutes)
+          toast(
+            t("Focus complete · minutes saved", "اكتمل التركيز · حُفظت الدقائق"),
+          );
+      }
+    }
+    settle();
+    const interval = setInterval(settle, 1000);
+    document.addEventListener("visibilitychange", settle);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", settle);
+    };
+  }, [state]);
   useEffect(() => {
     document.documentElement.dir = ar ? "rtl" : "ltr";
     document.documentElement.lang = ar ? "ar" : "en";
     document.title = ar ? "Forma — مخطط اليوم" : "Forma — Daily planner";
   }, [ar]);
   useEffect(() => {
-    const reload = () => {
+    const reload = (e: StorageEvent) => {
+      if (e.key !== key + scope) return;
       try {
-        live.current = read();
+        live.current = read(scope);
         update(live.current);
       } catch {
         setBlocked(true);
@@ -450,14 +513,16 @@ function App() {
         ),
       );
     };
-    if (!blocked) save(live.current);
+    if (!blocked && !localStorage.getItem(key + scope)) save(live.current);
     sync();
     const interval = setInterval(check, 15000);
     window.addEventListener("focus", sync);
+    document.addEventListener("visibilitychange", sync);
     window.addEventListener("storage", reload);
     return () => {
       clearInterval(interval);
       window.removeEventListener("focus", sync);
+      document.removeEventListener("visibilitychange", sync);
       window.removeEventListener("storage", reload);
     };
   }, [refresh, toast, blocked]);
@@ -483,6 +548,10 @@ function App() {
   return (
     <Context.Provider
       value={{
+        scope,
+        status,
+        retry: () => connection.current?.change(),
+        logEntry,
         today,
         date,
         select: (d) => choose(d === today ? "" : d),
@@ -494,7 +563,15 @@ function App() {
         configure: (patch) =>
           save({
             ...live.current,
-            settings: { ...live.current.settings, ...patch },
+            settings: {
+              ...live.current.settings,
+              ...patch,
+              updatedAt: Object.keys(patch).some(
+                (k) => !["url", "compact", "reminders"].includes(k),
+              )
+                ? nextTime(live.current.settings.updatedAt)
+                : live.current.settings.updatedAt,
+            },
           }),
         day,
         edit,
@@ -524,6 +601,7 @@ function App() {
             <Header />
             <main className="container-in">
               <Heading hour={hour} />
+              {page === "today" && <Readiness key={date} />}
               {locked && page !== "settings" && page !== "progress" && (
                 <p className="mb-4">
                   {t(
@@ -553,7 +631,13 @@ function App() {
     </Context.Provider>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  <Access>
+    {(scope, uid, email) => (
+      <App key={scope} scope={scope} uid={uid} email={email} />
+    )}
+  </Access>,
+);
 
 if (import.meta.env.PROD && "serviceWorker" in navigator)
   navigator.serviceWorker.register("./sw.js").catch(() => {

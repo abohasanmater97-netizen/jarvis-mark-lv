@@ -1,9 +1,19 @@
 // offline.mjs supplies the exact production files and their version.
 const prefix = "forma:" + self.registration.scope + ":";
 const cacheName = prefix + version;
-const assets = files.map((path) => new URL(path, self.registration.scope).href);
+// Some static hosts redirect /index.html to /. A cached redirected response
+// cannot satisfy a browser navigation in offline mode.
+const root = self.registration.scope;
+const assets = files.map((path) =>
+  path === "index.html" ? root : new URL(path, root).href,
+);
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(assets)));
+  event.waitUntil(
+    caches
+      .open(cacheName)
+      .then((cache) => cache.addAll(assets))
+      .then(() => self.skipWaiting()),
+  );
 });
 self.addEventListener("activate", (event) => {
   event.waitUntil(
@@ -20,7 +30,7 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url =
     req.mode === "navigate" && req.url.startsWith(self.registration.scope)
-      ? new URL("index.html", self.registration.scope).href
+      ? root
       : req.url;
   if (!assets.includes(url)) return;
   event.respondWith(

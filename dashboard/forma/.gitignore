@@ -1,6 +1,7 @@
 node_modules/
 dist/
 *.local
+!.env.example
 .vercel/
 playwright-report/
 test-results/

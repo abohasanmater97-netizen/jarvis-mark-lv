@@ -1,0 +1,211 @@
+import { test, expect, type Page } from "@playwright/test";
+import type { Row } from "../src/replica.ts";
+
+test("two clients sign in, receive realtime changes, survive offline edits and isolate sign-out", async ({
+  browser,
+}) => {
+  const devices = await Promise.all([
+    browser.newContext({
+      baseURL: "http://localhost:4173",
+      serviceWorkers: "block",
+    }),
+    browser.newContext({
+      baseURL: "http://localhost:4173",
+      serviceWorkers: "block",
+      viewport: { width: 390, height: 844 },
+    }),
+  ]);
+  const url = "https://forma-test.supabase.co",
+    key = "sb_publishable_simulated_test_only";
+  const id = "10000000-0000-4000-8000-000000000000",
+    email = "test@example.test";
+  const user = {
+    email,
+    id,
+    role: "authenticated",
+    aud: "authenticated",
+    app_metadata: {},
+    user_metadata: {},
+  };
+  const jwt = [
+    '{"alg":"none"}',
+    JSON.stringify({ sub: id, exp: Math.floor(Date.now() / 1000) + 3600 }),
+    "fixture",
+  ]
+    .map((s) => Buffer.from(s).toString("base64url"))
+    .join(".");
+  const db: Record<string, Row[]> = {};
+  const broadcast = new Set<(table: string, r: Row) => void>();
+  const errors: string[] = [];
+  async function device(n: number) {
+    const context = devices[n];
+    await context.addInitScript(
+      ({ url, key }) =>
+        localStorage.setItem("forma.project", JSON.stringify({ url, key })),
+      { url, key },
+    );
+    await context.route(
+      /^https:\/\/[a-z0-9-]+\.supabase\.co\//,
+      async (route) => {
+        const req = route.request(),
+          path = new URL(req.url()).pathname;
+        const reply = (body: unknown) =>
+          route.fulfill({
+            json: body,
+            headers: { "access-control-allow-origin": "*" },
+          });
+        if (path.endsWith("/token"))
+          return reply({
+            user,
+            access_token: jwt,
+            refresh_token: "example",
+            expires_in: 3600,
+            token_type: "bearer",
+          });
+        if (path.endsWith("/otp")) return reply({});
+        if (path.endsWith("/user")) return reply(user);
+        if (path.endsWith("/logout")) return reply({});
+        const table = path.split("/").at(-1)!;
+        db[table] ??= [];
+        if (req.method() === "GET") return reply(db[table]);
+        const rows = req.postDataJSON() as Row[];
+        for (const row of rows) {
+          const list = db[table];
+          const index = list.findIndex((r) => r.date === row.date);
+          if (index < 0) list.push(row);
+          else list[index] = row;
+          for (const notify of broadcast) notify(table, row);
+        }
+        return reply(rows);
+      },
+    );
+    await context.routeWebSocket(/wss:\/\/[a-z0-9-]+\.supabase\.co/, (ws) => {
+      ws.onMessage((raw) => {
+        const event = JSON.parse(raw.toString());
+        const [join, ref, topic, action, data] = event;
+        if (action === "phx_join") {
+          const changes = data.config.postgres_changes.map(
+            (e: object, i: number) => ({ ...e, id: i + 1 }),
+          );
+          ws.send(
+            JSON.stringify([
+              join,
+              ref,
+              topic,
+              "phx_reply",
+              { status: "ok", response: { postgres_changes: changes } },
+            ]),
+          );
+          const notify = (table: string, record: Row) => {
+            const entry = changes.find(
+              (e: { table: string }) => e.table === table,
+            );
+            if (entry)
+              ws.send(
+                JSON.stringify([
+                  join,
+                  null,
+                  topic,
+                  "postgres_changes",
+                  {
+                    ids: [entry.id],
+                    data: {
+                      schema: "public",
+                      table,
+                      type: "UPDATE",
+                      columns: [],
+                      record,
+                      old_record: {},
+                      commit_timestamp: new Date().toISOString(),
+                    },
+                  },
+                ]),
+              );
+          };
+          broadcast.add(notify);
+          ws.onClose(() => broadcast.delete(notify));
+        }
+      });
+    });
+    const page = await context.newPage();
+    page.on("pageerror", (err) => errors.push(err.message));
+    await page.goto("/");
+    await page.locator(".sync-label").waitFor();
+    await page.evaluate((n) => {
+      const key = "forma.state.v1",
+        data = JSON.parse(localStorage.getItem(key)!);
+      data.settings.name = n ? "Athlete" : "Sample";
+      data.settings.school = n ? "School" : "Test school";
+      if (!n) data.settings.holiday = ["2027-03-15"];
+      localStorage.setItem(key, JSON.stringify(data));
+    }, n);
+    await page.reload();
+    if (!n) await page.getByLabel("Schedule mode").selectOption("school");
+    await page.locator(".sync-label").click();
+    await page.getByLabel("Email").fill(email);
+    if (!n) {
+      await page
+        .getByRole("button", { name: "Sync this profile", exact: true })
+        .click();
+      await expect(
+        page.getByText("Check your email", { exact: true }),
+      ).toBeVisible();
+      const tab = await context.newPage();
+      await tab.goto(
+        "/#access_token=" +
+          jwt +
+          "&refresh_token=example&expires_in=3600&token_type=bearer&type=magiclink",
+      );
+      await synced(tab);
+      await tab.close();
+    } else {
+      await page.getByText("Use a password", { exact: true }).click();
+      await page.getByLabel("Password").fill("test-fixture-only");
+      await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    }
+    await synced(page);
+    await expect(page.locator("h1")).toContainText("Sample");
+    await expect(page.getByLabel("Schedule mode")).toHaveValue("school");
+    expect(
+      await page.evaluate(
+        () => JSON.parse(localStorage.getItem("forma.state.v1")!).settings.name,
+      ),
+    ).toBe(n ? "Athlete" : "Sample");
+    expect(db.user_profiles[0].calendar_overrides).toMatchObject({
+      manual: ["2027-03-15"],
+    });
+    return page;
+  }
+  const synced = (page: Page) =>
+    expect(page.locator(".sync-label")).toHaveAttribute(
+      "aria-label",
+      "Synced",
+      { timeout: 8000 },
+    );
+  try {
+    const laptop = await device(0),
+      phone = await device(1);
+    await expect.poll(() => broadcast.size).toBe(2);
+    await laptop.getByText("+250 ml").click();
+    await expect(phone.locator(".hydration .metric")).toHaveText("0.25 L");
+    await phone.reload();
+    await synced(phone);
+    await devices[1].setOffline(true);
+    await expect(phone.locator(".sync-label")).toHaveAttribute(
+      "aria-label",
+      "Offline",
+    );
+    await phone.getByText("+500 ml").click();
+    await phone.getByRole("button", { name: "Energy 3" }).click();
+    await devices[1].setOffline(false);
+    await expect(laptop.locator(".hydration .metric")).toHaveText("0.75 L");
+    await expect.poll(() => db.daily_logs[0].morning_energy_1_to_5).toBe(3);
+    await phone.getByRole("button", { name: "Settings", exact: true }).click();
+    await phone.getByText("Sign out", { exact: true }).click();
+    await phone.getByText("Continue on this device").click();
+    await expect(phone.locator(".hydration .metric")).toHaveText("0.0 L");
+    expect(errors).toEqual([]);
+  } finally {
+    await Promise.all(devices.map((c) => c.close()));
+  }
+});

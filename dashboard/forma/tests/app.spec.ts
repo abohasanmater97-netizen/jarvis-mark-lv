@@ -120,9 +120,23 @@ test("all main views fit desktop, tablet and mobile in both directions", async (
           .soft(size, lang + " " + width + " " + (await link.textContent()))
           .toBeLessThanOrEqual(width);
         if (await page.locator(".home").count()) {
+          const ring = await page.locator(".water-ring").boundingBox();
+          await expect(page.locator(".water-ring")).toHaveText("0%");
           const a = await page.locator(".hero").boundingBox(),
             b = await page.locator(".hydration").boundingBox(),
             c = await page.locator(".timeline").boundingBox();
+          expect(
+            ring &&
+              b &&
+              c &&
+              ring.x >= b.x &&
+              ring.y >= b.y &&
+              ring.x + ring.width <= b.x + b.width &&
+              ring.y + ring.height <= b.y + b.height &&
+              (ring.y + ring.height <= c.y ||
+                ring.x >= c.x + c.width ||
+                ring.x + ring.width <= c.x),
+          ).toBeTruthy();
           expect(
             a &&
               b &&

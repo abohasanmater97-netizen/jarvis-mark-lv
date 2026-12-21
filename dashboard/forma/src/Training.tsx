@@ -14,7 +14,9 @@ import {
   Trophy,
   Volleyball,
 } from "lucide-react";
-import { plan, prescription, week, streaks, weekday, shift } from "./plan";
+import { Freeze, Weekly } from "./Routine";
+import { consistency, exercise, liftHistory, options } from "./metrics";
+import { plan, prescription, week, weekday, shift } from "./plan";
 import { useApp } from "./context";
 
 export function Hero() {
@@ -97,7 +99,7 @@ export function Streak() {
   const days = Object.keys(state.days).filter(
     (d) => state.days[d].checked.training,
   );
-  const { current, best, total } = streaks(days, today);
+  const { current, best, total, frozen } = consistency(state, today);
   return (
     <section className="card stack">
       <div className="row">
@@ -133,18 +135,30 @@ export function Streak() {
                 " · " +
                 (done
                   ? t("Complete", "مكتمل")
-                  : missed
-                    ? t("Missed", "فائت")
-                    : t("No log", "بدون تسجيل"))
+                  : frozen.has(d)
+                    ? t("Protected", "محمي")
+                    : missed
+                      ? t("Missed", "فائت")
+                      : t("No log", "بدون تسجيل"))
               }
               className={
-                done ? "done" : missed ? "missed" : today === d ? "now" : ""
+                done
+                  ? "done"
+                  : frozen.has(d)
+                    ? "protected"
+                    : missed
+                      ? "missed"
+                      : today === d
+                        ? "now"
+                        : ""
               }
             >
               <small>{fmt(d, { weekday: "short" })}</small>
               <span>
                 {done ? (
                   <Check size={15} />
+                ) : frozen.has(d) ? (
+                  "❄"
                 ) : missed ? (
                   "–"
                 ) : (
@@ -155,6 +169,8 @@ export function Streak() {
           );
         })}
       </div>
+      <Freeze />
+      <Weekly />
       {best > 0 && !current && (
         <p>
           {t(
@@ -210,7 +226,7 @@ function RestTimer({ seconds, index }: { seconds: number; index: number }) {
   );
 }
 export function Training() {
-  const { t, day, idx, edit, locked, toast, start, date } = useApp();
+  const { state, t, day, idx, edit, locked, toast, start, date } = useApp();
   const session = plan[idx];
   const [open, setOpen] = useState(() =>
     day.active ? session.items.findIndex((_, i) => !day.exercises[i]) : -1,
@@ -305,81 +321,160 @@ export function Training() {
               {t("Session logged ✓", "تم تسجيل الحصة ✓")}
             </p>
           )}
-          {session.items.map((item, i) => (
-            <div
-              key={i}
-              id={"exercise-" + i}
-              className={"exercise " + (open === i ? "open" : "")}
-            >
-              <button
-                aria-expanded={open === i}
-                className="row w-full text-start"
-                onClick={() => focus(i === open ? -1 : i)}
+          {session.items.map((base, i) => {
+            const item = exercise(day, date, i);
+            const { previous, pr } = liftHistory(state.days, date, i);
+            return (
+              <div
+                key={i}
+                id={"exercise-" + i}
+                className={"exercise " + (open === i ? "open" : "")}
               >
-                <span className={"num " + (day.exercises[i] ? "filled" : "")}>
-                  {day.exercises[i] ? <Check size={16} /> : i + 1}
-                </span>
-                <span className="grow">
-                  {t(...item.name)}
-                  <small className="block mt-1">
-                    {prescription(item, t)} · {item.rest}
-                    {t("s rest", " ث راحة")}
-                  </small>
-                </span>
-                <ChevronDown size={18} />
-              </button>
-              {open === i && (
-                <motion.div
-                  initial={{ opacity: 0, y: -4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="stack pt-4"
+                <button
+                  aria-expanded={open === i}
+                  className="row w-full text-start"
+                  onClick={() => focus(i === open ? -1 : i)}
                 >
-                  <p>
-                    {t(...item.kit)} · {prescription(item, t)}
-                  </p>
-                  {session.kind === "gym" && (
-                    <small>
-                      {t(
-                        "Rest between sets. Mark done after the last set.",
-                        "استرح بين الجولات واضغط تم بعد الجولة الأخيرة.",
-                      )}
+                  <span className={"num " + (day.exercises[i] ? "filled" : "")}>
+                    {day.exercises[i] ? <Check size={16} /> : i + 1}
+                  </span>
+                  <span className="grow">
+                    {t(...item.name)}
+                    {pr && (
+                      <span
+                        className="pr"
+                        title={t("Personal record", "رقم شخصي")}
+                      >
+                        PR
+                      </span>
+                    )}
+                    <small className="block mt-1">
+                      {prescription(item, t)} · {item.rest}
+                      {t("s rest", " ث راحة")}
                     </small>
-                  )}
-                  {item.weighted && (
-                    <label>
-                      {t("Weight (kg)", "الوزن (كغ)")}
-                      <input
-                        type="number"
-                        inputMode="decimal"
-                        min="0"
-                        step="0.5"
-                        disabled={locked}
-                        value={day.weights[i] ?? ""}
-                        onChange={(e) => {
-                          if (+e.target.value >= 0)
+                  </span>
+                  <ChevronDown size={18} />
+                </button>
+                {open === i && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="stack pt-4"
+                  >
+                    <p>
+                      {t(...item.kit)} · {prescription(item, t)}
+                    </p>
+                    {session.kind === "gym" && (
+                      <small>
+                        {t(
+                          "Rest between sets. Mark done after the last set.",
+                          "استرح بين الجولات واضغط تم بعد الجولة الأخيرة.",
+                        )}
+                      </small>
+                    )}
+                    {session.kind === "gym" && (
+                      <label className="swap inline">
+                        {t("Swap", "تبديل")}
+                        <select
+                          disabled={locked || !!day.exercises[i]}
+                          value={day.swaps?.[i] ?? 0}
+                          onChange={(e) => {
+                            const weights = { ...day.weights },
+                              reps = { ...day.reps };
+                            delete weights[i];
+                            delete reps[i];
                             edit({
-                              weights: { ...day.weights, [i]: e.target.value },
-                              active: true,
+                              swaps: {
+                                ...day.swaps,
+                                [i]: Number(e.target.value),
+                              },
+                              weights,
+                              reps,
+                              timer: undefined,
                             });
-                        }}
-                      />
-                    </label>
-                  )}
-                  <div className="flex flex-wrap gap-2">
-                    <RestTimer seconds={item.rest} index={i} />
-                    <button
-                      className="btn primary grow"
-                      disabled={locked}
-                      onClick={() => mark(i)}
-                    >
-                      {day.exercises[i] ? t("Undo", "تراجع") : t("Done", "تم")}
-                      <Check />
-                    </button>
-                  </div>
-                </motion.div>
-              )}
-            </div>
-          ))}
+                          }}
+                        >
+                          {options(base).map((alt, n) => (
+                            <option key={n} value={n}>
+                              {t(...alt.name)}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    {item.weighted && (
+                      <>
+                        {previous && (
+                          <small className="accent">
+                            {t("Last session", "آخر حصة")} · {previous.weight}{" "}
+                            {t("kg", "كغ")}
+                            {previous.reps ? " × " + previous.reps : ""}
+                          </small>
+                        )}
+                        <div className="grid grid-cols-2 gap-3">
+                          <label>
+                            {t("Weight (kg)", "الوزن (كغ)")}
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              min="0"
+                              step="0.5"
+                              disabled={locked}
+                              value={day.weights[i] ?? ""}
+                              onChange={(e) => {
+                                if (+e.target.value >= 0)
+                                  edit({
+                                    weights: {
+                                      ...day.weights,
+                                      [i]: e.target.value,
+                                    },
+                                    active: true,
+                                  });
+                              }}
+                            />
+                          </label>
+                          <label>
+                            {t("Reps", "التكرارات")}
+                            <input
+                              type="number"
+                              inputMode="numeric"
+                              step="1"
+                              min="1"
+                              disabled={locked}
+                              value={day.reps?.[i] ?? ""}
+                              onChange={(e) => {
+                                if (
+                                  !e.target.value ||
+                                  (+e.target.value > 0 &&
+                                    Number.isInteger(+e.target.value))
+                                )
+                                  edit({
+                                    reps: { ...day.reps, [i]: e.target.value },
+                                  });
+                              }}
+                            />
+                          </label>
+                        </div>
+                      </>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      <RestTimer seconds={item.rest} index={i} />
+                      <button
+                        className="btn primary grow"
+                        disabled={locked}
+                        onClick={() => mark(i)}
+                      >
+                        {day.exercises[i]
+                          ? t("Undo", "تراجع")
+                          : t("Done", "تم")}
+                        <Check />
+                      </button>
+                    </div>
+                  </motion.div>
+                )}
+              </div>
+            );
+          })}
         </section>
         <div className="stack">
           <Streak />

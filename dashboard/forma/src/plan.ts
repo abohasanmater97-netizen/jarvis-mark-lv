@@ -133,7 +133,7 @@ function session(
   return { name, minutes, items, kind };
 }
 export const plan = [
-  session(["Upper Body A", "الجزء العلوي أ"], 50, [
+  session(["Upper Body A", "الجزء العلوي (A)"], 50, [
     ex(
       ["Chest press", "ضغط الصدر"],
       ["Seated chest press machine", "جهاز ضغط الصدر جالسًا"],
@@ -161,7 +161,7 @@ export const plan = [
     ),
     plank,
   ]),
-  session(["Lower Body A", "الجزء السفلي أ"], 45, [
+  session(["Lower Body A", "الجزء السفلي (A)"], 45, [
     ex(
       ["Leg press", "دفع الساقين"],
       ["Seated leg press machine", "جهاز دفع الساقين جالسًا"],
@@ -189,7 +189,7 @@ export const plan = [
     ],
     "pitch",
   ),
-  session(["Upper Body B", "الجزء العلوي ب"], 50, [
+  session(["Upper Body B", "الجزء العلوي (B)"], 50, [
     ex(
       ["Incline dumbbell press", "ضغط الدمبل على مقعد مائل"],
       ["Incline bench & dumbbells", "مقعد مائل ودمبل"],
@@ -211,7 +211,7 @@ export const plan = [
     leg,
     dead,
   ]),
-  session(["Lower Body B", "الجزء السفلي ب"], 45, [
+  session(["Lower Body B", "الجزء السفلي (B)"], 45, [
     ex(
       ["Goblet squat", "قرفصاء بدمبل أمام الصدر"],
       ["Single dumbbell", "دمبل واحد"],
@@ -299,7 +299,7 @@ export function schedule(
     block(
       time,
       key,
-      t("GCSE revision", "مراجعة الثانوية") +
+      t("GCSE revision", "مراجعة GCSE") +
         " · " +
         t(...subjects[subjectsToday[key] ?? index]),
       (holiday ? 60 : 35) + t(" min", " دقيقة"),

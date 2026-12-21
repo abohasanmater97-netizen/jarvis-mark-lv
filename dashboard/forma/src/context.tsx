@@ -13,6 +13,10 @@ export type Page =
 export type Popup =
   "meal" | "water" | "alerts" | "entry" | "dates" | "study1" | "study2" | null;
 export const Context = createContext<{
+  scope: string;
+  status: import("./cloud").Status;
+  retry: () => void;
+  logEntry: (date: string, item?: Entry) => Promise<void>;
   t: Translate;
   today: string;
   date: string;

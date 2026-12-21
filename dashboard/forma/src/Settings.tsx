@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { CloudSettings } from "./Account";
+import { restoreState } from "./replica";
+import { useState, useEffect } from "react";
 import {
   Bell,
   CalendarDays,
@@ -212,8 +214,9 @@ function Calendar() {
   );
 }
 export function Settings() {
-  const { t, state, settings: s, configure, toast } = useApp();
+  const { t, entries, scope, state, settings: s, configure, toast } = useApp();
   const [values, set] = useState(s);
+  useEffect(() => set(s), [s.energy, s.protein, s.water, s.rest]);
   const fields = ["water", "energy", "rest", "protein"] as const;
   const labels = [
     t("Water (ml)", "الماء (مل)"),
@@ -231,6 +234,7 @@ export function Settings() {
   return (
     <div className="columns">
       <div className="stack">
+        <CloudSettings />
         <section className="card stack">
           <h2>{t("Your profile", "الملف الشخصي")}</h2>
           <label>
@@ -315,7 +319,10 @@ export function Settings() {
               "ملف JSON خاص غير مشفّر يتضمن الصور والسجل. احفظه بأمان. تبقى روابط التقويم وأذونات الإشعارات على الجهاز.",
             )}
           </p>
-          <button className="btn" onClick={() => download(state).catch(error)}>
+          <button
+            className="btn"
+            onClick={() => download(state, entries).catch(error)}
+          >
             <Download />
             {t("Export JSON", "تصدير JSON")}
           </button>
@@ -333,15 +340,18 @@ export function Settings() {
                 if (
                   !confirm(
                     t(
-                      "Replace all local logs, settings and photos with this backup?",
-                      "هل تستبدل جميع السجلات والإعدادات والصور المحلية بهذه النسخة؟",
+                      "Replace this profile’s logs, settings and photos? Changes sync to your signed-in account.",
+                      "هل تريد استبدال السجلات والإعدادات والصور؟ ستتزامن التغييرات مع حسابك.",
                     ),
                   )
                 )
                   return;
                 data.state.settings.url = s.url;
                 data.state.settings.reminders = s.reminders;
-                await replace(data);
+                await replace(
+                  { ...data, state: restoreState(state, data) },
+                  scope,
+                );
                 location.reload();
               } catch {
                 error();

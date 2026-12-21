@@ -1,0 +1,471 @@
+import {
+  useEffect,
+  useState,
+  createContext,
+  useContext,
+  type ReactNode,
+} from "react";
+import {
+  Cloud,
+  CloudOff,
+  LoaderCircle,
+  LogOut,
+  RefreshCw,
+  UserRound,
+} from "lucide-react";
+import { authKey, client, validProject, type Status } from "./cloud";
+import { useApp } from "./context";
+import { hasCustomSettings } from "./replica";
+import { read } from "./storage";
+import { rememberLink, forgetLink } from "./link";
+
+import type { Translate } from "./plan";
+type Identity = { id: string; email?: string };
+function cached(): Identity | null {
+  try {
+    return (
+      (client && JSON.parse(localStorage.getItem(authKey) ?? "null")?.user) ||
+      null
+    );
+  } catch {
+    return null;
+  }
+}
+const Account = createContext<{ user: Identity | null; signIn: () => void }>({
+  user: null,
+  signIn: () => {},
+});
+export function Access({
+  children,
+}: {
+  children: (scope: string, uid: string, email?: string) => ReactNode;
+}) {
+  const [user, set] = useState(cached);
+  const [login, show] = useState(false);
+  useEffect(() => {
+    const sub = client?.auth.onAuthStateChange((event, session) => {
+      if (event === "INITIAL_SESSION" && !session && !navigator.onLine) return;
+      set(session?.user ?? null);
+      if (session) show(false);
+      if (event === "SIGNED_OUT") show(true);
+    });
+    return () => sub?.data.subscription.unsubscribe();
+  }, []);
+  const uid = user?.id ?? "";
+  const scope = uid ? ":" + authKey + ":" + uid : "";
+  return (
+    <Account.Provider value={{ user, signIn: () => show(true) }}>
+      {login && !uid ? (
+        <Login close={() => show(false)} />
+      ) : (
+        children(scope, uid, user?.email)
+      )}
+    </Account.Provider>
+  );
+}
+function Login({ close }: { close: () => void }) {
+  const [ar, lang] = useState(document.documentElement.lang === "ar");
+  const t: Translate = (a, b) => (ar ? b : a);
+  const [local] = useState(() => read());
+  const hasProfile =
+    hasCustomSettings(local.settings) ||
+    !!Object.keys(local.days).length ||
+    !!Object.keys(local.checkins ?? {}).length;
+  const [password, usePassword] = useState(false);
+  const [sent, markSent] = useState(false);
+  const [signup, toggle] = useState(false),
+    [busy, wait] = useState(false),
+    [message, say] = useState("");
+  useEffect(() => {
+    document.documentElement.dir = ar ? "rtl" : "ltr";
+    document.documentElement.lang = ar ? "ar" : "en";
+  }, [ar]);
+  return (
+    <main className="access">
+      <section className="card stack">
+        <div className="row">
+          <div className="brand" dir="ltr">
+            <img src="./mark.svg" alt="" />
+            Forma
+          </div>
+          <button className="btn" onClick={() => lang(!ar)}>
+            {ar ? "EN" : "عربي"}
+          </button>
+        </div>
+        <h1>
+          {sent
+            ? t("Check your email", "تحقق من بريدك")
+            : signup
+              ? t("Create your account", "أنشئ حسابك")
+              : hasProfile
+                ? t("Sync this profile", "مزامنة هذا الملف")
+                : t("Sign in to Forma", "تسجيل الدخول إلى Forma")}
+        </h1>
+        {sent ? (
+          <>
+            <p role="status">
+              {t(
+                "Open the email link on this device in the same browser. Return here and wait for Synced before signing in on another device.",
+                "افتح رابط البريد على هذا الجهاز في المتصفح نفسه. انتظر ظهور تمت المزامنة قبل تسجيل الدخول على جهاز آخر.",
+              )}
+            </p>
+            <button
+              className="btn"
+              onClick={() => {
+                forgetLink(authKey);
+                markSent(false);
+              }}
+            >
+              {t("Use another email", "استخدام بريد آخر")}
+            </button>
+          </>
+        ) : (
+          <>
+            {hasProfile && (
+              <div className="row link-summary">
+                <strong>{local.settings.name}</strong>
+                <small>
+                  {Object.keys(local.days).length}{" "}
+                  {t("saved days", "يوم محفوظ")}
+                </small>
+              </div>
+            )}
+            <p>
+              {hasProfile
+                ? t(
+                    "Keep your plan and history. Signing in adds missing days to your account and keeps the original copy on this device. Photos stay local.",
+                    "احتفظ بجدولك وسجلّك. يضيف تسجيل الدخول الأيام الناقصة إلى حسابك ويُبقي النسخة الأصلية على جهازك. الصور محلية.",
+                  )
+                : t(
+                    "Use the same email as your laptop to load your saved profile and schedule.",
+                    "استخدم بريد الحاسوب نفسه لتحميل ملفك وجدولك المحفوظين.",
+                  )}
+            </p>
+            <form
+              className="stack"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const form = new FormData(e.currentTarget);
+                const credentials = {
+                  email: String(form.get("email")).trim(),
+                  password: String(form.get("password")),
+                };
+                wait(true);
+                say("");
+                try {
+                  if (hasProfile) rememberLink(authKey, credentials.email);
+                  else forgetLink(authKey);
+                  if (!password) {
+                    const { error } = await client!.auth.signInWithOtp({
+                      email: credentials.email,
+                      options: {
+                        emailRedirectTo: location.origin + location.pathname,
+                        shouldCreateUser: true,
+                      },
+                    });
+                    if (error) throw error;
+                    markSent(true);
+                    return;
+                  }
+                  const { error, data } = signup
+                    ? await client!.auth.signUp({
+                        ...credentials,
+                        options: {
+                          emailRedirectTo: location.origin + location.pathname,
+                        },
+                      })
+                    : await client!.auth.signInWithPassword(credentials);
+                  if (error) throw error;
+                  if (!data.session)
+                    say(
+                      t(
+                        "Check your email to confirm your account, then sign in.",
+                        "افتح بريدك لتأكيد الحساب ثم سجّل الدخول.",
+                      ),
+                    );
+                } catch {
+                  forgetLink(authKey);
+                  say(
+                    !password
+                      ? t(
+                          "Could not send a sign-in link. Use the project owner's email and wait before retrying.",
+                          "تعذّر إرسال رابط الدخول. استخدم بريد مالك المشروع وانتظر قبل إعادة المحاولة.",
+                        )
+                      : signup
+                        ? t(
+                            "Could not create account. Check your details and password requirements.",
+                            "تعذّر إنشاء الحساب. تحقق من البيانات وشروط كلمة المرور.",
+                          )
+                        : t(
+                            "Check your connection, email confirmation and password.",
+                            "تحقق من الاتصال وتأكيد البريد وكلمة المرور.",
+                          ),
+                  );
+                } finally {
+                  wait(false);
+                }
+              }}
+            >
+              <label>
+                {t("Email", "البريد الإلكتروني")}
+                <input
+                  dir="ltr"
+                  type="email"
+                  name="email"
+                  required
+                  autoComplete="email"
+                />
+              </label>
+              {password && (
+                <label>
+                  {t("Password", "كلمة المرور")}
+                  <input
+                    dir="ltr"
+                    type="password"
+                    name="password"
+                    minLength={signup ? 8 : 1}
+                    autoComplete={signup ? "new-password" : "current-password"}
+                    required
+                  />
+                </label>
+              )}
+              {message && <p role="status">{message}</p>}
+              <button disabled={busy} className="btn primary">
+                {busy ? (
+                  <LoaderCircle className="animate-spin" />
+                ) : !password ? (
+                  hasProfile ? (
+                    t("Sync this profile", "مزامنة هذا الملف")
+                  ) : (
+                    t("Email me a sign-in link", "أرسل رابط الدخول")
+                  )
+                ) : signup ? (
+                  t("Create account", "إنشاء حساب")
+                ) : (
+                  t("Sign in", "تسجيل الدخول")
+                )}
+              </button>
+            </form>
+            <button
+              className="link"
+              onClick={() => {
+                usePassword(!password);
+                toggle(false);
+                say("");
+              }}
+            >
+              {password
+                ? t("Use an email link", "استخدام رابط البريد")
+                : t("Use a password", "استخدام كلمة مرور")}
+            </button>
+            {password && (
+              <button
+                className="link"
+                onClick={() => {
+                  toggle(!signup);
+                  say("");
+                }}
+              >
+                {signup
+                  ? t("Already registered? Sign in", "لديك حساب؟ سجّل الدخول")
+                  : t("Create account", "إنشاء حساب")}
+              </button>
+            )}
+          </>
+        )}
+        <button
+          className="btn"
+          onClick={() => {
+            if (sent) forgetLink(authKey);
+            close();
+          }}
+        >
+          {t("Continue on this device", "متابعة على هذا الجهاز")}
+        </button>
+      </section>
+    </main>
+  );
+}
+const statusText = (s: Status, t: Translate) =>
+  s === "synced"
+    ? t("Synced", "تمت المزامنة")
+    : s === "syncing"
+      ? t("Syncing", "جارٍ التزامن")
+      : s === "error"
+        ? t("Retry sync", "إعادة المزامنة")
+        : t("Offline", "غير متصل");
+export function SyncIndicator() {
+  const { status, t, go } = useApp();
+  const { user, signIn } = useContext(Account);
+  const Icon = user
+    ? status === "syncing"
+      ? RefreshCw
+      : status === "synced"
+        ? Cloud
+        : CloudOff
+    : client
+      ? UserRound
+      : CloudOff;
+  const label = user
+    ? statusText(status, t)
+    : client
+      ? t("Sign in", "تسجيل الدخول")
+      : t("Local only", "محلي فقط");
+  return (
+    <button
+      className={"sync-label inline " + status}
+      aria-label={label}
+      title={label}
+      onClick={() => (user || !client ? go("settings") : signIn())}
+    >
+      <Icon size={16} />
+      <span>{label}</span>
+    </button>
+  );
+}
+export function CloudSettings() {
+  const { t, status, retry, toast } = useApp();
+  const { user, signIn } = useContext(Account);
+  return (
+    <section className="card stack">
+      <div className="row">
+        <h2 className="inline">
+          <Cloud className="accent" />
+          {t("Cloud sync", "المزامنة السحابية")}
+        </h2>
+        {user && <small>{statusText(status, t)}</small>}
+      </div>
+      {!client ? (
+        <>
+          <p>
+            {t(
+              "Local only. After running the Forma SQL migration, connect the same Supabase project on each device.",
+              "التخزين محلي. بعد تشغيل ملف SQL اربط مشروع Supabase نفسه على كل جهاز.",
+            )}
+          </p>
+          <form
+            className="stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const f = new FormData(e.currentTarget);
+              const url = String(f.get("url")).trim().replace(/\/$/, "");
+              const key = String(f.get("key")).trim();
+              if (!validProject(url, key))
+                return toast(
+                  t(
+                    "Use your project URL and public publishable key.",
+                    "استخدم رابط المشروع والمفتاح العام للنشر.",
+                  ),
+                );
+              localStorage.setItem(
+                "forma.project",
+                JSON.stringify({ url, key }),
+              );
+              location.reload();
+            }}
+          >
+            <label>
+              {t("Project URL", "رابط المشروع")}
+              <input
+                type="url"
+                name="url"
+                placeholder="https://….supabase.co"
+                dir="ltr"
+                required
+              />
+            </label>
+            <label>
+              {t("Publishable key", "المفتاح العام للنشر")}
+              <input
+                autoComplete="off"
+                name="key"
+                placeholder="sb_publishable_…"
+                dir="ltr"
+                required
+              />
+            </label>
+            <button className="btn">
+              {t("Connect project", "ربط المشروع")}
+            </button>
+          </form>
+        </>
+      ) : !user ? (
+        <>
+          <p>
+            {t(
+              "Start on the device with your saved schedule. Use the same email on your second device.",
+              "ابدأ بالجهاز الذي يحتوي على جدولك المحفوظ. استخدم البريد نفسه على جهازك الثاني.",
+            )}
+          </p>
+          <button className="btn primary" onClick={signIn}>
+            {t("Sync this profile", "مزامنة هذا الملف")}
+          </button>
+        </>
+      ) : (
+        <>
+          <b className="wrap-anywhere">{user.email}</b>
+          <p>
+            {t(
+              "Logs, settings and measurements sync. Photos, reminder permissions and calendar links stay local.",
+              "تتزامن السجلات والإعدادات والقياسات. تبقى الصور وأذونات التذكير وروابط التقويم محلية.",
+            )}
+          </p>
+          {status === "error" && (
+            <p role="alert">
+              {t(
+                "Changes saved locally. Check your connection and Supabase migration.",
+                "حُفظت التغييرات محليًا. تحقق من الاتصال وإعداد قاعدة البيانات.",
+              )}
+            </p>
+          )}
+          <button className="btn" onClick={retry}>
+            <RefreshCw />
+            {t("Sync now", "مزامنة الآن")}
+          </button>
+          <button
+            className="btn"
+            disabled={status !== "synced" || !user.email}
+            onClick={() => {
+              if (
+                !user.email ||
+                !confirm(
+                  t(
+                    "Add missing days from this browser without replacing saved days?",
+                    "هل تريد إضافة الأيام الناقصة من هذا المتصفح مع الاحتفاظ بالأيام المحفوظة؟",
+                  ),
+                )
+              )
+                return;
+              rememberLink(authKey, user.email);
+              retry();
+            }}
+          >
+            {t("Add missing local history", "إضافة السجل المحلي الناقص")}
+          </button>
+          <button
+            className="btn"
+            onClick={async () => {
+              const { error } = await client!.auth.signOut({ scope: "local" });
+              if (error)
+                toast(t("Reconnect to sign out", "أعد الاتصال لتسجيل الخروج"));
+            }}
+          >
+            <LogOut />
+            {t("Sign out", "تسجيل الخروج")}
+          </button>
+        </>
+      )}
+      {!user && localStorage.getItem("forma.project") && (
+        <button
+          className="link"
+          onClick={() => {
+            localStorage.removeItem("forma.project");
+            location.reload();
+          }}
+        >
+          {t("Disconnect project", "فصل المشروع")}
+        </button>
+      )}
+    </section>
+  );
+}

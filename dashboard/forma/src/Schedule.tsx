@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Modal, useApp } from "./context";
 import { plan, schedule, subjects } from "./plan";
+import { FocusControl } from "./Routine";
 import { Week } from "./Training";
 
 const icons: Record<string, typeof Coffee> = {
@@ -110,6 +111,7 @@ export function Timeline() {
               <div className="grow min-w-0">
                 <div>{name}</div>
                 {detail && <small>{detail}</small>}
+                {study && <FocusControl slot={key} />}
               </div>
               {study && (
                 <button
@@ -142,6 +144,23 @@ export function Timeline() {
             </div>
           );
         })}
+        {!home && (
+          <div className="stack py-4">
+            <small>
+              {t("Focused today", "دقائق التركيز")} · {day.studyMinutes ?? 0}{" "}
+              {t("min", "د")}
+            </small>
+            <label>
+              {t("Daily notes", "ملاحظات اليوم")}
+              <textarea
+                maxLength={3000}
+                disabled={locked}
+                value={day.notes ?? ""}
+                onChange={(e) => edit({ notes: e.target.value })}
+              />
+            </label>
+          </div>
+        )}
       </section>
     </div>
   );

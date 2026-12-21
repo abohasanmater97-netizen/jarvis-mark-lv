@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Camera, Check, LockKeyhole, Plus, Trash2, X } from "lucide-react";
 import { FileButton, Modal, useApp } from "./context";
-import { removeEntry, toPhoto, writeEntry, type Entry } from "./storage";
+import { toPhoto, type Entry } from "./storage";
 import { shift, type Pair } from "./plan";
 import { Streak } from "./Training";
 const angles: Pair[] = [
@@ -11,7 +11,7 @@ const angles: Pair[] = [
   ["Right side", "الجانب الأيمن"],
 ];
 export function EntryForm() {
-  const { t, today, entries, refresh, pop, toast } = useApp();
+  const { t, today, entries, logEntry, pop, toast } = useApp();
   const [item, set] = useState<Entry>(
     entries.find((e) => e.date === today) ?? {
       date: today,
@@ -43,8 +43,7 @@ export function EntryForm() {
           e.preventDefault();
           wait(true);
           try {
-            await writeEntry(item);
-            await refresh();
+            await logEntry(item.date, item);
             pop(null);
             toast(t("Check-in saved", "تم حفظ المتابعة"));
           } catch {
@@ -150,7 +149,7 @@ export function EntryForm() {
   );
 }
 export function Progress() {
-  const { entries, t, pop, due, today, fmt, refresh, toast } = useApp();
+  const { entries, t, pop, due, today, fmt, logEntry, toast } = useApp();
   const [angle, choose] = useState(0);
   const [first, compare] = useState("");
   const current = entries.at(-1);
@@ -242,8 +241,7 @@ export function Progress() {
                         )
                           return;
                         try {
-                          await removeEntry(e.date);
-                          await refresh();
+                          await logEntry(e.date);
                           compare("");
                         } catch {
                           toast(t("Could not delete", "تعذّر الحذف"));

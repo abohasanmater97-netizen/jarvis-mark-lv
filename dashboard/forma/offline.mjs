@@ -7,7 +7,7 @@ const files = readdirSync(dir, { recursive: true, withFileTypes: true })
     (f.parentPath.replaceAll("\\", "/") + "/" + f.name).slice(dir.length + 1),
   )
   .sort();
-const version = createHash("sha256");
+const version = createHash("sha256").update(readFileSync("worker.js"));
 for (const file of files) version.update(readFileSync(dir + "/" + file));
 writeFileSync(
   dir + "/sw.js",

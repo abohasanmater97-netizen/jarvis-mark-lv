@@ -5,7 +5,27 @@ const number = z.number().nonnegative().max(1000000);
 const text = z.string().max(5000);
 const record = <T extends z.ZodType>(value: T) =>
   z.record(z.string().regex(/^[a-zA-Z0-9_-]{1,40}$/), value);
-const daySchema = z.object({
+const stamp = z.number().int().nonnegative().max(8640000000000000);
+export const daySchema = z.object({
+  updatedAt: stamp.optional(),
+  workoutAt: stamp.optional(),
+  completedAt: stamp.optional(),
+  skipReadiness: z.boolean().optional(),
+  sleep: z.number().min(0).max(24).optional(),
+  energy: z.number().int().min(1).max(5).optional(),
+  notes: text.optional(),
+  studyMinutes: number.optional(),
+  focus: z
+    .object({
+      slot: z.enum(["study1", "study2"]),
+      minutes: z.union([z.literal(25), z.literal(50)]),
+      end: stamp,
+      phase: z.enum(["focus", "break"]),
+      remaining: stamp.optional(),
+    })
+    .optional(),
+  swaps: record(z.number().int().min(0).max(2)).optional(),
+  reps: record(text).optional(),
   checked: record(z.boolean()),
   weights: record(text),
   exercises: record(z.boolean()),
@@ -34,6 +54,8 @@ export const emptyDay = (): Day => ({
 });
 const date = z.iso.date();
 export const config = z.object({
+  updatedAt: stamp.optional(),
+  freezes: record(date).optional(),
   name: text,
   ar: z.boolean(),
   compact: z.boolean(),
@@ -59,12 +81,24 @@ export const config = z.object({
 export type Config = z.infer<typeof config>;
 export const stateSchema = z.object({
   settings: config,
+  checkins: z
+    .record(
+      date,
+      z.object({
+        weight: text,
+        waist: text,
+        notes: text,
+        deleted: z.boolean(),
+        updatedAt: stamp,
+      }),
+    )
+    .optional(),
   days: z.record(date, daySchema),
 });
 export type State = z.infer<typeof stateSchema>;
 export const key = "forma.state.v1";
-export function initial(): State {
-  const v = import.meta.env;
+export function initial(scoped = false): State {
+  const v = scoped ? ({} as ImportMetaEnv) : import.meta.env;
   return {
     settings: {
       name: v.VITE_NAME || "Athlete",
@@ -91,9 +125,9 @@ export function initial(): State {
     days: {},
   };
 }
-export function read() {
-  const json = localStorage.getItem(key);
-  return json ? stateSchema.parse(JSON.parse(json)) : initial();
+export function read(scope = "") {
+  const json = localStorage.getItem(key + scope);
+  return json ? stateSchema.parse(JSON.parse(json)) : initial(!!scope);
 }
 const photo = z
   .string()
@@ -113,20 +147,20 @@ const backup = z.object({
   entries: z.array(entry),
 });
 export type Backup = z.infer<typeof backup>;
-const db = () =>
-  openDB("forma-history", 1, {
+const db = (scope: string) =>
+  openDB("forma-history" + scope, 1, {
     upgrade(db) {
       db.createObjectStore("entries", { keyPath: "date" });
     },
   });
-export async function history(): Promise<Entry[]> {
-  return (await db()).getAll("entries");
+export async function history(scope = ""): Promise<Entry[]> {
+  return (await db(scope)).getAll("entries");
 }
-export async function writeEntry(item: Entry) {
-  await (await db()).put("entries", entry.parse(item));
+export async function writeEntry(item: Entry, scope = "") {
+  await (await db(scope)).put("entries", entry.parse(item));
 }
-export async function removeEntry(date: string) {
-  await (await db()).delete("entries", date);
+export async function removeEntry(date: string, scope = "") {
+  await (await db(scope)).delete("entries", date);
 }
 export async function parseBackup(file: File) {
   const data = backup.parse(JSON.parse(await file.text()));
@@ -134,33 +168,34 @@ export async function parseBackup(file: File) {
     throw Error();
   return data;
 }
-export async function replace(data: Backup) {
+export async function replace(data: Backup, scope = "") {
+  const storageKey = key + scope;
   const json = JSON.stringify(data.state);
-  const old = localStorage.getItem(key);
-  const tx = (await db()).transaction("entries", "readwrite");
+  const old = localStorage.getItem(storageKey);
+  const tx = (await db(scope)).transaction("entries", "readwrite");
   try {
     await tx.store.clear();
     for (const item of data.entries) await tx.store.add(item);
-    localStorage.setItem(key, json);
+    localStorage.setItem(storageKey, json);
     await tx.done;
   } catch (e) {
     try {
       tx.abort();
     } catch {}
     await tx.done.catch(() => {});
-    if (old === null) localStorage.removeItem(key);
-    else localStorage.setItem(key, old);
+    if (old === null) localStorage.removeItem(storageKey);
+    else localStorage.setItem(storageKey, old);
     throw e;
   }
 }
-export async function download(state: State) {
+export async function download(state: State, entries: Entry[]) {
   const payload: Backup = {
     version: 1,
     state: {
       ...state,
       settings: { ...state.settings, url: "", reminders: false },
     },
-    entries: await history(),
+    entries,
   };
   const a = document.createElement("a");
   a.href = URL.createObjectURL(
