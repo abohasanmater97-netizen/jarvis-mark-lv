@@ -5,7 +5,24 @@
   <p><a href="#quick-start">Quick start</a> · <a href="#installation">Installation</a> · <a href="#cloud-sync">Cloud sync</a> · <a href="#updates-and-recovery">Updates and recovery</a> · <a href="#development">Development</a></p>
 </div>
 
-![Strength training in Forma](public/strength.webp)
+![Forma on desktop with the daily schedule, training card and hydration tracker](https://github.com/abohasanmater97-netizen/forma/releases/download/v1.0.0/desktop.png)
+
+### On your phone
+
+<table>
+  <tr>
+    <th>Daily overview</th>
+    <th>Guided training</th>
+    <th>Arabic schedule</th>
+  </tr>
+  <tr>
+    <td width="33%"><img src="https://github.com/abohasanmater97-netizen/forma/releases/download/v1.0.0/mobile.png" alt="Morning overview and hydration progress"></td>
+    <td width="33%"><img src="https://github.com/abohasanmater97-netizen/forma/releases/download/v1.0.0/training.png" alt="Upper body workout and exercise list"></td>
+    <td width="33%"><img src="https://github.com/abohasanmater97-netizen/forma/releases/download/v1.0.0/arabic.png" alt="Right-to-left daily schedule with completed tasks"></td>
+  </tr>
+</table>
+
+*Screenshots use a sample profile. [View full-size images](https://github.com/abohasanmater97-netizen/forma/releases/tag/v1.0.0).*
 
 ## What Forma tracks
 
