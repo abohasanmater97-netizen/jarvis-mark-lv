@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { useApp, FileButton } from "./context";
-import { shift, termsURL } from "./plan";
+import { shift } from "./plan";
 import { download, parseBackup, replace, type Config } from "./storage";
 
 export function Reminders() {
@@ -58,6 +58,7 @@ export function Reminders() {
   );
 }
 function Calendar() {
+  const termsURL = import.meta.env.VITE_SCHOOL_CALENDAR_URL?.trim();
   const { t, settings: s, configure, today, fmt, toast } = useApp();
   const [from, setFrom] = useState(today),
     [end, setEnd] = useState("");
@@ -90,15 +91,17 @@ function Calendar() {
         <CalendarDays />
         {t("School calendar", "التقويم المدرسي")}
       </h2>
-      <a
-        href={termsURL}
-        className="inline accent"
-        target="_blank"
-        rel="noreferrer"
-      >
-        {t("School term dates", "تواريخ الفصول الدراسية")} 2026–27{" "}
-        <ExternalLink size={15} />
-      </a>
+      {termsURL?.startsWith("https://") && (
+        <a
+          href={termsURL}
+          className="inline accent"
+          target="_blank"
+          rel="noreferrer"
+        >
+          {t("School term dates", "تواريخ الفصول الدراسية")}{" "}
+          <ExternalLink size={15} />
+        </a>
+      )}
       <p>
         {t(
           "Weekends and school breaks switch automatically. Add a holiday or staff training day below.",

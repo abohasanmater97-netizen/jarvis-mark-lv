@@ -8,7 +8,8 @@ const files = readdirSync(dir, { recursive: true, withFileTypes: true })
   )
   .sort();
 const version = createHash("sha256").update(readFileSync("worker.js"));
-for (const file of files) version.update(readFileSync(dir + "/" + file));
+for (const file of files)
+  version.update(file).update(readFileSync(dir + "/" + file));
 writeFileSync(
   dir + "/sw.js",
   "const version=" +

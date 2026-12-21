@@ -4,13 +4,13 @@ export default defineConfig({
   testMatch: "*.spec.ts",
   timeout: 60000,
   use: {
-    baseURL: "http://localhost:4173",
+    baseURL: "http://localhost:4187",
     launchOptions: { executablePath: process.env.BROWSER_BIN },
     timezoneId: "Europe/London",
   },
   webServer: {
-    command: "npm run preview",
-    url: "http://localhost:4173",
-    reuseExistingServer: true,
+    command: "npx vite preview --port 4187 --strictPort --bypass-lock",
+    url: "http://localhost:4187",
+    reuseExistingServer: false,
   },
 });

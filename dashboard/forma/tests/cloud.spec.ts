@@ -6,11 +6,11 @@ test("two clients sign in, receive realtime changes, survive offline edits and i
 }) => {
   const devices = await Promise.all([
     browser.newContext({
-      baseURL: "http://localhost:4173",
+      baseURL: "http://localhost:4187",
       serviceWorkers: "block",
     }),
     browser.newContext({
-      baseURL: "http://localhost:4173",
+      baseURL: "http://localhost:4187",
       serviceWorkers: "block",
       viewport: { width: 390, height: 844 },
     }),

@@ -15,8 +15,6 @@ export function shift(date: string, n: number) {
 export const weekday = (date: string) => (localDay(date).getDay() + 6) % 7;
 export const week = (date: string) =>
   Array.from({ length: 7 }, (_, i) => shift(date, i - weekday(date)));
-export const termsURL =
-  "https://www.johnmason.oxon.sch.uk/assets/Documents/TERM-DATES-2026-27.pdf";
 const breaks = [
   ["2026-07-23", "2026-09-02"],
   ["2026-09-25", "2026-09-25"],

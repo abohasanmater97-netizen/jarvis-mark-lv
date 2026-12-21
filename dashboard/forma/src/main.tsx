@@ -1,3 +1,4 @@
+import { watchUpdates } from "./updates";
 import { Access, LocalNotice, SyncIndicator } from "./Account";
 import { connect, type Status } from "./cloud";
 import {
@@ -613,7 +614,19 @@ function App({
           <Side />
           <div className="workspace">
             <Header />
-            <main className="container-in">
+            <main
+              className="container-in"
+              data-update-safe={
+                page === "today" &&
+                date === today &&
+                !blocked &&
+                !popup &&
+                !day.active &&
+                !day.timer &&
+                !day.focus &&
+                !message
+              }
+            >
               <Heading hour={hour} />
               {page !== "settings" && <LocalNotice />}
               {page === "today" && <Readiness key={date} />}
@@ -633,6 +646,16 @@ function App({
               >
                 <Content />
               </motion.div>
+              <footer className="credit" dir="ltr">
+                © 2026 Matar ·{" "}
+                <a
+                  href="https://github.com/abohasanmater97-netizen/forma"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  @abohasanmater97-netizen
+                </a>
+              </footer>
             </main>
           </div>
           <Popups popup={popup} />
@@ -654,7 +677,4 @@ createRoot(document.getElementById("root")!).render(
   </Access>,
 );
 
-if (import.meta.env.PROD && "serviceWorker" in navigator)
-  navigator.serviceWorker.register("./sw.js").catch(() => {
-    document.documentElement.dataset.offline = "unavailable";
-  });
+if (import.meta.env.PROD) watchUpdates();

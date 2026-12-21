@@ -1344,3 +1344,17 @@ body:has(dialog[open]) {
 .local-notice svg {
   color: var(--gold);
 }
+
+.credit {
+  margin-block: 30px 8px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--dim);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.credit a:hover,
+.credit a:focus-visible {
+  color: var(--green);
+  text-decoration: underline;
+}

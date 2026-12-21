@@ -11,16 +11,22 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(cacheName)
-      .then((cache) => cache.addAll(assets))
+      .then((cache) =>
+        cache.addAll(
+          assets.map((url) => new Request(url, { cache: "reload" })),
+        ),
+      )
       .then(() => self.skipWaiting()),
   );
 });
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
-      for (const key of await caches.keys())
-        if (key.startsWith(prefix) && key !== cacheName)
-          await caches.delete(key);
+      // Retain the last complete build for lazy imports in an open editor.
+      const old = (await caches.keys()).filter(
+        (key) => key.startsWith(prefix) && key !== cacheName,
+      );
+      for (const key of old.slice(0, -1)) await caches.delete(key);
       await self.clients.claim();
     })(),
   );
@@ -32,7 +38,21 @@ self.addEventListener("fetch", (event) => {
     req.mode === "navigate" && req.url.startsWith(self.registration.scope)
       ? root
       : req.url;
-  if (!assets.includes(url)) return;
+  if (!assets.includes(url)) {
+    if (url.startsWith(root + "assets/")) {
+      event.respondWith(
+        (async () => {
+          for (const key of await caches.keys()) {
+            if (!key.startsWith(prefix) || key === cacheName) continue;
+            const prior = await (await caches.open(key)).match(req);
+            if (prior) return prior;
+          }
+          return fetch(req);
+        })(),
+      );
+    }
+    return;
+  }
   event.respondWith(
     caches
       .open(cacheName)
