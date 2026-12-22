@@ -1,3 +1,4 @@
+import { ExerciseInfo } from "./ExerciseInfo";
 import { useState, useEffect } from "react";
 import {
   ChevronDown,
@@ -77,6 +78,11 @@ function Library({ close }: { close: () => void }) {
                 );
               })}
             </ol>
+            <ExerciseInfo
+              choices={[{ name: s.name, kit: s.focus }]}
+              skill={id}
+              level={level}
+            />
           </section>
         );
       })}
@@ -257,6 +263,12 @@ export function Skills() {
                   {t("Goal", "الهدف")} · <Goal id={id} />
                 </small>
               </div>
+              <ExerciseInfo
+                key={id}
+                choices={[{ name: s.name, kit: s.focus }]}
+                skill={id}
+                level={level}
+              />
               <label>
                 {t("Progression level", "مستوى التدرّج")}
                 <span className="skill-select">

@@ -17,6 +17,7 @@ import {
 import { Freeze, Weekly } from "./Routine";
 import { consistency, exercise, liftHistory, options } from "./metrics";
 import { plan, prescription, week, weekday, shift } from "./plan";
+import { ExerciseInfo } from "./ExerciseInfo";
 import { Skills } from "./SkillPanel";
 import { useApp } from "./context";
 
@@ -255,6 +256,19 @@ export function Training() {
   useEffect(() => {
     if (day.active && open >= 0 && !day.skills?.timer) focus(open);
   }, [date]);
+  function swap(i: number, choice: number) {
+    if (locked || day.exercises[i]) return;
+    const weights = { ...day.weights },
+      reps = { ...day.reps };
+    delete weights[i];
+    delete reps[i];
+    edit({
+      swaps: { ...day.swaps, [i]: choice },
+      weights,
+      reps,
+      timer: undefined,
+    });
+  }
   function mark(i: number) {
     const exercises: Record<number, boolean> = {
       ...day.exercises,
@@ -365,6 +379,22 @@ export function Training() {
                   </span>
                   <ChevronDown size={18} />
                 </button>
+                <ExerciseInfo
+                  choices={options(base)}
+                  selected={day.swaps?.[i] ?? 0}
+                  onSwap={
+                    locked ||
+                    day.exercises[i] ||
+                    day.weights[i] ||
+                    day.reps?.[i] ||
+                    day.timer
+                      ? undefined
+                      : (choice) => {
+                          swap(i, choice);
+                          setOpen(i);
+                        }
+                  }
+                />
                 {open === i && (
                   <motion.div
                     initial={{ opacity: 0, y: -4 }}
@@ -388,21 +418,7 @@ export function Training() {
                         <select
                           disabled={locked || !!day.exercises[i]}
                           value={day.swaps?.[i] ?? 0}
-                          onChange={(e) => {
-                            const weights = { ...day.weights },
-                              reps = { ...day.reps };
-                            delete weights[i];
-                            delete reps[i];
-                            edit({
-                              swaps: {
-                                ...day.swaps,
-                                [i]: Number(e.target.value),
-                              },
-                              weights,
-                              reps,
-                              timer: undefined,
-                            });
-                          }}
+                          onChange={(e) => swap(i, Number(e.target.value))}
                         >
                           {options(base).map((alt, n) => (
                             <option key={n} value={n}>

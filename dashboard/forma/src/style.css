@@ -1577,3 +1577,153 @@ body:has(dialog[open]) {
     padding: 9px 7px;
   }
 }
+
+.guide-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--green);
+  min-height: 38px;
+  width: fit-content;
+  padding-inline-end: 12px;
+}
+.exercise > .guide-open {
+  margin-inline-start: 42px;
+  margin-bottom: -7px;
+}
+.exercise.open > .guide-open > svg {
+  transform: none;
+}
+.guide-open:hover {
+  text-decoration: underline;
+}
+dialog:has(.guide-body) {
+  width: min(476px, 95vw);
+  max-height: 92dvh;
+}
+dialog:has(.guide-body) > .stack {
+  padding-top: 0;
+  gap: 8px;
+}
+dialog:has(.guide-body) > .stack > .row {
+  position: sticky;
+  top: 0;
+  background: var(--card);
+  padding-block: 16px 10px;
+  z-index: 1;
+}
+dialog:has(.guide-body) .icon {
+  flex: none;
+}
+.guide-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.guide-photo {
+  border-radius: 12px;
+  width: 100%;
+  max-height: 33dvh;
+  object-fit: contain;
+  background: #09090b;
+}
+.guide-body figcaption {
+  font-size: 11px;
+  color: var(--dim);
+  margin-top: 6px;
+}
+.guide-body a {
+  text-decoration: underline;
+}
+.guide-kit {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px;
+  background: var(--deep);
+  border-radius: 10px;
+}
+.guide-kit svg,
+.guide-alts svg {
+  flex: none;
+}
+.guide-kit small,
+.guide-kit strong {
+  display: block;
+  text-align: match-parent;
+}
+.guide-body h3 {
+  font-size: 15px;
+  font-weight: 650;
+}
+.guide-body ol {
+  counter-reset: steps;
+  display: grid;
+  gap: 10px;
+}
+.guide-body li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  color: #e2e2e7;
+}
+.guide-body li:before {
+  counter-increment: steps;
+  content: counter(steps);
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  background: var(--deep);
+  color: var(--green);
+  font-weight: 600;
+  font-size: 12px;
+  border-radius: 50%;
+  flex: none;
+}
+.guide-alts {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.guide-alts button {
+  display: flex;
+  align-items: center;
+  text-align: start;
+  width: 100%;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px;
+  margin-top: 9px;
+  font-size: 13px;
+}
+.guide-alts button:hover {
+  border-color: var(--green);
+}
+.guide-alts img {
+  width: 64px;
+  height: 46px;
+  object-fit: contain;
+  border-radius: 7px;
+  flex: none;
+}
+.guide-alts span {
+  flex: 1;
+}
+[dir="rtl"] .guide-alts svg {
+  transform: rotate(180deg);
+}
+@media (max-width: 420px) {
+  dialog:has(.guide-body) > .stack {
+    padding-inline: 14px;
+  }
+  .guide-alts img {
+    width: 50px;
+  }
+  .guide-body {
+    gap: 10px;
+  }
+}

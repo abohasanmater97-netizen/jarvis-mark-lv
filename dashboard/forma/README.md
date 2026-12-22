@@ -108,6 +108,16 @@ Forma uses React, TypeScript, Vite, Tailwind CSS, IndexedDB and a service worker
 
 Run `npx playwright install chromium` once before browser tests, or set `BROWSER_BIN` to an existing Chromium executable. Run `npm run build` before each browser suite. Tests use temporary profiles, simulated Supabase clients and an embedded PostgreSQL database.
 
+## Exercise guides
+
+Open **Training** and choose **More information** under an exercise. Each guide includes equipment and two movement cues in English and Arabic. Preview the other options before swapping. Forma caches the images for offline use. Skill guides distinguish the target position from the starting drill.
+
+Most images are AI-generated references. Equipment can differ from the illustration. Ask a coach to check your setup. The following images from [wger](https://wger.de/) are available under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), including the WebP adaptations here.
+
+- [Seated leg curl](https://wger.de/media/exercise-images/366/f6f9b3c7-0039-4e59-b764-571d290e72ec.webp) by gustavo5, resized
+- [Seated row machine](https://wger.de/media/exercise-images/1725/f0ebd44e-b8e1-400c-b598-ca371f3a07af.png) by barry, resized
+- [Pallof press](https://wger.de/media/exercise-images/1194/0506cb82-b7d6-4e1a-92c9-cfbcfbcd5776.png) from wger, cropped and resized
+
 ## Copyright
 
 © 2026 [Matar (@abohasanmater97-netizen)](https://github.com/abohasanmater97-netizen). All rights reserved. See the [copyright notice](COPYRIGHT.md) for details.

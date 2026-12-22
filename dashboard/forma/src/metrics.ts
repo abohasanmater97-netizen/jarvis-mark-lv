@@ -1,3 +1,4 @@
+import { guides } from "./guides.ts";
 import { holdRecords } from "./skills.ts";
 import { plan, shift, week, weekday, type Pair } from "./plan.ts";
 import type { Day, State } from "./storage.ts";
@@ -102,7 +103,7 @@ export function options(item: (typeof plan)[number]["items"][number]) {
     ...(swaps[item.name[0]] ?? []).map((name) => ({
       ...item,
       name,
-      kit: name,
+      kit: guides[name[0]].kit ?? name,
       weighted: !/mat|bench plank|bench knee|band /i.test(name[0]),
     })),
   ];

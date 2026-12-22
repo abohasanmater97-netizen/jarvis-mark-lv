@@ -1,3 +1,8 @@
+import sharp from "sharp";
+import { guides } from "../src/guides.ts";
+import { photos } from "../src/guidePhotos.ts";
+import { skills } from "../src/skills.ts";
+import { options } from "../src/metrics.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -134,4 +139,26 @@ test("invalid backup rejected before any state change", async () => {
       new File([JSON.stringify({ version: 1, state: emptyDay() })], "bad.json"),
     ),
   );
+});
+
+test("every exercise, swap and hold has bilingual guidance, equipment and a decodable local photo", async () => {
+  const choices = plan.flatMap((day) => day.items.flatMap(options));
+  for (const entry of [...choices, ...Object.values(skills)]) {
+    const name = entry.name[0];
+    const guide = guides[name];
+    assert.ok(guide, name);
+    assert.ok(photos[guide.photo], name);
+    const kit = guide.kit ?? ("kit" in entry ? entry.kit : null);
+    assert.ok(kit, name);
+    for (const pair of [kit, guide.setup, guide.movement]) {
+      assert.match(pair[0], /[A-Za-z]/);
+      assert.match(pair[1], /[ء-ي]/);
+    }
+  }
+  for (const [key, photo] of Object.entries(photos)) {
+    const { info } = await sharp(Buffer.from(photo.split(",")[1], "base64"))
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    assert.ok(info.width >= 400 && info.height >= 200, key);
+  }
 });

@@ -125,3 +125,58 @@ test("mobile Human Flag side tracking and Arabic skills library fit narrow scree
   await expect(page.locator("dialog .skill-guide")).toHaveCount(5);
   await expect(page.locator("dialog li")).toHaveCount(15);
 });
+
+test("exercise guides preview, swap and protect logged sets offline in both languages", async ({
+  page,
+  context,
+}) => {
+  await page.clock.setFixedTime(new Date("2026-12-21T12:00:00Z"));
+  await page.setViewportSize({ width: 320, height: 750 });
+  await page.goto("/");
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await context.setOffline(true);
+  await page.reload();
+  await page.getByText("Start workout").click();
+  const first = page.locator("#exercise-0");
+  const info = first.getByRole("button", { name: "More information" });
+  const dialog = page.locator("dialog[open]");
+  await info.click();
+  await expect(dialog).toContainText("Seated chest press machine");
+  await expect
+    .poll(() =>
+      dialog
+        .locator(".guide-photo")
+        .evaluate((el: HTMLImageElement) => el.naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  await dialog.getByRole("button", { name: /Dumbbell bench press/ }).click();
+  await expect(dialog).toContainText("Flat bench + two dumbbells");
+  await dialog.getByText("Use this exercise").click();
+  await expect(first.getByLabel("Swap")).toHaveValue("1");
+  await first.getByLabel("Weight (kg)").fill("5");
+  await info.click();
+  await dialog
+    .getByRole("button", { name: /Standing cable chest press/ })
+    .click();
+  await expect(dialog.getByText("Use this exercise")).toHaveCount(0);
+  await dialog.getByLabel("Close").click();
+  await expect(first.getByLabel("Weight (kg)")).toHaveValue("5");
+  await page.getByText("عربي", { exact: true }).click();
+  await first.getByText("معلومات أكثر").click();
+  await expect(dialog).toContainText("مقعد مستوٍ ودمبلان");
+  await expect(dialog).toHaveCSS("direction", "rtl");
+  expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await dialog.getByLabel("إغلاق").click();
+  for (const day of [2, 6]) {
+    await page.locator(".week.split button").nth(day).click();
+    await first.locator(".guide-open").click();
+    await expect(dialog.locator("li")).toHaveCount(2);
+    await expect(dialog.locator(".guide-alts")).toHaveCount(0);
+    await dialog.getByLabel("إغلاق").click();
+  }
+  await page.locator(".week.split button").nth(1).click();
+  await page.locator(".skill-work .guide-open").click();
+  await expect(dialog).toContainText("الوقوف على اليدين");
+});
