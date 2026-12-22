@@ -130,6 +130,7 @@ test("two clients sign in, receive realtime changes, survive offline edits and i
     const page = await context.newPage();
     page.on("pageerror", (err) => errors.push(err.message));
     await page.goto("/");
+    await page.getByText("Use standard plan", { exact: true }).click();
     await page.locator(".sync-label").waitFor();
     await page.evaluate((n) => {
       const key = "forma.state.v1",

@@ -14,7 +14,8 @@ import {
   Utensils,
 } from "lucide-react";
 import { Modal, useApp } from "./context";
-import { plan, schedule, subjects } from "./plan";
+import { personalSchedule } from "./personal";
+import { sessions as plan, schedule, subjects, weekday } from "./plan";
 import { FocusControl } from "./Routine";
 import { Week } from "./Training";
 
@@ -47,13 +48,22 @@ export function Timeline() {
     locked,
   } = useApp();
   const home = page === "today";
-  const rows = schedule(
-    holiday,
-    idx,
-    t,
-    day.subjects,
-    settings.ar ? settings.schoolAr : settings.school,
-  );
+  const rows = settings.routine
+    ? personalSchedule(
+        settings.routine,
+        holiday,
+        idx,
+        weekday(date),
+        t,
+        day.subjects,
+      )
+    : schedule(
+        holiday,
+        idx,
+        t,
+        day.subjects,
+        settings.ar ? settings.schoolAr : settings.school,
+      );
   const count = rows.filter((r) => day.checked[r.key]).length;
   function toggle(key: string) {
     const done = !day.checked[key];
@@ -113,15 +123,16 @@ export function Timeline() {
                 {detail && <small>{detail}</small>}
                 {study && <FocusControl slot={key} />}
               </div>
-              {study && (
-                <button
-                  className="icon"
-                  aria-label={t("Change subject", "تغيير المادة")}
-                  onClick={() => pop(key)}
-                >
-                  <Pencil size={15} />
-                </button>
-              )}
+              {study &&
+                (!settings.routine || settings.routine.focus === "gcse") && (
+                  <button
+                    className="icon"
+                    aria-label={t("Change subject", "تغيير المادة")}
+                    onClick={() => pop(key)}
+                  >
+                    <Pencil size={15} />
+                  </button>
+                )}
               {key === "training" && !home && (
                 <button
                   className="icon"

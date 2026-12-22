@@ -1,7 +1,7 @@
 <div align="center">
   <img src="public/mark.svg" width="68" alt="">
   <h1>Forma</h1>
-  <p>A daily planner for GCSE revision, training and recovery.<br>Available in English and Arabic, with offline access on desktop and mobile.</p>
+  <p>A personal planner for training, school, work and recovery.<br>Available in English and Arabic, with offline access on desktop and mobile.</p>
   <p><a href="#quick-start">Quick start</a> · <a href="#installation">Installation</a> · <a href="#cloud-sync">Cloud sync</a> · <a href="#updates-and-recovery">Updates and recovery</a> · <a href="#development">Development</a></p>
 </div>
 
@@ -34,6 +34,12 @@
 | Training | Gym and football sessions, exercise alternatives, previous lifts, rest timers and personal records |
 | Recovery | Morning sleep and energy check-ins, hydration, meals and monthly measurements |
 | Progress | Weekly summaries, streaks, a monthly streak freeze and a device-local photo journal |
+
+## Share Forma
+
+Send [the public site](https://forma-daily.ribbedimage7.chatgpt.site/) or choose **Settings → Share Forma**. The link contains no account or workout data. New visitors can build a schedule from their hours and weekly training choices, or start with the standard plan. Existing profiles open directly.
+
+A guest plan belongs to one browser profile. Use separate browser profiles on shared devices. Optional fully clothed progress photos stay in local history and exported backups. They are never used to generate the routine. To sync a guest plan, select **This local plan is mine** when signing in on the original device. Public email confirmation requires a [configured mail provider](https://supabase.com/docs/guides/auth/auth-smtp).
 
 ## Quick start
 

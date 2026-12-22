@@ -260,6 +260,30 @@ export const plan = [
     "rest",
   ),
 ];
+// Keep the original seven session IDs stable for existing profiles.
+export const sessions = [
+  ...plan,
+  session(["Home strength", "تمارين منزلية"], 25, [
+    plan[1].items[2],
+    plan[1].items[3],
+    dead,
+    plank,
+  ]),
+  session(["Full body", "الجسم كاملًا"], 35, [
+    plan[1].items[0],
+    plan[0].items[0],
+    plan[0].items[1],
+    plan[1].items[2],
+    dead,
+  ]),
+];
+export function sessionIndex(
+  date: string,
+  routine?: import("./storage.ts").Routine,
+) {
+  const i = weekday(date);
+  return routine?.weekly[i] ?? i;
+}
 export function prescription(item: ReturnType<typeof ex>, t: Translate) {
   const reps = item.reps
     .replace("m", t(" min", " د"))

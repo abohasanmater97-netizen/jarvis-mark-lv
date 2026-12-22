@@ -20,6 +20,11 @@ import {
   options,
 } from "../src/metrics.ts";
 import { split, levelFor, holdStats } from "../src/skills.ts";
+import {
+  defaultRoutine,
+  buildWeek,
+  personalSchedule,
+} from "../src/personal.ts";
 import { plan } from "../src/plan.ts";
 
 test("real PostgreSQL rejects cross-account reads, updates, inserts and stale upserts", async () => {
@@ -344,4 +349,52 @@ test("skills round-trip with training and daily data, preserving the split, leve
     sets: [7],
   });
   assert.equal(holdStats(days, thurs, "flag", 0, "right").pr, false);
+});
+
+test("a custom week carries through account linking, cloud reload, the timeline and summary", () => {
+  const routine = {
+    ...defaultRoutine,
+    weekly: buildWeek([
+      "football",
+      "home",
+      "gym",
+      "rest",
+      "rest",
+      "rest",
+      "rest",
+    ]),
+  };
+  const local = initial(true);
+  local.settings.routine = routine;
+  local.settings.welcomed = true;
+  const date = "2026-12-21";
+  const account = editDay(seedMissing(initial(true), local, []), date, {
+    checked: { training: true },
+  });
+  const remote = merge(account, blank(), "sample").pending;
+  const { state } = merge(
+    initial(true),
+    JSON.parse(JSON.stringify(remote)),
+    "sample",
+  );
+  assert.deepEqual(state.settings.routine, routine);
+  assert.equal(digest(state, date, date).football, 1);
+  assert.equal(digest(state, date, date).workouts, 0);
+  const rows = personalSchedule(
+    routine,
+    false,
+    routine.weekly[0],
+    0,
+    (en) => en,
+    {},
+  );
+  assert.equal(rows.find((r) => r.key === "training")?.name, "Pitch session");
+  assert.deepEqual(
+    rows.map((r) => r.time),
+    rows.map((r) => r.time).sort(),
+  );
+  assert.equal(
+    seedMissing(state, initial(true), []).settings.routine?.weekly[0],
+    2,
+  );
 });

@@ -92,7 +92,7 @@ function Library({ close }: { close: () => void }) {
 
 export function Skills() {
   const { day, date, idx, t, edit, locked, state } = useApp();
-  const pair = split[idx],
+  const pair: readonly Skill[] = split[idx] ?? ["handstand"],
     session = day.skills ?? {},
     timer = session.timer;
   const [open, expand] = useState(!day.active || !!timer);

@@ -205,14 +205,21 @@ export function Weekly() {
   const stats = digest(state, date, today),
     days = week(date);
   const items = [
-    [t("Gym workouts", "تمارين النادي"), stats.workouts],
+    [
+      state.settings.routine
+        ? t("Strength workouts", "تمارين القوة")
+        : t("Gym workouts", "تمارين النادي"),
+      stats.workouts,
+    ],
     [t("Football sessions", "حصص كرة القدم"), stats.football],
     [
       t("Daily water average", "متوسط الماء اليومي"),
       stats.water + t(" ml", " مل"),
     ],
     [
-      t("GCSE study", "دراسة GCSE"),
+      state.settings.routine && state.settings.routine.focus !== "gcse"
+        ? t("Focus time", "وقت التركيز")
+        : t("GCSE study", "دراسة GCSE"),
       Number((stats.study / 60).toFixed(2)) + t(" h", " س"),
     ],
     [t("Personal records", "أرقام شخصية"), stats.prs],

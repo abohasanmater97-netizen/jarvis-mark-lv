@@ -114,6 +114,7 @@ export function addMissingChecks(account: State, source: State) {
 export function hasCustomSettings(s: State["settings"]) {
   const defaults = initial(true).settings;
   return (
+    !!s.routine ||
     (Object.keys(defaults) as (keyof typeof defaults)[]).some(
       (k) =>
         !["first", "url", "compact", "reminders"].includes(k) &&

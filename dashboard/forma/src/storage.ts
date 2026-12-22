@@ -74,7 +74,21 @@ export const emptyDay = (): Day => ({
   meals: [],
 });
 const date = z.iso.date();
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+export const routineSchema = z.object({
+  life: z.enum(["school", "work", "flex"]),
+  focus: z.enum(["gcse", "focus", "none"]),
+  wake: time,
+  bed: time,
+  start: time,
+  end: time,
+  train: time,
+  weekly: z.array(z.number().int().min(0).max(8)).length(7),
+});
+export type Routine = z.infer<typeof routineSchema>;
 export const config = z.object({
+  routine: routineSchema.optional(),
+  welcomed: z.boolean().optional(),
   updatedAt: stamp.optional(),
   freezes: record(date).optional(),
   name: text,

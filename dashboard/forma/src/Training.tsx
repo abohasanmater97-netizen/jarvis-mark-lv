@@ -16,7 +16,13 @@ import {
 } from "lucide-react";
 import { Freeze, Weekly } from "./Routine";
 import { consistency, exercise, liftHistory, options } from "./metrics";
-import { plan, prescription, week, weekday, shift } from "./plan";
+import {
+  sessions as plan,
+  prescription,
+  week,
+  sessionIndex,
+  shift,
+} from "./plan";
 import { ExerciseInfo } from "./ExerciseInfo";
 import { Skills } from "./SkillPanel";
 import { useApp } from "./context";
@@ -73,7 +79,8 @@ export function Week({ training = false }: { training?: boolean }) {
   const { date, select, t, fmt, state, today } = useApp();
   return (
     <div className={"week " + (training ? "split" : "")}>
-      {week(date).map((d, i) => {
+      {week(date).map((d) => {
+        const i = sessionIndex(d, state.settings.routine);
         const kind = plan[i].kind;
         const Icon = state.days[d]?.checked.training
           ? BadgeCheck
@@ -313,20 +320,25 @@ export function Training() {
             />
           </div>
           <p className="my-4">
-            {session.kind === "gym"
+            {idx === 7
               ? t(
-                  "Warm up for 5–10 min. Train with a qualified adult. Use light loads, lower for 2 seconds and lift smoothly. Stop if it hurts. Cool down gently.",
-                  "أحمِ جسمك ٥–١٠ دقائق وتدرّب بإشراف مختص. استخدم أوزانًا خفيفة واخفضها خلال ثانيتين ثم ارفعها بسلاسة. توقف عند الألم واختتم بتهدئة خفيفة.",
+                  "Clear a space, warm up gently and use a mat. Stop if it hurts.",
+                  "أخلِ مساحة وأحمِ جسمك بلطف واستخدم بساطًا وتوقف عند الألم.",
                 )
-              : session.kind === "pitch"
+              : session.kind === "gym"
                 ? t(
-                    "First 10 min to warm up, last 10 min to cool down. No running required.",
-                    "أول عشر دقائق للإحماء وآخر عشر للتهدئة. الجري اختياري.",
+                    "Warm up for 5–10 min. Train with a qualified adult. Use light loads, lower for 2 seconds and lift smoothly. Stop if it hurts. Cool down gently.",
+                    "أحمِ جسمك ٥–١٠ دقائق وتدرّب بإشراف مختص. استخدم أوزانًا خفيفة واخفضها خلال ثانيتين ثم ارفعها بسلاسة. توقف عند الألم واختتم بتهدئة خفيفة.",
                   )
-                : t(
-                    "Keep it easy. A full day off counts too.",
-                    "خذ الأمور بهدوء. الراحة التامة تُحتسب أيضًا.",
-                  )}
+                : session.kind === "pitch"
+                  ? t(
+                      "First 10 min to warm up, last 10 min to cool down. No running required.",
+                      "أول عشر دقائق للإحماء وآخر عشر للتهدئة. الجري اختياري.",
+                    )
+                  : t(
+                      "Keep it easy. A full day off counts too.",
+                      "خذ الأمور بهدوء. الراحة التامة تُحتسب أيضًا.",
+                    )}
           </p>
           {!day.active && !day.checked.training && !locked && (
             <button
@@ -346,8 +358,13 @@ export function Training() {
             </p>
           )}
           {session.items.map((base, i) => {
-            const item = exercise(day, date, i);
-            const { previous, pr } = liftHistory(state.days, date, i);
+            const item = exercise(day, date, i, state.settings.routine);
+            const { previous, pr } = liftHistory(
+              state.days,
+              date,
+              i,
+              state.settings.routine,
+            );
             return (
               <div
                 key={i}
@@ -380,7 +397,7 @@ export function Training() {
                   <ChevronDown size={18} />
                 </button>
                 <ExerciseInfo
-                  choices={options(base)}
+                  choices={idx === 7 ? [base] : options(base)}
                   selected={day.swaps?.[i] ?? 0}
                   onSwap={
                     locked ||
@@ -412,7 +429,7 @@ export function Training() {
                         )}
                       </small>
                     )}
-                    {session.kind === "gym" && (
+                    {session.kind === "gym" && idx !== 7 && (
                       <label className="swap inline">
                         {t("Swap", "تبديل")}
                         <select
@@ -506,8 +523,12 @@ export function Training() {
           <Streak />
           <section className="card stack">
             <h2>{t("This week", "هذا الأسبوع")}</h2>
-            {week(date).map((d, i) => (
-              <ProgramDay key={d} date={d} i={i} />
+            {week(date).map((d) => (
+              <ProgramDay
+                key={d}
+                date={d}
+                i={sessionIndex(d, state.settings.routine)}
+              />
             ))}
             <p>
               {t(
@@ -522,10 +543,10 @@ export function Training() {
   );
 }
 function ProgramDay({ date, i }: { date: string; i: number }) {
-  const { t, select, fmt, state, idx } = useApp();
+  const { t, select, fmt, state, date: currentDate } = useApp();
   return (
     <button
-      className={"row " + (weekday(date) === idx ? "accent" : "")}
+      className={"row " + (date === currentDate ? "accent" : "")}
       onClick={() => {
         select(date);
         window.scrollTo(0, 0);

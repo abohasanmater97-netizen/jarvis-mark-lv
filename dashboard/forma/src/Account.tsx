@@ -35,6 +35,7 @@ const Account = createContext<{ user: Identity | null; signIn: () => void }>({
   user: null,
   signIn: () => {},
 });
+export const useAccount = () => useContext(Account);
 export function Access({
   children,
 }: {
@@ -71,6 +72,7 @@ function Login({ close }: { close: () => void }) {
     hasCustomSettings(local.settings) ||
     !!Object.keys(local.days).length ||
     !!Object.keys(local.checkins ?? {}).length;
+  const [linkLocal, allowLink] = useState(!local.settings.routine);
   const [password, usePassword] = useState(false);
   const [sent, markSent] = useState(false);
   const [signup, toggle] = useState(false),
@@ -97,7 +99,7 @@ function Login({ close }: { close: () => void }) {
             ? t("Check your email", "تحقق من بريدك")
             : signup
               ? t("Create your account", "أنشئ حسابك")
-              : hasProfile
+              : hasProfile && linkLocal
                 ? t("Sync this profile", "مزامنة هذا الملف")
                 : t("Sign in to Forma", "تسجيل الدخول إلى Forma")}
         </h1>
@@ -131,7 +133,7 @@ function Login({ close }: { close: () => void }) {
               </div>
             )}
             <p>
-              {hasProfile
+              {hasProfile && linkLocal
                 ? t(
                     "Keep your plan and history. Signing in adds missing days and checks to your account and keeps the original copy on this device. Photos stay local.",
                     "احتفظ بجدولك وسجلّك. يضيف تسجيل الدخول الأيام والعلامات الناقصة إلى حسابك ويُبقي النسخة الأصلية على جهازك. الصور محلية.",
@@ -153,7 +155,8 @@ function Login({ close }: { close: () => void }) {
                 wait(true);
                 say("");
                 try {
-                  if (hasProfile) rememberLink(authKey, credentials.email);
+                  if (hasProfile && linkLocal)
+                    rememberLink(authKey, credentials.email);
                   else forgetLink(authKey);
                   if (!password) {
                     const { error } = await client!.auth.signInWithOtp({
@@ -188,8 +191,8 @@ function Login({ close }: { close: () => void }) {
                   say(
                     !password
                       ? t(
-                          "Could not send a sign-in link. Use the project owner's email and wait before retrying.",
-                          "تعذّر إرسال رابط الدخول. استخدم بريد مالك المشروع وانتظر قبل إعادة المحاولة.",
+                          "Email delivery is unavailable. Try your password or continue on this device.",
+                          "تعذّر إرسال الرابط. جرّب كلمة المرور أو تابع على هذا الجهاز.",
                         )
                       : signup
                         ? t(
@@ -206,6 +209,20 @@ function Login({ close }: { close: () => void }) {
                 }
               }}
             >
+              {hasProfile && local.settings.routine && (
+                <label className="inline">
+                  <input
+                    style={{ width: 18, margin: 0 }}
+                    type="checkbox"
+                    checked={linkLocal}
+                    onChange={(e) => allowLink(e.target.checked)}
+                  />
+                  {t(
+                    "This local plan is mine. Add it to my account.",
+                    "هذه خطتي المحلية. أضفها إلى حسابي.",
+                  )}
+                </label>
+              )}
               <label>
                 {t("Email", "البريد الإلكتروني")}
                 <input
@@ -234,7 +251,7 @@ function Login({ close }: { close: () => void }) {
                 {busy ? (
                   <LoaderCircle className="animate-spin" />
                 ) : !password ? (
-                  hasProfile ? (
+                  hasProfile && linkLocal ? (
                     t("Sync this profile", "مزامنة هذا الملف")
                   ) : (
                     t("Email me a sign-in link", "أرسل رابط الدخول")
@@ -300,7 +317,8 @@ export function LocalNotice() {
   if (
     !client ||
     user ||
-    (!Object.keys(state.days).length &&
+    (!state.settings.routine &&
+      !Object.keys(state.days).length &&
       !Object.keys(state.checkins ?? {}).length)
   )
     return null;

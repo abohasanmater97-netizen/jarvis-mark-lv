@@ -1,3 +1,4 @@
+import { ShareForma } from "./Welcome";
 import { CloudSettings } from "./Account";
 import { restoreState } from "./replica";
 import { useState, useEffect } from "react";
@@ -257,26 +258,48 @@ export function Settings() {
               onChange={(e) => configure({ name: e.target.value })}
             />
           </label>
-          <p>
-            {[
-              s.age && s.age + t(" years", " سنة"),
-              s.sex === "male" ? t("Male", "ذكر") : "",
-              s.height && s.height + t(" cm", " سم"),
-              s.weight && s.weight + t(" kg", " كغ"),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-          <p>
-            {s.ar ? s.schoolAr : s.school} · {t("Year 11", "الصف الحادي عشر")} ·{" "}
-            {s.ar ? s.locationAr : s.location}
-          </p>
-          <p>
-            {t(
-              "Football fitness, strength and agility · 4 gym days, 2 pitch sessions and 1 recovery day.",
-              "لياقة كرة القدم والقوة والرشاقة · ٤ أيام في النادي وحصتان في الملعب ويوم تعافٍ.",
-            )}
-          </p>
+          {s.routine ? (
+            <div className="stack">
+              <p>
+                {t("Your day", "يومك")} ·{" "}
+                <bdi>
+                  {s.routine.wake} – {s.routine.bed}
+                </bdi>
+              </p>
+              <p>
+                {t("Training", "التدريب")} · {s.routine.train} ·{" "}
+                {s.routine.weekly.filter((i) => i !== 6).length} / 7
+              </p>
+            </div>
+          ) : (
+            <>
+              {" "}
+              <p>
+                {[
+                  s.age && s.age + t(" years", " سنة"),
+                  s.sex === "male" ? t("Male", "ذكر") : "",
+                  s.height && s.height + t(" cm", " سم"),
+                  s.weight && s.weight + t(" kg", " كغ"),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+              {!s.welcomed && (
+                <p>
+                  {s.ar ? s.schoolAr : s.school} ·{" "}
+                  {t("Year 11", "الصف الحادي عشر")} ·{" "}
+                  {s.ar ? s.locationAr : s.location}
+                </p>
+              )}
+              <p>
+                {t(
+                  "Football fitness, strength and agility · 4 gym days, 2 pitch sessions and 1 recovery day.",
+                  "لياقة كرة القدم والقوة والرشاقة · ٤ أيام في النادي وحصتان في الملعب ويوم تعافٍ.",
+                )}
+              </p>
+            </>
+          )}
+          <ShareForma t={t} />
         </section>
         <form
           className="card stack"
@@ -322,7 +345,7 @@ export function Settings() {
         </section>
       </div>
       <div className="stack">
-        <Calendar />
+        {(!s.routine || s.routine.life === "school") && <Calendar />}
         <section className="card stack">
           <h2>{t("Backup & restore", "النسخ والاستعادة")}</h2>
           <p>

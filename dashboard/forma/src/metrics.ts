@@ -1,7 +1,13 @@
 import { guides } from "./guides.ts";
 import { holdRecords } from "./skills.ts";
-import { plan, shift, week, weekday, type Pair } from "./plan.ts";
-import type { Day, State } from "./storage.ts";
+import {
+  sessions as plan,
+  shift,
+  week,
+  sessionIndex,
+  type Pair,
+} from "./plan.ts";
+import type { Day, State, Routine } from "./storage.ts";
 
 const swaps: Record<string, [Pair, Pair]> = {
   "Chest press": [
@@ -108,14 +114,19 @@ export function options(item: (typeof plan)[number]["items"][number]) {
     })),
   ];
 }
-export function exercise(day: Day, date: string, i: number) {
-  const base = plan[weekday(date)].items[i];
+export function exercise(day: Day, date: string, i: number, routine?: Routine) {
+  const base = plan[sessionIndex(date, routine)].items[i];
   return options(base)[day.swaps?.[i] ?? 0] ?? base;
 }
-export function liftHistory(days: State["days"], date: string, index: number) {
+export function liftHistory(
+  days: State["days"],
+  date: string,
+  index: number,
+  routine?: Routine,
+) {
   const current = days[date];
   if (!current) return {};
-  const name = exercise(current, date, index).name[0];
+  const name = exercise(current, date, index, routine).name[0];
   let previous: { weight: number; reps: string } | undefined,
     best = 0,
     most = 0;
@@ -124,12 +135,12 @@ export function liftHistory(days: State["days"], date: string, index: number) {
     .sort()
     .reverse()) {
     const day = days[d];
-    if (plan[weekday(d)].kind !== "gym") continue;
+    if (plan[sessionIndex(d, routine)].kind !== "gym") continue;
     for (const [k, done] of Object.entries(day.exercises)) {
       if (
         !done ||
-        !plan[weekday(d)].items[+k] ||
-        exercise(day, d, +k).name[0] !== name
+        !plan[sessionIndex(d, routine)].items[+k] ||
+        exercise(day, d, +k, routine).name[0] !== name
       )
         continue;
       const weight = Number(day.weights[k]),
@@ -153,9 +164,10 @@ export function liftHistory(days: State["days"], date: string, index: number) {
 }
 export function records(state: State, date: string) {
   return holdRecords(state.days, date).concat(
-    plan[weekday(date)].items.flatMap((_, i) =>
-      state.days[date]?.exercises[i] && liftHistory(state.days, date, i).pr
-        ? [exercise(state.days[date], date, i).name[0]]
+    plan[sessionIndex(date, state.settings.routine)].items.flatMap((_, i) =>
+      state.days[date]?.exercises[i] &&
+      liftHistory(state.days, date, i, state.settings.routine).pr
+        ? [exercise(state.days[date], date, i, state.settings.routine).name[0]]
         : [],
     ),
   );
@@ -198,8 +210,10 @@ export function digest(state: State, date: string, today: string) {
     const day = state.days[d];
     if (!day) continue;
     if (day.checked.training) {
-      if (plan[weekday(d)].kind === "gym") workouts++;
-      if (plan[weekday(d)].kind === "pitch") football++;
+      if (plan[sessionIndex(d, state.settings.routine)].kind === "gym")
+        workouts++;
+      if (plan[sessionIndex(d, state.settings.routine)].kind === "pitch")
+        football++;
     }
     water += day.water.reduce((sum, n) => sum + n, 0);
     study += day.studyMinutes ?? 0;

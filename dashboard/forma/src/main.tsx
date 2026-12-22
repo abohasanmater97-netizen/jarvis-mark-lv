@@ -1,7 +1,9 @@
+import { Welcome } from "./Welcome";
 import { watchUpdates } from "./updates";
 import { Access, LocalNotice, SyncIndicator } from "./Account";
 import { connect, type Status } from "./cloud";
 import {
+  hasCustomSettings,
   addMissingChecks,
   checkin,
   editDay,
@@ -48,6 +50,7 @@ import {
   localDay,
   shift,
   weekday,
+  sessionIndex,
   type Translate,
 } from "./plan";
 import { Hero, Streak, Training } from "./Training";
@@ -99,7 +102,11 @@ function Side() {
         </span>
         <span className="grow truncate">
           {s.name}
-          <small className="block">{t("Year 11", "الصف الحادي عشر")}</small>
+          <small className="block">
+            {s.welcomed
+              ? t("My profile", "ملفي الشخصي")
+              : t("Year 11", "الصف الحادي عشر")}
+          </small>
         </span>
         <ChevronRight size={16} />
       </button>
@@ -225,12 +232,14 @@ function Heading({ hour }: { hour: number }) {
           : navigation(t).find((n) => n[0] === page)![2]}
         {home && <span className="accent">.</span>}
       </h1>
-      {(home || page === "schedule") && (
+      {(home || page === "schedule") && s.routine?.life !== "flex" && (
         <label className="mode">
           <ModeIcon size={16} />
           {holiday
             ? t("Holiday mode", "وضع العطلة")
-            : t("School mode", "وضع الدراسة")}
+            : s.routine?.life === "work"
+              ? t("Work day", "يوم عمل")
+              : t("School mode", "وضع الدراسة")}
           <ChevronDown size={14} />
           <select
             aria-label={t("Schedule mode", "وضع الجدول")}
@@ -245,7 +254,11 @@ function Heading({ hour }: { hour: number }) {
             }
           >
             <option value="auto">{t("Automatic", "تلقائي")}</option>
-            <option value="school">{t("School day", "يوم دراسي")}</option>
+            <option value="school">
+              {s.routine?.life === "work"
+                ? t("Work day", "يوم عمل")
+                : t("School day", "يوم دراسي")}
+            </option>
             <option value="holiday">{t("Holiday / weekend", "عطلة")}</option>
           </select>
         </label>
@@ -364,6 +377,17 @@ function App({
       return initial(!!scope);
     }
   });
+  const [pulled, pulledOnce] = useState(false);
+  useEffect(() => {
+    if (status === "synced") pulledOnce(true);
+  }, [status]);
+  const [fresh, setFresh] = useState(() => {
+    try {
+      return !localStorage.getItem(key + scope);
+    } catch {
+      return false;
+    }
+  });
   const live = useRef(state);
   const [photos, list] = useState<Entry[]>([]);
   const entries = visibleEntries(state, photos);
@@ -467,7 +491,7 @@ function App({
     document.documentElement.dir = ar ? "rtl" : "ltr";
     document.documentElement.lang = ar ? "ar" : "en";
     document.title = ar ? "Forma — مخطط اليوم" : "Forma — Daily planner";
-  }, [ar]);
+  }, [ar, settings.welcomed, fresh]);
   useEffect(() => {
     const reload = (e: StorageEvent) => {
       if (e.key !== key + scope) return;
@@ -520,7 +544,7 @@ function App({
         ),
       );
     };
-    if (!blocked && !localStorage.getItem(key + scope)) save(live.current);
+
     sync();
     const interval = setInterval(check, 15000);
     window.addEventListener("focus", sync);
@@ -552,6 +576,63 @@ function App({
         )}
       </div>
     );
+  const emptyAccount =
+    uid &&
+    !settings.welcomed &&
+    !hasCustomSettings(settings) &&
+    !Object.keys(state.days).length &&
+    !Object.keys(state.checkins ?? {}).length;
+  if (
+    (!uid && fresh && !settings.welcomed && !Object.keys(state.days).length) ||
+    (emptyAccount && pulled)
+  ) {
+    return (
+      <Welcome
+        finish={async ({ ar, name, routine, photos }) => {
+          const prior = live.current;
+          if (
+            prior !== state ||
+            prior.settings.welcomed ||
+            Object.keys(prior.days).length
+          )
+            throw Error("Profile changed");
+          const next: State = {
+            ...prior,
+            settings: {
+              ...(uid ? prior.settings : initial(true).settings),
+              ar,
+              name,
+              routine,
+              welcomed: true,
+              updatedAt: nextTime(prior.settings.updatedAt),
+            },
+          };
+          let result = next;
+          if (photos.some(Boolean)) {
+            const existing = await history(scope);
+            if (
+              existing.some((e) => e.date === today) ||
+              live.current !== prior
+            )
+              throw Error("Existing check-in");
+            const item = {
+              date: today,
+              weight: "",
+              waist: "",
+              notes: "",
+              photos,
+            };
+            await writeEntry(item, scope);
+            list([...existing, item]);
+            result = checkin(next, today, item);
+          }
+          save(result);
+          if (live.current !== result) throw Error("Storage full");
+          setFresh(false);
+        }}
+      />
+    );
+  }
   return (
     <Context.Provider
       value={{
@@ -590,12 +671,18 @@ function App({
           }),
         day,
         edit,
-        holiday: isHoliday(
-          date,
-          [...settings.holiday, ...settings.synced],
-          day.mode,
-        ),
-        idx: weekday(date),
+        holiday: settings.routine
+          ? day.mode
+            ? day.mode === "holiday"
+            : weekday(date) > 4 ||
+              settings.holiday.includes(date) ||
+              settings.synced.includes(date)
+          : isHoliday(
+              date,
+              [...settings.holiday, ...settings.synced],
+              day.mode,
+            ),
+        idx: sessionIndex(date, settings.routine),
         fmt,
         pop,
         toast,
