@@ -107,7 +107,14 @@ export function addMissingChecks(account: State, source: State) {
         patch.exercises = exercises;
       }
     }
-    if (patch.checked || patch.exercises) state = editDay(state, date, patch);
+    for (const { id } of state.settings.habits ?? []) {
+      if (from.habits?.[id] && current.habits?.[id] === undefined) {
+        patch.habits ??= { ...current.habits };
+        patch.habits[id] = true;
+      }
+    }
+    if (patch.checked || patch.exercises || patch.habits)
+      state = editDay(state, date, patch);
   }
   return state;
 }
@@ -115,6 +122,7 @@ export function hasCustomSettings(s: State["settings"]) {
   const defaults = initial(true).settings;
   return (
     !!s.routine ||
+    !!s.habits?.length ||
     (Object.keys(defaults) as (keyof typeof defaults)[]).some(
       (k) =>
         !["first", "url", "compact", "reminders"].includes(k) &&
@@ -130,9 +138,21 @@ export function seedMissing(
   entries: Entry[],
 ): State {
   const blankProfile = !hasCustomSettings(account.settings);
-  const settings = blankProfile
+  let settings = blankProfile
     ? { ...source.settings, updatedAt: nextTime(account.settings.updatedAt) }
     : account.settings;
+  if (!blankProfile && source.settings.habits?.length) {
+    const existing = settings.habits ?? [];
+    const missing = source.settings.habits.filter(
+      (h) => !existing.some((old) => old.id === h.id),
+    );
+    if (missing.length)
+      settings = {
+        ...settings,
+        habits: [...existing, ...missing],
+        updatedAt: nextTime(settings.updatedAt),
+      };
+  }
   let result: State = { ...account, settings, days: { ...account.days } };
   for (const [date, day] of Object.entries(source.days)) {
     const current = result.days[date];

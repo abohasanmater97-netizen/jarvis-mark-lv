@@ -26,6 +26,7 @@ const skillSession = z.object({
   timer: hold.extend({ start: stamp, stop: stamp.optional() }).optional(),
 });
 export const daySchema = z.object({
+  habits: record(z.boolean()).optional(),
   warmup: z.array(z.boolean()).length(3).optional(),
   skills: skillSession.optional(),
   updatedAt: stamp.optional(),
@@ -92,6 +93,17 @@ export const routineSchema = baseRoutine.extend({
 });
 export type Routine = z.infer<typeof routineSchema>;
 export const config = z.object({
+  habits: z
+    .array(
+      z.object({
+        id: z.string().regex(/^h[a-f0-9]{16}$/),
+        label: z.string().trim().min(1).max(48),
+        target: z.number().int().min(1).max(7),
+        start: date,
+        archived: date.optional(),
+      }),
+    )
+    .optional(),
   routine: routineSchema.optional(),
   welcomed: z.boolean().optional(),
   setupAnswered: z.boolean().optional(),

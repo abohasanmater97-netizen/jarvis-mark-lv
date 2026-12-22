@@ -4,6 +4,7 @@ import { FileButton, Modal, useApp } from "./context";
 import { toPhoto, type Entry } from "./storage";
 import { shift, type Pair } from "./plan";
 import { Streak } from "./Training";
+import { Trends } from "./HabitPanel";
 const angles: Pair[] = [
   ["Front", "الأمام"],
   ["Back", "الخلف"],
@@ -156,6 +157,7 @@ export function Progress() {
   const previous = entries.slice(0, -1);
   return (
     <div className="columns">
+      <Trends />
       <section className="card stack">
         <div className="row">
           <h2>{t("Monthly check-in", "المتابعة الشهرية")}</h2>

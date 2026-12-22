@@ -34,6 +34,8 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
+  const path = new URL(req.url).pathname;
+  if (["/privacy", "/delete-account", "/.well-known/assetlinks.json"].includes(path)) return;
   const url =
     req.mode === "navigate" && req.url.startsWith(self.registration.scope)
       ? root

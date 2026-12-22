@@ -34,6 +34,12 @@
 | Training | Gym and football sessions, exercise alternatives, previous lifts, rest timers and personal records |
 | Recovery | Morning sleep and energy check-ins, hydration, meals and monthly measurements |
 | Progress | Weekly summaries, streaks, a monthly streak freeze and a device-local photo journal |
+| Habits | Set a weekly target for each habit, check off days, edit or archive goals and keep your history |
+| Trends | Compare the last seven days with the previous seven for training, habits, focus and water. Preview a single total before sharing it. |
+
+Habit suggestions run on the device and use the selected day's logs. The weekly habit goal resets on Monday. The Progress chart always ends today. A shared summary contains the date range, the chosen total and the public Forma link. Habit names, notes and photos stay out of the message.
+
+[Privacy policy](https://forma-daily.ribbedimage7.chatgpt.site/privacy) · [Request account deletion](https://forma-daily.ribbedimage7.chatgpt.site/delete-account)
 
 ## Share Forma
 

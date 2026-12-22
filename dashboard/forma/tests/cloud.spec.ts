@@ -187,6 +187,15 @@ test("two clients sign in, receive realtime changes, survive offline edits and i
     const laptop = await device(0),
       phone = await device(1);
     await expect.poll(() => broadcast.size).toBe(2);
+    await laptop.getByRole("button", { name: "Add habit" }).click();
+    await laptop.getByLabel("Habit name").fill("Evening walk");
+    await laptop.getByRole("button", { name: "Save habit" }).click();
+    const habit = (p: Page) =>
+      p.getByRole("checkbox", { name: "Evening walk" });
+    await expect(habit(phone)).toBeVisible({ timeout: 8000 });
+    await habit(phone).click();
+    await expect(habit(laptop)).toBeChecked({ timeout: 8000 });
+    await synced(laptop);
     await laptop.getByText("+250 ml").click();
     await expect(phone.locator(".hydration .metric")).toHaveText("0.25 L");
     await laptop
@@ -221,6 +230,7 @@ test("two clients sign in, receive realtime changes, survive offline edits and i
     ).toBeChecked();
     await phone.reload();
     await synced(phone);
+    await expect(habit(phone)).toBeChecked();
     await expect(phone.locator(".hero")).toContainText("Session complete");
     await devices[1].setOffline(true);
     await expect(phone.locator(".sync-label")).toHaveAttribute(

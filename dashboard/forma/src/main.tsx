@@ -14,6 +14,7 @@ import {
 import { finishFocus } from "./metrics";
 import { Readiness } from "./Routine";
 import { createRoot } from "react-dom/client";
+import { Habits } from "./HabitPanel";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { motion, MotionConfig } from "framer-motion";
 import {
@@ -339,6 +340,7 @@ function Content() {
           <Timeline />
         </div>
         <div className="stack side-stack">
+          <Habits key={date} />
           <Food />
           <Streak />
         </div>

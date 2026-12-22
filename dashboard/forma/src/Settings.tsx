@@ -1,4 +1,4 @@
-import { ShareForma } from "./Welcome";
+import { ShareForma, shareUrl } from "./Welcome";
 import { CloudSettings } from "./Account";
 import { restoreState } from "./replica";
 import { useState, useEffect } from "react";
@@ -309,6 +309,24 @@ export function Settings() {
             )}
           </small>
           <ShareForma t={t} />
+          <div className="flex flex-wrap gap-4">
+            <a
+              className="link"
+              href={shareUrl + "privacy"}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {t("Privacy policy", "سياسة الخصوصية")}
+            </a>
+            <a
+              className="link"
+              href={shareUrl + "delete-account"}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {t("Request account deletion", "طلب حذف الحساب")}
+            </a>
+          </div>
         </section>
         <form
           className="card stack"

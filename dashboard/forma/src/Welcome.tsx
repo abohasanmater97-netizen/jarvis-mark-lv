@@ -596,7 +596,17 @@ export function Welcome({
       )}
       {error && <p role="alert">{error}</p>}
       <div className="row welcome-foot">
-        <small dir="ltr">© 2026 Matar</small>
+        <div className="flex flex-wrap gap-3">
+          <small dir="ltr">© 2026 Matar</small>
+          <a
+            className="link"
+            href={shareUrl + "privacy"}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {t("Privacy policy", "سياسة الخصوصية")}
+          </a>
+        </div>
         <ShareForma t={t} />
       </div>
     </main>
