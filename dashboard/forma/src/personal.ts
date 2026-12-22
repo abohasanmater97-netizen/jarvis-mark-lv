@@ -152,3 +152,24 @@ export function personalSchedule(
     .sort((a, b) => a.at - b.at)
     .map(({ at, ...rest }) => ({ time: clock(at), ...rest }));
 }
+
+export function changeRoutine(
+  current: Routine | undefined,
+  next: Routine,
+  until: string,
+): Routine {
+  const { past = [], ...old } = current ?? ({} as Routine);
+  const { past: ignored, ...replacement } = next;
+  if (current && JSON.stringify(old) === JSON.stringify(replacement))
+    return current;
+  // Repeated edits before a switch takes effect must keep the actual earlier schedule.
+  const existing = past.find((item) => item.until >= until);
+  const before = existing ? existing.plan : current ? old : null;
+  return {
+    ...replacement,
+    past: [
+      ...past.filter((item) => item.until < until),
+      { until, plan: before },
+    ],
+  };
+}

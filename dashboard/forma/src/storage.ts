@@ -75,7 +75,7 @@ export const emptyDay = (): Day => ({
 });
 const date = z.iso.date();
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
-export const routineSchema = z.object({
+const baseRoutine = z.object({
   life: z.enum(["school", "work", "flex"]),
   focus: z.enum(["gcse", "focus", "none"]),
   wake: time,
@@ -85,10 +85,16 @@ export const routineSchema = z.object({
   train: time,
   weekly: z.array(z.number().int().min(0).max(8)).length(7),
 });
+export const routineSchema = baseRoutine.extend({
+  past: z
+    .array(z.object({ until: date, plan: baseRoutine.nullable() }))
+    .optional(),
+});
 export type Routine = z.infer<typeof routineSchema>;
 export const config = z.object({
   routine: routineSchema.optional(),
   welcomed: z.boolean().optional(),
+  setupAnswered: z.boolean().optional(),
   updatedAt: stamp.optional(),
   freezes: record(date).optional(),
   name: text,

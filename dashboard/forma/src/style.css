@@ -1982,3 +1982,32 @@ dialog:has(.guide-body) .icon {
     font-size: 12px;
   }
 }
+
+.welcome-photo .setup-picker {
+  position: relative;
+  padding: 8px 5px;
+  font-size: 12px;
+  width: 100%;
+  overflow: hidden;
+}
+.welcome-form .keep-check {
+  width: 18px;
+  min-height: 18px;
+  accent-color: var(--green);
+  margin: 0;
+}
+.setup-notice {
+  width: 100%;
+  text-align: start;
+  background: var(--deep);
+  color: var(--green);
+  border-color: #20664c;
+}
+@media (max-width: 460px) {
+  .setup-notice span {
+    display: none;
+  }
+  .setup-notice {
+    justify-content: center;
+  }
+}

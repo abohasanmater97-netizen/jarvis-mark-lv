@@ -84,3 +84,45 @@ test("Arabic setup, optional photo stays in local history and off the network", 
   ).toBeVisible();
   expect(posts).toEqual([]);
 });
+
+test("existing profiles can finish setup without resetting logs or relabelling old sessions", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date("2026-12-21T08:00:00Z"));
+  await page.goto("/");
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await click("Use standard plan");
+  await page.getByText("+250 ml").click();
+  await page.evaluate(() => {
+    const k = "forma.state.v1";
+    const s = JSON.parse(localStorage.getItem(k)!);
+    delete s.settings.welcomed;
+    delete s.settings.setupAnswered;
+    s.settings.name = "Existing";
+    localStorage.setItem(k, JSON.stringify(s));
+  });
+  await page.reload();
+  await expect(page.locator("body")).not.toContainText("Year 11");
+  await page.getByText("Personalise my plan", { exact: true }).click();
+  await expect(page.getByLabel("First name or nickname")).toHaveValue(
+    "Existing",
+  );
+  await click("Continue");
+  await click("Home");
+  await click("Continue");
+  await expect(page.locator("input[capture=user]")).toHaveCount(2);
+  await expect(page.getByText(/starts tomorrow/)).toBeVisible();
+  await click("Save profile");
+  await page.reload();
+  await expect(page.locator(".hero")).toContainText("Upper Body A");
+  await expect(page.locator(".hydration .metric")).toHaveText("0.25 L");
+  await click("Training");
+  await expect(page.locator(".week.split button").nth(2)).toContainText(
+    "Home strength",
+  );
+  await click("Settings");
+  await page.getByText("Personalise my plan", { exact: true }).click();
+  await click("Cancel");
+  await expect(page.locator(".shell")).toBeVisible();
+});

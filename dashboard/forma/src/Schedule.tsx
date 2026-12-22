@@ -15,7 +15,13 @@ import {
 } from "lucide-react";
 import { Modal, useApp } from "./context";
 import { personalSchedule } from "./personal";
-import { sessions as plan, schedule, subjects, weekday } from "./plan";
+import {
+  sessions as plan,
+  routineOn,
+  schedule,
+  subjects,
+  weekday,
+} from "./plan";
 import { FocusControl } from "./Routine";
 import { Week } from "./Training";
 
@@ -48,15 +54,9 @@ export function Timeline() {
     locked,
   } = useApp();
   const home = page === "today";
-  const rows = settings.routine
-    ? personalSchedule(
-        settings.routine,
-        holiday,
-        idx,
-        weekday(date),
-        t,
-        day.subjects,
-      )
+  const effective = routineOn(date, settings.routine);
+  const rows = effective
+    ? personalSchedule(effective, holiday, idx, weekday(date), t, day.subjects)
     : schedule(
         holiday,
         idx,
@@ -123,16 +123,15 @@ export function Timeline() {
                 {detail && <small>{detail}</small>}
                 {study && <FocusControl slot={key} />}
               </div>
-              {study &&
-                (!settings.routine || settings.routine.focus === "gcse") && (
-                  <button
-                    className="icon"
-                    aria-label={t("Change subject", "تغيير المادة")}
-                    onClick={() => pop(key)}
-                  >
-                    <Pencil size={15} />
-                  </button>
-                )}
+              {study && (!effective || effective.focus === "gcse") && (
+                <button
+                  className="icon"
+                  aria-label={t("Change subject", "تغيير المادة")}
+                  onClick={() => pop(key)}
+                >
+                  <Pencil size={15} />
+                </button>
+              )}
               {key === "training" && !home && (
                 <button
                   className="icon"

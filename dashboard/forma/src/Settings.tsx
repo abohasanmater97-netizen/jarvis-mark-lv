@@ -223,6 +223,7 @@ export function Settings() {
     entries,
     scope,
     state,
+    openSetup,
     recoverChecks,
     settings: s,
     configure,
@@ -287,7 +288,6 @@ export function Settings() {
               {!s.welcomed && (
                 <p>
                   {s.ar ? s.schoolAr : s.school} ·{" "}
-                  {t("Year 11", "الصف الحادي عشر")} ·{" "}
                   {s.ar ? s.locationAr : s.location}
                 </p>
               )}
@@ -299,6 +299,15 @@ export function Settings() {
               </p>
             </>
           )}
+          <button className="btn primary" onClick={openSetup}>
+            {t("Personalise my plan", "تخصيص خطتي")}
+          </button>
+          <small>
+            {t(
+              "Update your routine or add optional progress photos.",
+              "عدّل روتينك أو أضف صور تقدم اختيارية.",
+            )}
+          </small>
           <ShareForma t={t} />
         </section>
         <form

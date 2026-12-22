@@ -31,9 +31,14 @@ function cached(): Identity | null {
     return null;
   }
 }
-const Account = createContext<{ user: Identity | null; signIn: () => void }>({
+const Account = createContext<{
+  user: Identity | null;
+  signIn: () => void;
+  register: () => void;
+}>({
   user: null,
   signIn: () => {},
+  register: () => {},
 });
 export const useAccount = () => useContext(Account);
 export function Access({
@@ -42,7 +47,7 @@ export function Access({
   children: (scope: string, uid: string, email?: string) => ReactNode;
 }) {
   const [user, set] = useState(cached);
-  const [login, show] = useState(false);
+  const [login, show] = useState<boolean | "register">(false);
   useEffect(() => {
     const sub = client?.auth.onAuthStateChange((event, session) => {
       if (event === "INITIAL_SESSION" && !session && !navigator.onLine) return;
@@ -55,16 +60,22 @@ export function Access({
   const uid = user?.id ?? "";
   const scope = uid ? ":" + authKey + ":" + uid : "";
   return (
-    <Account.Provider value={{ user, signIn: () => show(true) }}>
+    <Account.Provider
+      value={{
+        user,
+        signIn: () => show(true),
+        register: () => show("register"),
+      }}
+    >
       {login && !uid ? (
-        <Login close={() => show(false)} />
+        <Login register={login === "register"} close={() => show(false)} />
       ) : (
         children(scope, uid, user?.email)
       )}
     </Account.Provider>
   );
 }
-function Login({ close }: { close: () => void }) {
+function Login({ close, register }: { close: () => void; register: boolean }) {
   const [ar, lang] = useState(document.documentElement.lang === "ar");
   const t: Translate = (a, b) => (ar ? b : a);
   const [local] = useState(() => read());
@@ -73,9 +84,9 @@ function Login({ close }: { close: () => void }) {
     !!Object.keys(local.days).length ||
     !!Object.keys(local.checkins ?? {}).length;
   const [linkLocal, allowLink] = useState(!local.settings.routine);
-  const [password, usePassword] = useState(false);
+  const [password, usePassword] = useState(register);
   const [sent, markSent] = useState(false);
-  const [signup, toggle] = useState(false),
+  const [signup, toggle] = useState(register),
     [busy, wait] = useState(false),
     [message, say] = useState("");
   useEffect(() => {
@@ -138,10 +149,15 @@ function Login({ close }: { close: () => void }) {
                     "Keep your plan and history. Signing in adds missing days and checks to your account and keeps the original copy on this device. Photos stay local.",
                     "احتفظ بجدولك وسجلّك. يضيف تسجيل الدخول الأيام والعلامات الناقصة إلى حسابك ويُبقي النسخة الأصلية على جهازك. الصور محلية.",
                   )
-                : t(
-                    "Use the same email as your laptop to load your saved profile and schedule.",
-                    "استخدم بريد الحاسوب نفسه لتحميل ملفك وجدولك المحفوظين.",
-                  )}
+                : signup
+                  ? t(
+                      "Use your own email and a new password. Confirm your address, then sign in with the same details on your phone and laptop.",
+                      "استخدم بريدك وكلمة مرور جديدة. أكّد بريدك ثم سجّل الدخول بالبيانات نفسها على هاتفك وحاسوبك.",
+                    )
+                  : t(
+                      "Use the same email as your laptop to load your saved profile and schedule.",
+                      "استخدم بريد الحاسوب نفسه لتحميل ملفك وجدولك المحفوظين.",
+                    )}
             </p>
             <form
               className="stack"
@@ -179,15 +195,22 @@ function Login({ close }: { close: () => void }) {
                       })
                     : await client!.auth.signInWithPassword(credentials);
                   if (error) throw error;
-                  if (!data.session)
+                  if (!data.session) markSent(true);
+                } catch (error) {
+                  forgetLink(authKey);
+                  const code = (error as { code?: string })?.code;
+                  if (
+                    code === "over_email_send_rate_limit" ||
+                    code === "over_request_rate_limit"
+                  ) {
                     say(
                       t(
-                        "Check your email to confirm your account, then sign in.",
-                        "افتح بريدك لتأكيد الحساب ثم سجّل الدخول.",
+                        "Too many attempts. Please wait before trying again.",
+                        "محاولات كثيرة. انتظر قبل إعادة المحاولة.",
                       ),
                     );
-                } catch {
-                  forgetLink(authKey);
+                    return;
+                  }
                   say(
                     !password
                       ? t(

@@ -272,3 +272,42 @@ test("two clients sign in, receive realtime changes, survive offline edits and i
     await Promise.all(devices.map((c) => c.close()));
   }
 });
+
+test("new visitors can register directly and confirm from their own inbox", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "forma.project",
+      JSON.stringify({
+        url: "https://forma-test.supabase.co",
+        key: "sb_publishable_simulated_test_only",
+      }),
+    ),
+  );
+  let redirect = "";
+  await page.route("**/auth/v1/signup**", async (route) => {
+    const url = new URL(route.request().url());
+    redirect = url.searchParams.get("redirect_to") ?? "";
+    await route.fulfill({
+      json: {
+        id: "10000000-0000-4000-8000-000000000001",
+        email: "visitor@example.test",
+      },
+      headers: { "access-control-allow-origin": "*" },
+    });
+  });
+  await page.goto("/");
+  const create = page.getByRole("button", {
+    name: "Create account",
+    exact: true,
+  });
+  await create.click();
+  await page.getByLabel("Email").fill("visitor@example.test");
+  await page.getByLabel("Password").fill("test-fixture-only");
+  await create.click();
+  await expect(
+    page.getByText("Check your email", { exact: true }),
+  ).toBeVisible();
+  expect(redirect).toBe("http://localhost:4187/");
+});

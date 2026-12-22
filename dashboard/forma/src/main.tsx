@@ -1,3 +1,4 @@
+import { changeRoutine } from "./personal";
 import { Welcome } from "./Welcome";
 import { watchUpdates } from "./updates";
 import { Access, LocalNotice, SyncIndicator } from "./Account";
@@ -51,6 +52,7 @@ import {
   shift,
   weekday,
   sessionIndex,
+  routineOn,
   type Translate,
 } from "./plan";
 import { Hero, Streak, Training } from "./Training";
@@ -102,11 +104,7 @@ function Side() {
         </span>
         <span className="grow truncate">
           {s.name}
-          <small className="block">
-            {s.welcomed
-              ? t("My profile", "ملفي الشخصي")
-              : t("Year 11", "الصف الحادي عشر")}
-          </small>
+          <small className="block">{t("My profile", "ملفي الشخصي")}</small>
         </span>
         <ChevronRight size={16} />
       </button>
@@ -232,37 +230,38 @@ function Heading({ hour }: { hour: number }) {
           : navigation(t).find((n) => n[0] === page)![2]}
         {home && <span className="accent">.</span>}
       </h1>
-      {(home || page === "schedule") && s.routine?.life !== "flex" && (
-        <label className="mode">
-          <ModeIcon size={16} />
-          {holiday
-            ? t("Holiday mode", "وضع العطلة")
-            : s.routine?.life === "work"
-              ? t("Work day", "يوم عمل")
-              : t("School mode", "وضع الدراسة")}
-          <ChevronDown size={14} />
-          <select
-            aria-label={t("Schedule mode", "وضع الجدول")}
-            value={day.mode ?? "auto"}
-            onChange={(e) =>
-              edit({
-                mode:
-                  e.target.value === "auto"
-                    ? undefined
-                    : (e.target.value as Day["mode"]),
-              })
-            }
-          >
-            <option value="auto">{t("Automatic", "تلقائي")}</option>
-            <option value="school">
-              {s.routine?.life === "work"
+      {(home || page === "schedule") &&
+        routineOn(date, s.routine)?.life !== "flex" && (
+          <label className="mode">
+            <ModeIcon size={16} />
+            {holiday
+              ? t("Holiday mode", "وضع العطلة")
+              : routineOn(date, s.routine)?.life === "work"
                 ? t("Work day", "يوم عمل")
-                : t("School day", "يوم دراسي")}
-            </option>
-            <option value="holiday">{t("Holiday / weekend", "عطلة")}</option>
-          </select>
-        </label>
-      )}
+                : t("School mode", "وضع الدراسة")}
+            <ChevronDown size={14} />
+            <select
+              aria-label={t("Schedule mode", "وضع الجدول")}
+              value={day.mode ?? "auto"}
+              onChange={(e) =>
+                edit({
+                  mode:
+                    e.target.value === "auto"
+                      ? undefined
+                      : (e.target.value as Day["mode"]),
+                })
+              }
+            >
+              <option value="auto">{t("Automatic", "تلقائي")}</option>
+              <option value="school">
+                {routineOn(date, s.routine)?.life === "work"
+                  ? t("Work day", "يوم عمل")
+                  : t("School day", "يوم دراسي")}
+              </option>
+              <option value="holiday">{t("Holiday / weekend", "عطلة")}</option>
+            </select>
+          </label>
+        )}
     </div>
   );
 }
@@ -377,6 +376,11 @@ function App({
       return initial(!!scope);
     }
   });
+  const [editing, setEditing] = useState(false);
+  function openSetup() {
+    window.scrollTo(0, 0);
+    setEditing(true);
+  }
   const [pulled, pulledOnce] = useState(false);
   useEffect(() => {
     if (status === "synced") pulledOnce(true);
@@ -491,7 +495,7 @@ function App({
     document.documentElement.dir = ar ? "rtl" : "ltr";
     document.documentElement.lang = ar ? "ar" : "en";
     document.title = ar ? "Forma — مخطط اليوم" : "Forma — Daily planner";
-  }, [ar, settings.welcomed, fresh]);
+  }, [ar, settings.welcomed, fresh, editing]);
   useEffect(() => {
     const reload = (e: StorageEvent) => {
       if (e.key !== key + scope) return;
@@ -584,51 +588,89 @@ function App({
     !Object.keys(state.checkins ?? {}).length;
   if (
     (!uid && fresh && !settings.welcomed && !Object.keys(state.days).length) ||
+    editing ||
     (emptyAccount && pulled)
   ) {
     return (
       <Welcome
+        editing={editing ? settings : undefined}
+        cancel={editing ? () => setEditing(false) : undefined}
+        hasLog={!!state.days[today]}
         finish={async ({ ar, name, routine, photos }) => {
           const prior = live.current;
           if (
             prior !== state ||
-            prior.settings.welcomed ||
-            Object.keys(prior.days).length
+            (!editing &&
+              (prior.settings.welcomed || Object.keys(prior.days).length))
           )
             throw Error("Profile changed");
           const next: State = {
             ...prior,
             settings: {
-              ...(uid ? prior.settings : initial(true).settings),
+              ...(uid || editing ? prior.settings : initial(true).settings),
               ar,
               name,
-              routine,
+              routine: editing
+                ? routine
+                  ? changeRoutine(
+                      prior.settings.routine,
+                      routine,
+                      prior.days[today] ? today : shift(today, -1),
+                    )
+                  : prior.settings.routine
+                : routine,
               welcomed: true,
+              setupAnswered: editing || !!routine,
               updatedAt: nextTime(prior.settings.updatedAt),
             },
           };
           let result = next;
           if (photos.some(Boolean)) {
             const existing = await history(scope);
+            if (live.current !== prior) throw Error("Changed during setup");
+            const old = visibleEntries(prior, existing).find(
+              (e) => e.date === today,
+            );
             if (
-              existing.some((e) => e.date === today) ||
-              live.current !== prior
+              old &&
+              photos.some((p, i) => p && old.photos[i]) &&
+              !confirm(
+                t(
+                  "Replace today's photo for the selected angle?",
+                  "استبدال صورة اليوم للزاوية المختارة؟",
+                ),
+              )
             )
-              throw Error("Existing check-in");
+              throw new Error("Photo kept");
             const item = {
               date: today,
-              weight: "",
-              waist: "",
-              notes: "",
-              photos,
+              weight: old?.weight ?? "",
+              waist: old?.waist ?? "",
+              notes: old?.notes ?? "",
+              photos: photos.map((p, i) => p || old?.photos[i] || ""),
             };
             await writeEntry(item, scope);
-            list([...existing, item]);
-            result = checkin(next, today, item);
+            list([...existing.filter((e) => e.date !== today), item]);
+            const latest = live.current;
+            result = checkin(
+              {
+                ...latest,
+                settings: {
+                  ...latest.settings,
+                  ...next.settings,
+                  updatedAt: nextTime(latest.settings.updatedAt),
+                },
+              },
+              today,
+              item,
+            );
           }
           save(result);
           if (live.current !== result) throw Error("Storage full");
           setFresh(false);
+          setEditing(false);
+          go("today");
+          choose("");
         }}
       />
     );
@@ -654,6 +696,7 @@ function App({
         state,
         page,
         go,
+        openSetup,
         t,
         settings,
         configure: (patch) =>
@@ -671,7 +714,7 @@ function App({
           }),
         day,
         edit,
-        holiday: settings.routine
+        holiday: routineOn(date, settings.routine)
           ? day.mode
             ? day.mode === "holiday"
             : weekday(date) > 4 ||
@@ -717,6 +760,23 @@ function App({
             >
               <Heading hour={hour} />
               {page !== "settings" && <LocalNotice />}
+              {page === "today" &&
+                !settings.setupAnswered &&
+                (!uid || pulled) && (
+                  <button
+                    className="local-notice setup-notice"
+                    onClick={openSetup}
+                  >
+                    <Settings2 size={17} />
+                    <span>
+                      {t(
+                        "Your routine & optional photos",
+                        "روتينك وصورك الاختيارية",
+                      )}
+                    </span>
+                    <strong>{t("Personalise my plan", "تخصيص خطتي")}</strong>
+                  </button>
+                )}
               {page === "today" && <Readiness key={date} />}
               {locked && page !== "settings" && page !== "progress" && (
                 <p className="mb-4">

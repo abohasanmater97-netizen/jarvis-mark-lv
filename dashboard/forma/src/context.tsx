@@ -24,6 +24,7 @@ export const Context = createContext<{
   select: (date: string) => void;
   page: Page;
   go: (page: Page) => void;
+  openSetup: () => void;
   state: State;
   settings: Config;
   configure: (patch: Partial<Config>) => void;

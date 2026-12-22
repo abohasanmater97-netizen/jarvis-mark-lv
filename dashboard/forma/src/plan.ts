@@ -277,12 +277,19 @@ export const sessions = [
     dead,
   ]),
 ];
+export function routineOn(
+  date: string,
+  routine?: import("./storage.ts").Routine,
+) {
+  const archived = routine?.past?.find((p) => date <= p.until);
+  return archived ? (archived.plan ?? undefined) : routine;
+}
 export function sessionIndex(
   date: string,
   routine?: import("./storage.ts").Routine,
 ) {
   const i = weekday(date);
-  return routine?.weekly[i] ?? i;
+  return routineOn(date, routine)?.weekly[i] ?? i;
 }
 export function prescription(item: ReturnType<typeof ex>, t: Translate) {
   const reps = item.reps

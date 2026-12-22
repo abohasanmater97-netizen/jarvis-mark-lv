@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { buildWeek, defaultRoutine, problem, type Activity } from "./personal";
 import { sessions, type Translate, type Pair } from "./plan";
-import { toPhoto, type Routine } from "./storage";
+import { toPhoto, type Config, type Routine } from "./storage";
 import { useAccount } from "./Account";
 import { client } from "./cloud";
 
@@ -74,25 +74,64 @@ const presets: Record<Activity, Activity[]> = {
 };
 export function Welcome({
   finish,
+  editing,
+  cancel,
+  hasLog,
 }: {
+  editing?: Config;
+  cancel?: () => void;
+  hasLog?: boolean;
   finish: (data: Setup) => Promise<void>;
 }) {
-  const { user, signIn } = useAccount();
+  const { user, signIn, register } = useAccount();
   const [ar, language] = useState(
     () =>
-      navigator.language.startsWith("ar") ||
-      document.documentElement.lang === "ar",
+      editing?.ar ??
+      (navigator.language.startsWith("ar") ||
+        document.documentElement.lang === "ar"),
   );
   const t: Translate = (a, b) => (ar ? b : a);
-  const [step, change] = useState(0);
-  const [name, rename] = useState("");
-  const [values, set] = useState(defaultRoutine);
-  const [week, choose] = useState(presets.home);
+  const [step, change] = useState(editing || user ? 1 : 0);
+  const [name, rename] = useState(editing?.name ?? "");
+  const base =
+    editing?.routine ??
+    (editing
+      ? {
+          ...defaultRoutine,
+          wake: "06:45",
+          bed: "21:45",
+          start: "08:10",
+          end: "15:35",
+          train: "16:30",
+          weekly: [0, 1, 2, 3, 4, 5, 6],
+        }
+      : defaultRoutine);
+  const [values, set] = useState(base);
+  const [week, choose] = useState<Activity[]>(() =>
+    base.weekly.map((i) =>
+      i === 7
+        ? "home"
+        : i === 6
+          ? "rest"
+          : i === 2 || i === 5
+            ? "football"
+            : "gym",
+    ),
+  );
+  const [keep, keepPlan] = useState(!!editing);
+  function update(patch: Partial<Routine>) {
+    set({ ...values, ...patch });
+    keepPlan(false);
+  }
+  function changeWeek(next: Activity[]) {
+    choose(next);
+    keepPlan(false);
+  }
   const [photos, replace] = useState(["", "", "", ""]);
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
   const routine = { ...values, weekly: buildWeek(week) };
-  const issue = problem(routine, t);
+  const issue = keep ? "" : problem(routine, t);
   function go(n: number) {
     fail("");
     change(n);
@@ -110,15 +149,20 @@ export function Welcome({
       await finish({
         ar,
         name: name.trim() || t("Athlete", "رياضي"),
-        routine: standard ? undefined : routine,
+        routine: standard || keep ? undefined : routine,
         photos,
       });
-    } catch {
+    } catch (error) {
       fail(
-        t(
-          "Could not save on this device. Check storage or remove the photos and try again.",
-          "تعذّر الحفظ. تحقق من المساحة أو أزل الصور وأعد المحاولة.",
-        ),
+        (error as Error).message === "Photo kept"
+          ? t(
+              "Existing photo kept. Remove the new photo to continue.",
+              "احتفظنا بالصورة الحالية. أزل الصورة الجديدة للمتابعة.",
+            )
+          : t(
+              "Could not save on this device. Check storage or remove the photos and try again.",
+              "تعذّر الحفظ. تحقق من المساحة أو أزل الصور وأعد المحاولة.",
+            ),
       );
       wait(false);
     }
@@ -132,7 +176,7 @@ export function Welcome({
           dir="ltr"
           required
           value={values[k]}
-          onChange={(e) => set({ ...values, [k]: e.target.value })}
+          onChange={(e) => update({ [k]: e.target.value })}
         />
       </label>
     );
@@ -174,6 +218,11 @@ export function Welcome({
               )}
             </p>
             <div className="welcome-actions">
+              {client && !user && (
+                <button className="btn primary" onClick={register}>
+                  {t("Create account", "إنشاء حساب")}
+                </button>
+              )}
               <button
                 disabled={busy}
                 className="btn primary"
@@ -248,15 +297,36 @@ export function Welcome({
               type="button"
               className="link"
               disabled={busy}
-              onClick={() => go(step - 1)}
+              onClick={() => (step === 1 && cancel ? cancel() : go(step - 1))}
             >
-              {t("Back", "رجوع")}
+              {step === 1 && cancel ? t("Cancel", "إلغاء") : t("Back", "رجوع")}
             </button>
             <small>{step} / 3</small>
           </div>
           <div className="track">
             <div style={{ width: (step * 100) / 3 + "%" }} />
           </div>
+          {editing && (
+            <div className="welcome-privacy">
+              <ShieldCheck size={18} />
+              <small>
+                {keep
+                  ? t(
+                      "Your schedule stays the same unless you edit times or training days.",
+                      "يبقى جدولك كما هو ما لم تعدّل الأوقات أو أيام التدريب.",
+                    )
+                  : hasLog
+                    ? t(
+                        "Your new routine starts tomorrow. Today's log stays as it is.",
+                        "يبدأ روتينك الجديد غدًا وسجل اليوم محفوظ.",
+                      )
+                    : t(
+                        "Your new routine starts today. Previous logs stay the same.",
+                        "يبدأ روتينك الجديد اليوم وسجلاتك السابقة محفوظة.",
+                      )}
+              </small>
+            </div>
+          )}
           {step === 1 ? (
             <>
               <h1>{t("What does your day look like?", "كيف يبدو يومك؟")}</h1>
@@ -277,8 +347,7 @@ export function Welcome({
                     value={values.life}
                     onChange={(e) => {
                       const life = e.target.value as Routine["life"];
-                      set({
-                        ...values,
+                      update({
                         life,
                         focus: life === "school" ? "gcse" : "focus",
                         start: life === "work" ? "09:00" : "08:30",
@@ -296,8 +365,7 @@ export function Welcome({
                   <select
                     value={values.focus}
                     onChange={(e) =>
-                      set({
-                        ...values,
+                      update({
                         focus: e.target.value as Routine["focus"],
                       })
                     }
@@ -336,7 +404,7 @@ export function Welcome({
                     key={k}
                     type="button"
                     aria-pressed={week === presets[k]}
-                    onClick={() => choose(presets[k])}
+                    onClick={() => changeWeek(presets[k])}
                   >
                     {t(...activities[k])}
                   </button>
@@ -356,7 +424,7 @@ export function Welcome({
                       aria-label={t(...day)}
                       value={week[i]}
                       onChange={(e) =>
-                        choose(
+                        changeWeek(
                           week.map((d, j) =>
                             i === j ? (e.target.value as Activity) : d,
                           ),
@@ -417,49 +485,82 @@ export function Welcome({
                       {t("Remove", "إزالة")}
                     </button>
                   ) : (
-                    <label className="welcome-photo" key={i}>
-                      <Camera />
-                      {angle}
-                      <input
-                        type="file"
-                        disabled={busy}
-                        accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
-                        onChange={async (e) => {
-                          const file = e.target.files?.[0];
-                          e.target.value = "";
-                          if (!file) return;
-                          wait(true);
-                          fail("");
-                          try {
-                            const url = await toPhoto(file);
-                            replace(photos.map((p, j) => (i === j ? url : p)));
-                          } catch {
-                            fail(
-                              t(
-                                "Try a JPEG or PNG under 30 MB, or skip photos.",
-                                "جرّب صورة JPEG أو PNG أقل من 30 ميغابايت أو تخطّ الصور.",
-                              ),
-                            );
-                          } finally {
-                            wait(false);
-                          }
-                        }}
-                      />
-                    </label>
+                    <div className="welcome-photo" key={i}>
+                      <strong>{angle}</strong>
+                      {[true, false].map((camera) => (
+                        <label
+                          key={String(camera)}
+                          className="btn setup-picker"
+                        >
+                          {camera && <Camera />}
+                          {camera
+                            ? t("Take photo", "التقط صورة")
+                            : t("Choose file", "اختر صورة")}
+                          <input
+                            type="file"
+                            disabled={busy}
+                            capture={camera ? "user" : undefined}
+                            aria-label={
+                              angle +
+                              " · " +
+                              (camera
+                                ? t("Take photo", "التقط صورة")
+                                : t("Choose file", "اختر صورة"))
+                            }
+                            accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = "";
+                              if (!file) return;
+                              wait(true);
+                              fail("");
+                              try {
+                                const url = await toPhoto(file);
+                                replace(
+                                  photos.map((p, j) => (i === j ? url : p)),
+                                );
+                              } catch {
+                                fail(
+                                  t(
+                                    "Try a JPEG or PNG under 30 MB, or skip photos.",
+                                    "جرّب صورة JPEG أو PNG أقل من 30 ميغابايت أو تخطّ الصور.",
+                                  ),
+                                );
+                              } finally {
+                                wait(false);
+                              }
+                            }}
+                          />
+                        </label>
+                      ))}
+                    </div>
                   );
                 })}
               </div>
-              <div className="welcome-preview">
-                <strong>{name || t("Your plan", "خطتك")}</strong>
-                <small dir="ltr">
-                  {routine.wake} — {routine.bed}
-                </small>
-                <p>
-                  {t("Training days", "أيام التدريب")} ·{" "}
-                  {week.filter((v) => v !== "rest").length} / 7 ·{" "}
-                  {routine.train}
-                </p>
-              </div>
+              {editing && (
+                <label className="inline">
+                  <input
+                    className="keep-check"
+                    type="checkbox"
+                    checked={keep}
+                    onChange={(e) => keepPlan(e.target.checked)}
+                  />
+                  {t("Keep my existing schedule", "احتفظ بجدولي الحالي")}
+                </label>
+              )}
+              {!keep && (
+                <div className="welcome-preview">
+                  <strong>{name || t("Your plan", "خطتك")}</strong>
+                  <small dir="ltr">
+                    {routine.wake} — {routine.bed}
+                  </small>
+                  <p>
+                    {t("Training days", "أيام التدريب")} ·{" "}
+                    {week.filter((v) => v !== "rest").length} / 7 ·{" "}
+                    {routine.train}
+                  </p>
+                </div>
+              )}
               <small>
                 {user
                   ? t(
@@ -483,9 +584,11 @@ export function Welcome({
             className="btn primary"
           >
             {step === 3
-              ? photos.some(Boolean)
-                ? t("Save my plan", "احفظ خطتي")
-                : t("Skip photos & start", "تخطَّ الصور وابدأ")
+              ? editing
+                ? t("Save profile", "حفظ الملف")
+                : photos.some(Boolean)
+                  ? t("Save my plan", "احفظ خطتي")
+                  : t("Skip photos & start", "تخطَّ الصور وابدأ")
               : t("Continue", "متابعة")}
             <Check size={16} />
           </button>
