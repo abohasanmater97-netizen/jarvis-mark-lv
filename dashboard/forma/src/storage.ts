@@ -98,6 +98,10 @@ export const config = z.object({
       z.object({
         id: z.string().regex(/^h[a-f0-9]{16}$/),
         label: z.string().trim().min(1).max(48),
+        translations: z
+          .tuple([z.string().max(48), z.string().max(48)])
+          .optional(),
+        period: z.enum(["morning", "evening"]).optional(),
         target: z.number().int().min(1).max(7),
         start: date,
         archived: date.optional(),

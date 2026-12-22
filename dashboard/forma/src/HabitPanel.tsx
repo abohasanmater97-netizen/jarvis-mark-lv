@@ -14,6 +14,8 @@ import {
 import { useApp, Modal } from "./context";
 import {
   habitWeek,
+  habitId,
+  titleOf,
   visibleOn,
   suggestion,
   trend,
@@ -33,26 +35,31 @@ const ideas: Pair[] = [
 ];
 function HabitEditor({ item, close }: { item?: Habit; close: () => void }) {
   const { t, today, settings, configure } = useApp();
-  const [label, set] = useState(item?.label ?? "");
+  const [label, set] = useState(item ? titleOf(item, t) : "");
   const [target, aim] = useState(item?.target ?? 4);
   const habits = settings.habits ?? [];
   const duplicate = habits.some(
     (h) =>
       h.id !== item?.id &&
       !h.archived &&
-      h.label.toLowerCase() === label.trim().toLowerCase(),
+      titleOf(h, t).toLowerCase() === label.trim().toLowerCase(),
   );
   function save(archive = false) {
-    const id =
-      item?.id ??
-      "h" +
-        Array.from(crypto.getRandomValues(new Uint8Array(8)), (v) =>
-          v.toString(16).padStart(2, "0"),
-        ).join("");
+    const id = item?.id ?? habitId();
     const replacement: Habit =
       archive && item
         ? { ...item, archived: today }
-        : { id, start: item?.start ?? today, label: label.trim(), target };
+        : {
+            ...item,
+            id,
+            start: item?.start ?? today,
+            label: label.trim(),
+            target,
+            translations:
+              item && label.trim() === titleOf(item, t)
+                ? item.translations
+                : undefined,
+          };
     configure({
       habits: item
         ? habits.map((h) => (h.id === id ? replacement : h))
@@ -192,7 +199,7 @@ export function Habits() {
               <button
                 role="checkbox"
                 aria-checked={done}
-                aria-label={h.label}
+                aria-label={titleOf(h, t)}
                 disabled={locked}
                 className="habit-toggle"
                 onClick={() =>
@@ -200,12 +207,14 @@ export function Habits() {
                 }
               >
                 <span>{done && <Check size={16} />}</span>
-                <bdi>{h.label}</bdi>
+                <bdi>{titleOf(h, t)}</bdi>
               </button>
               {isToday && (
                 <button
                   className="icon"
-                  aria-label={t("Edit habit", "تعديل العادة") + " " + h.label}
+                  aria-label={
+                    t("Edit habit", "تعديل العادة") + " " + titleOf(h, t)
+                  }
                   onClick={() => open(h)}
                 >
                   <Settings2 />

@@ -2,7 +2,7 @@ import { changeRoutine } from "./personal";
 import { Welcome } from "./Welcome";
 import { watchUpdates } from "./updates";
 import { Access, LocalNotice, SyncIndicator } from "./Account";
-import { connect, type Status } from "./cloud";
+import { client, connect, type Status } from "./cloud";
 import {
   hasCustomSettings,
   addMissingChecks,
@@ -588,6 +588,38 @@ function App({
     !hasCustomSettings(settings) &&
     !Object.keys(state.days).length &&
     !Object.keys(state.checkins ?? {}).length;
+  if (emptyAccount && !pulled)
+    return (
+      <main className="access">
+        <section className="card stack">
+          <h1>Forma</h1>
+          <p role="status">
+            {status === "syncing"
+              ? t("Loading your plan…", "جارٍ تحميل خطتك…")
+              : t(
+                  "Connect to check for an existing plan before setup.",
+                  "اتصل بالإنترنت للتحقق من خطتك قبل الإعداد.",
+                )}
+          </p>
+          {status !== "syncing" && (
+            <button
+              className="btn"
+              onClick={() => connection.current?.refresh()}
+            >
+              {t("Try again", "حاول مجددًا")}
+            </button>
+          )}
+          {status !== "syncing" && (
+            <button
+              className="link"
+              onClick={() => void client?.auth.signOut({ scope: "local" })}
+            >
+              {t("Sign out", "تسجيل الخروج")}
+            </button>
+          )}
+        </section>
+      </main>
+    );
   if (
     (!uid && fresh && !settings.welcomed && !Object.keys(state.days).length) ||
     editing ||
@@ -598,7 +630,7 @@ function App({
         editing={editing ? settings : undefined}
         cancel={editing ? () => setEditing(false) : undefined}
         hasLog={!!state.days[today]}
-        finish={async ({ ar, name, routine, photos }) => {
+        finish={async ({ ar, name, routine, photos, habits }) => {
           const prior = live.current;
           if (
             prior !== state ||
@@ -612,6 +644,9 @@ function App({
               ...(uid || editing ? prior.settings : initial(true).settings),
               ar,
               name,
+              habits: habits.length
+                ? [...(prior.settings.habits ?? []), ...habits]
+                : prior.settings.habits,
               routine: editing
                 ? routine
                   ? changeRoutine(

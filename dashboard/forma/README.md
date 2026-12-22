@@ -43,7 +43,7 @@ Habit suggestions run on the device and use the selected day's logs. The weekly 
 
 ## Share Forma
 
-Send [the public site](https://forma-daily.ribbedimage7.chatgpt.site/) or choose **Settings → Share Forma**. The link contains no account or workout data. New visitors can build a schedule from their hours and weekly training choices, or start with the standard plan. Existing profiles open directly.
+Send [the public site](https://forma-daily.ribbedimage7.chatgpt.site/) or choose **Settings → Share Forma**. The link contains no account or workout data. New visitors answer questions about their hours, weekly training, priorities and availability. Forma suggests habits and fits them into free time. They can preview the day or choose no habits. Existing profiles open directly.
 
 A guest plan belongs to one browser profile. Use separate browser profiles on shared devices. Optional fully clothed progress photos stay in local history and exported backups. They are never used to generate the routine. To sync a guest plan, select **This local plan is mine** when signing in on the original device. Public email confirmation requires a [configured mail provider](https://supabase.com/docs/guides/auth/auth-smtp).
 

@@ -2,6 +2,13 @@ import { shift, sessionIndex, sessions, week, type Translate } from "./plan.ts";
 import type { Config, State } from "./storage.ts";
 
 export type Habit = NonNullable<Config["habits"]>[number];
+export const habitId = () =>
+  "h" +
+  Array.from(crypto.getRandomValues(new Uint8Array(8)), (v) =>
+    v.toString(16).padStart(2, "0"),
+  ).join("");
+export const titleOf = (h: Habit, t: Translate) =>
+  h.translations ? t(...h.translations) : h.label;
 export const visibleOn = (h: Habit, d: string) =>
   d >= h.start && (!h.archived || d < h.archived);
 export function habitWeek(h: Habit, s: State, date: string, today: string) {
@@ -55,7 +62,7 @@ export function suggestion(s: State, date: string, t: Translate) {
         "تبقّت مرة واحدة لهدفك الأسبوعي",
       ) +
       " · " +
-      near.label
+      titleOf(near, t)
     );
   if (habits.length)
     return t(

@@ -83,7 +83,7 @@ function Login({ close, register }: { close: () => void; register: boolean }) {
     hasCustomSettings(local.settings) ||
     !!Object.keys(local.days).length ||
     !!Object.keys(local.checkins ?? {}).length;
-  const [linkLocal, allowLink] = useState(!local.settings.routine);
+  const [linkLocal, allowLink] = useState(false);
   const [password, usePassword] = useState(register);
   const [sent, markSent] = useState(false);
   const [signup, toggle] = useState(register),
@@ -232,7 +232,7 @@ function Login({ close, register }: { close: () => void; register: boolean }) {
                 }
               }}
             >
-              {hasProfile && local.settings.routine && (
+              {hasProfile && (
                 <label className="inline">
                   <input
                     style={{ width: 18, margin: 0 }}

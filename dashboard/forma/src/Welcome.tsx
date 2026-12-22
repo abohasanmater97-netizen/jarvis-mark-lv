@@ -11,8 +11,18 @@ import {
   ShieldCheck,
   Languages,
 } from "lucide-react";
-import { buildWeek, defaultRoutine, problem, type Activity } from "./personal";
-import { sessions, type Translate, type Pair } from "./plan";
+import {
+  buildWeek,
+  defaultRoutine,
+  problem,
+  goals,
+  habitFor,
+  personalSchedule,
+  type Goal,
+  type Activity,
+} from "./personal";
+import { dateKey, weekday, sessions, type Translate, type Pair } from "./plan";
+import { habitId, type Habit } from "./habits";
 import { toPhoto, type Config, type Routine } from "./storage";
 import { useAccount } from "./Account";
 import { client } from "./cloud";
@@ -50,7 +60,13 @@ export function ShareForma({ t }: { t: Translate }) {
     </div>
   );
 }
-type Setup = { name: string; ar: boolean; routine?: Routine; photos: string[] };
+type Setup = {
+  name: string;
+  ar: boolean;
+  routine?: Routine;
+  photos: string[];
+  habits: Habit[];
+};
 const days: Pair[] = [
   ["Monday", "الاثنين"],
   ["Tuesday", "الثلاثاء"],
@@ -93,6 +109,12 @@ export function Welcome({
   const t: Translate = (a, b) => (ar ? b : a);
   const [step, change] = useState(editing || user ? 1 : 0);
   const [name, rename] = useState(editing?.name ?? "");
+  const [lifeChosen, confirmLife] = useState(!!editing);
+  const [priorities, pick] = useState<Goal[]>([]);
+  const [minutes, setMinutes] = useState(10);
+  const [frequency, setFrequency] = useState(3);
+  const [period, setPeriod] = useState<"morning" | "evening">("evening");
+  const [skip, skipHabits] = useState(!!editing);
   const base =
     editing?.routine ??
     (editing
@@ -105,7 +127,7 @@ export function Welcome({
           train: "16:30",
           weekly: [0, 1, 2, 3, 4, 5, 6],
         }
-      : defaultRoutine);
+      : { ...defaultRoutine, focus: "focus" as const });
   const [values, set] = useState(base);
   const [week, choose] = useState<Activity[]>(() =>
     base.weekly.map((i) =>
@@ -131,6 +153,41 @@ export function Welcome({
   const [busy, wait] = useState(false);
   const [error, fail] = useState("");
   const routine = { ...values, weekly: buildWeek(week) };
+  const today = dateKey();
+  const suggested: Habit[] = skip
+    ? []
+    : priorities
+        .map((goal) => {
+          const translations = habitFor(goal, routine, minutes);
+          return {
+            id: goal,
+            label: t(...translations),
+            translations,
+            target: frequency,
+            period,
+            start: today,
+          };
+        })
+        .filter(
+          (h) =>
+            !editing?.habits?.some(
+              (existing) =>
+                !existing.archived &&
+                (existing.label === h.label ||
+                  existing.translations?.[0] === h.translations[0]),
+            ),
+        );
+  const dow = weekday(today);
+  const preview = personalSchedule(
+    routine,
+    dow > 4,
+    routine.weekly[dow],
+    dow,
+    t,
+    {},
+    suggested,
+    today,
+  );
   const issue = keep ? "" : problem(routine, t);
   function go(n: number) {
     fail("");
@@ -142,14 +199,15 @@ export function Welcome({
     root.dir = ar ? "rtl" : "ltr";
     root.lang = ar ? "ar" : "en";
   }, [ar]);
-  async function save(standard = false) {
+  async function save() {
     wait(true);
     fail("");
     try {
       await finish({
         ar,
         name: name.trim() || t("Athlete", "رياضي"),
-        routine: standard || keep ? undefined : routine,
+        routine: keep ? undefined : routine,
+        habits: suggested.map((h) => ({ ...h, id: habitId() })),
         photos,
       });
     } catch (error) {
@@ -218,11 +276,6 @@ export function Welcome({
               )}
             </p>
             <div className="welcome-actions">
-              {client && !user && (
-                <button className="btn primary" onClick={register}>
-                  {t("Create account", "إنشاء حساب")}
-                </button>
-              )}
               <button
                 disabled={busy}
                 className="btn primary"
@@ -231,18 +284,16 @@ export function Welcome({
                 {t("Build my plan", "أنشئ خطتي")}
                 <ArrowRight />
               </button>
-              <button
-                disabled={busy}
-                className="btn"
-                onClick={() => save(true)}
-              >
-                {t("Use standard plan", "استخدم الخطة الجاهزة")}
-              </button>
+              {client && !user && (
+                <button className="btn" onClick={register}>
+                  {t("Create account", "إنشاء حساب")}
+                </button>
+              )}
             </div>
             <small>
               {t(
-                "No account required. The standard plan includes GCSE study, four gym days and football.",
-                "لا تحتاج إلى حساب. تتضمن الخطة الجاهزة مراجعة GCSE وأربعة أيام في النادي وكرة القدم.",
+                "Answer a few questions to build your own schedule and habits. No account required.",
+                "أجب عن أسئلة قصيرة لنضع جدولك وعاداتك حسب اختياراتك. لا تحتاج إلى حساب.",
               )}
             </small>
           </section>
@@ -288,7 +339,8 @@ export function Welcome({
               fail(issue);
               return;
             }
-            if (step === 3) void save();
+            if (step === 3 && !skip && !priorities.length) return;
+            if (step === 4) void save();
             else go(step + 1);
           }}
         >
@@ -301,10 +353,10 @@ export function Welcome({
             >
               {step === 1 && cancel ? t("Cancel", "إلغاء") : t("Back", "رجوع")}
             </button>
-            <small>{step} / 3</small>
+            <small>{step} / 4</small>
           </div>
           <div className="track">
-            <div style={{ width: (step * 100) / 3 + "%" }} />
+            <div style={{ width: (step * 100) / 4 + "%" }} />
           </div>
           {editing && (
             <div className="welcome-privacy">
@@ -344,17 +396,22 @@ export function Welcome({
                 <label>
                   {t("Weekdays", "أيام الأسبوع")}
                   <select
-                    value={values.life}
+                    required
+                    value={lifeChosen ? values.life : ""}
                     onChange={(e) => {
                       const life = e.target.value as Routine["life"];
+                      confirmLife(true);
                       update({
                         life,
-                        focus: life === "school" ? "gcse" : "focus",
+                        focus: "focus",
                         start: life === "work" ? "09:00" : "08:30",
                         end: life === "work" ? "17:00" : "15:30",
                       });
                     }}
                   >
+                    <option disabled value="">
+                      {t("Choose your day", "اختر نوع يومك")}
+                    </option>
                     <option value="school">{t("School", "مدرسة")}</option>
                     <option value="work">{t("Work", "عمل")}</option>
                     <option value="flex">{t("Flexible", "مرن")}</option>
@@ -398,7 +455,7 @@ export function Welcome({
                 )}
               </p>
               <div className="welcome-actions">
-                {(Object.keys(presets) as Activity[]).slice(0, 3).map((k) => (
+                {(Object.keys(presets) as Activity[]).map((k) => (
                   <button
                     className="btn"
                     key={k}
@@ -447,6 +504,122 @@ export function Welcome({
                     "اختر أربعة أيام نادي على الأكثر لهذا البرنامج.",
                   )}
                 </p>
+              )}
+            </>
+          ) : step === 3 ? (
+            <>
+              <h1>
+                {t("What would you like to improve?", "ما الذي تود تحسينه؟")}
+              </h1>
+              <p>
+                {t(
+                  "Choose up to three goals. We’ll suggest habits that fit your day.",
+                  "اختر حتى ثلاثة أهداف لنقترح عادات تناسب يومك.",
+                )}
+              </p>
+              <div className="goal-grid">
+                {(Object.keys(goals) as Goal[]).map((goal) => {
+                  const selected = priorities.includes(goal);
+                  return (
+                    <button
+                      type="button"
+                      key={goal}
+                      aria-pressed={selected}
+                      disabled={!selected && priorities.length >= 3}
+                      className={"btn " + (selected ? "selected" : "")}
+                      onClick={() => {
+                        skipHabits(false);
+                        pick(
+                          selected
+                            ? priorities.filter((v) => v !== goal)
+                            : [...priorities, goal],
+                        );
+                      }}
+                    >
+                      {selected && <Check />}
+                      {t(...goals[goal])}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  className={"btn " + (skip ? "selected" : "")}
+                  aria-pressed={skip}
+                  onClick={() => {
+                    skipHabits(true);
+                    pick([]);
+                  }}
+                >
+                  {editing
+                    ? t("Keep my habits", "الاحتفاظ بعاداتي")
+                    : t("No habits for now", "بدون عادات الآن")}
+                </button>
+              </div>
+              {priorities.length > 0 && (
+                <>
+                  <div className="welcome-two">
+                    <label>
+                      {t("Time per habit", "وقت كل عادة")}
+                      <select
+                        value={minutes}
+                        onChange={(e) => setMinutes(+e.target.value)}
+                      >
+                        {[5, 10, 15].map((n) => (
+                          <option key={n} value={n}>
+                            {n} {t("min", "د")}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      {t("Days each week", "عدد الأيام أسبوعيًا")}
+                      <select
+                        value={frequency}
+                        onChange={(e) => setFrequency(+e.target.value)}
+                      >
+                        {[1, 2, 3, 4, 5, 6, 7].map((n) => (
+                          <option key={n}>{n}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  <label>
+                    {t("When do you have time?", "متى يتوفر لديك الوقت؟")}
+                    <select
+                      value={period}
+                      onChange={(e) =>
+                        setPeriod(e.target.value as typeof period)
+                      }
+                    >
+                      <option value="morning">
+                        {t("Earlier in the day", "في بداية اليوم")}
+                      </option>
+                      <option value="evening">
+                        {t("Later in the day", "في نهاية اليوم")}
+                      </option>
+                    </select>
+                  </label>
+                  <div className="welcome-preview" aria-live="polite">
+                    <strong>{t("Suggested habits", "العادات المقترحة")}</strong>
+                    {suggested.map((h) => (
+                      <p key={h.id}>{h.label}</p>
+                    ))}
+                    {!suggested.length && (
+                      <p>
+                        {t(
+                          "You already track these habits.",
+                          "تتابع هذه العادات بالفعل.",
+                        )}
+                      </p>
+                    )}
+                    <small>
+                      {t(
+                        "We use the nearest free time. You can also check habits off on any day in Overview.",
+                        "نختار أقرب وقت متاح. يمكنك أيضًا تسجيل عاداتك أي يوم من الصفحة الرئيسية.",
+                      )}
+                    </small>
+                  </div>
+                </>
               )}
             </>
           ) : (
@@ -559,6 +732,17 @@ export function Welcome({
                     {week.filter((v) => v !== "rest").length} / 7 ·{" "}
                     {routine.train}
                   </p>
+                  <details>
+                    <summary>
+                      {t("Preview today's schedule", "معاينة جدول اليوم")}
+                    </summary>
+                    {preview.map((row) => (
+                      <div className="row py-1" key={row.key}>
+                        <span>{row.name}</span>
+                        <time dir="ltr">{row.time}</time>
+                      </div>
+                    ))}
+                  </details>
                 </div>
               )}
               <small>
@@ -579,11 +763,13 @@ export function Welcome({
             disabled={
               busy ||
               !!issue ||
+              (step === 1 && !lifeChosen) ||
+              (step === 3 && !skip && !priorities.length) ||
               (step === 2 && week.filter((v) => v === "gym").length > 4)
             }
             className="btn primary"
           >
-            {step === 3
+            {step === 4
               ? editing
                 ? t("Save profile", "حفظ الملف")
                 : photos.some(Boolean)

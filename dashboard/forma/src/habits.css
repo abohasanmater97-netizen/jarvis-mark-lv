@@ -1,3 +1,17 @@
+.goal-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.goal-grid button.btn {
+  min-height: 50px;
+  white-space: normal;
+  padding: 10px 6px;
+}
+.welcome-preview summary {
+  color: var(--green);
+  padding-block: 10px;
+}
 .habit-card {
   --gap: 14px;
 }

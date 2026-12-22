@@ -1,8 +1,9 @@
+import { existingPlan } from "./existing";
 import { test, expect } from "@playwright/test";
 test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-21T13:00:00Z"));
   await page.goto("/");
-  await page.getByText("Use standard plan", { exact: true }).click();
+  await existingPlan(page);
 });
 test("timeline, guided session, food, water and offline persistence", async ({
   page,

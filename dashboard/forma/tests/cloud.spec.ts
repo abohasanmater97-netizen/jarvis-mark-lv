@@ -1,3 +1,4 @@
+import { existingPlan } from "./existing";
 import { test, expect, type Page } from "@playwright/test";
 import type { Row } from "../src/replica.ts";
 
@@ -130,7 +131,7 @@ test("two clients sign in, receive realtime changes, survive offline edits and i
     const page = await context.newPage();
     page.on("pageerror", (err) => errors.push(err.message));
     await page.goto("/");
-    await page.getByText("Use standard plan", { exact: true }).click();
+    await existingPlan(page);
     await page.locator(".sync-label").waitFor();
     await page.evaluate((n) => {
       const key = "forma.state.v1",
@@ -144,7 +145,12 @@ test("two clients sign in, receive realtime changes, survive offline edits and i
     if (!n) await page.getByLabel("Schedule mode").selectOption("school");
     await page.locator(".sync-label").click();
     await page.getByLabel("Email").fill(email);
+    const consent = page.getByRole("checkbox", {
+      name: /This local plan is mine/,
+    });
+    if (!n || (await consent.count())) await expect(consent).not.toBeChecked();
     if (!n) {
+      await consent.check();
       await page
         .getByRole("button", { name: "Sync this profile", exact: true })
         .click();
@@ -320,4 +326,75 @@ test("new visitors can register directly and confirm from their own inbox", asyn
     page.getByText("Check your email", { exact: true }),
   ).toBeVisible();
   expect(redirect).toBe("http://localhost:4187/");
+});
+
+test("fresh cloud account starts with questions and saves only its own chosen goal", async ({
+  page,
+}) => {
+  const project = "https://forma-test.supabase.co";
+  const user = {
+    id: "10000000-0000-4000-8000-000000000002",
+    email: "new@example.test",
+    role: "authenticated",
+    app_metadata: {},
+    user_metadata: {},
+  };
+  await page.addInitScript(
+    (url) =>
+      localStorage.setItem(
+        "forma.project",
+        JSON.stringify({ url, key: "sb_publishable_simulated_test_only" }),
+      ),
+    project,
+  );
+  const records: Record<string, Row[]> = {};
+  await page.route(/^https:\/\/[a-z0-9-]+\.supabase\.co\//, async (route) => {
+    const req = route.request(),
+      table = new URL(req.url()).pathname.split("/").at(-1)!;
+    const reply = (json: unknown) =>
+      route.fulfill({ json, headers: { "access-control-allow-origin": "*" } });
+    if (table === "user") return reply(user);
+    if (table === "token")
+      return reply({
+        user,
+        access_token: "fixture-session",
+        refresh_token: "test",
+        expires_in: 3600,
+        token_type: "bearer",
+      });
+    if (req.method() === "GET") return reply(records[table] ?? []);
+    records[table] = req.postDataJSON() as Row[];
+    return reply(records[table]);
+  });
+  await page.routeWebSocket(/wss:\/\/[a-z0-9-]+\.supabase\.co/, () => {});
+  await page.goto("/");
+  const click = (name: string) =>
+    page.getByRole("button", { name, exact: true }).click();
+  await click("Sign in");
+  await click("Use a password");
+  await page.getByLabel("Email").fill(user.email);
+  await page.getByLabel("Password").fill("test-fixture-only");
+  await click("Sign in");
+  await expect(page.getByText("What does your day look like?")).toBeVisible({
+    timeout: 8000,
+  });
+  await page.getByLabel("Weekdays").selectOption("school");
+  await page.getByLabel("Daily focus").selectOption("gcse");
+  await click("Continue");
+  await click("Home");
+  await click("Continue");
+  await click("Learn something");
+  await click("Continue");
+  await click("Skip photos & start");
+  await expect(page.locator(".habit-card")).toContainText(
+    "Review GCSE flashcards",
+  );
+  await expect
+    .poll(() => records.user_profiles?.[0]?.settings)
+    .toMatchObject({
+      welcomed: true,
+      habits: [{ target: 3, label: "Review GCSE flashcards · 10 min" }],
+    });
+  await page.reload();
+  await expect(page.locator(".habit-line")).toHaveCount(1);
 });

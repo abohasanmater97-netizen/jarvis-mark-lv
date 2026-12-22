@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  Target,
   BookOpen,
   Check,
   Coffee,
@@ -56,7 +57,16 @@ export function Timeline() {
   const home = page === "today";
   const effective = routineOn(date, settings.routine);
   const rows = effective
-    ? personalSchedule(effective, holiday, idx, weekday(date), t, day.subjects)
+    ? personalSchedule(
+        effective,
+        holiday,
+        idx,
+        weekday(date),
+        t,
+        day.subjects,
+        settings.habits,
+        date,
+      )
     : schedule(
         holiday,
         idx,
@@ -64,8 +74,14 @@ export function Timeline() {
         day.subjects,
         settings.ar ? settings.schoolAr : settings.school,
       );
-  const count = rows.filter((r) => day.checked[r.key]).length;
+  const doneFor = (key: string) =>
+    key.startsWith("habit-") ? day.habits?.[key.slice(6)] : day.checked[key];
+  const count = rows.filter((r) => doneFor(r.key)).length;
   function toggle(key: string) {
+    if (key.startsWith("habit-")) {
+      edit({ habits: { ...day.habits, [key.slice(6)]: !doneFor(key) } });
+      return;
+    }
     const done = !day.checked[key];
     const checked = { ...day.checked, [key]: done };
     if (key === "training") {
@@ -109,8 +125,10 @@ export function Timeline() {
           )}
         </div>
         {(home ? rows.slice(0, 6) : rows).map(({ time, key, name, detail }) => {
-          const Icon = icons[key] || Utensils;
-          const checked = day.checked[key];
+          const Icon = key.startsWith("habit-")
+            ? Target
+            : icons[key] || Utensils;
+          const checked = doneFor(key);
           const study = key === "study1" || key === "study2";
           return (
             <div className={"event " + (checked ? "checked" : "")} key={key}>

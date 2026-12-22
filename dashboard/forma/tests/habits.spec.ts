@@ -1,3 +1,4 @@
+import { existingPlan } from "./existing";
 import { test, expect } from "@playwright/test";
 test("habits stay offline, safely share a single total, and work in Arabic", async ({
   page,
@@ -14,7 +15,7 @@ test("habits stay offline, safely share a single total, and work in Arabic", asy
   await page.goto("/");
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
-  await button("Use standard plan").click();
+  await existingPlan(page);
   await button("Add habit").click();
   await page.getByLabel("Habit name").fill("Private journal");
   await page

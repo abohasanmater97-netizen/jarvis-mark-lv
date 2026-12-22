@@ -1,3 +1,4 @@
+import { existingPlan } from "./existing";
 import { test, expect } from "@playwright/test";
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
@@ -58,7 +59,7 @@ test("an incomplete update keeps the old cache, and a complete update preserves 
     await page.goto(
       "http://127.0.0.1:" + (server.address() as AddressInfo).port,
     );
-    await page.getByText("Use standard plan", { exact: true }).click();
+    await existingPlan(page);
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     await page.getByText("+250 ml").click();
     const update = () =>

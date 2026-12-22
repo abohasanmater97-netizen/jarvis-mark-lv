@@ -1,10 +1,11 @@
+import { existingPlan } from "./existing";
 import { test, expect } from "@playwright/test";
 test("morning readiness, gym alternatives, last lift and PR, manual freeze, weekly summary", async ({
   page,
 }) => {
   await page.clock.setFixedTime(new Date("2026-12-21T07:30:00Z"));
   await page.goto("/");
-  await page.getByText("Use standard plan", { exact: true }).click();
+  await existingPlan(page);
   await expect(page.locator("h1")).toContainText("Good morning");
   await page.getByLabel("Sleep (h)").fill("6");
   await page.getByRole("button", { name: "Energy 2" }).click();
@@ -40,7 +41,7 @@ test("focus survives navigation, reload and break with exactly one completion", 
 }) => {
   await page.clock.setFixedTime(new Date("2026-12-21T12:00:00Z"));
   await page.goto("/");
-  await page.getByText("Use standard plan", { exact: true }).click();
+  await existingPlan(page);
   await page.getByText("View all").click();
   await page.getByText("Focus timer").first().click();
   await page.getByText("25/5").click();
@@ -64,7 +65,7 @@ test("gym skills require warm-up, keep elapsed time across reload, and track PRs
 }) => {
   await page.clock.setFixedTime(new Date("2026-12-21T10:00:00Z"));
   await page.goto("/");
-  await page.getByText("Use standard plan", { exact: true }).click();
+  await existingPlan(page);
   const visit = () =>
     page.getByRole("button", { name: "Skills", exact: true }).click();
   await visit();
@@ -103,7 +104,7 @@ test("mobile Human Flag side tracking and Arabic skills library fit narrow scree
   await page.setViewportSize({ width: 320, height: 740 });
   await page.clock.setFixedTime(new Date("2026-12-24T10:00:00Z"));
   await page.goto("/");
-  await page.getByText("Use standard plan", { exact: true }).click();
+  await existingPlan(page);
   await page.getByRole("button", { name: "Training", exact: true }).click();
   const panel = page.locator(".skill-panel");
   await expect(panel).toContainText("L-Sit");
@@ -137,7 +138,7 @@ test("exercise guides preview, swap and protect logged sets offline in both lang
   await page.clock.setFixedTime(new Date("2026-12-21T12:00:00Z"));
   await page.setViewportSize({ width: 320, height: 750 });
   await page.goto("/");
-  await page.getByText("Use standard plan", { exact: true }).click();
+  await existingPlan(page);
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   await context.setOffline(true);
   await page.reload();

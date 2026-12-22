@@ -1,3 +1,4 @@
+import { existingPlan } from "./existing";
 import { test, expect } from "@playwright/test";
 test("a new visitor can set working hours, mix sessions, skip photos and open the plan offline", async ({
   page,
@@ -29,6 +30,22 @@ test("a new visitor can set working hours, mix sessions, skip photos and open th
   await page.getByLabel("Tuesday").selectOption("football");
   await page.getByLabel("Friday").selectOption("gym");
   await click("Continue");
+  await click("Stay organised");
+  await click("Move more");
+  await page.getByLabel("Time per habit").selectOption("5");
+  await page.getByLabel("Days each week").selectOption("4");
+  await page.getByLabel("When do you have time?").selectOption("morning");
+  await expect(page.locator(".welcome-preview")).toContainText(
+    "Plan my work priorities · 5 min",
+  );
+  await expect(page.locator(".welcome-preview")).toContainText(
+    "Practise ball control",
+  );
+  await click("Continue");
+  await page.getByText("Preview today's schedule").click();
+  await expect(page.locator("details")).toContainText(
+    "Plan my work priorities",
+  );
   await click("Skip photos & start");
   await expect(page.locator("h1")).toContainText("Sam");
   await expect(page.locator(".hero")).toContainText("Home strength");
@@ -36,6 +53,17 @@ test("a new visitor can set working hours, mix sessions, skip photos and open th
   await expect(page.locator(".timeline")).toContainText("Work");
   await expect(page.locator(".timeline")).toContainText("18:10");
   await expect(page.locator(".timeline")).not.toContainText("GCSE");
+  await page
+    .locator(".timeline")
+    .getByRole("checkbox", { name: /Plan my work priorities/ })
+    .click();
+  await click("Overview");
+  await expect(
+    page
+      .locator(".habit-card")
+      .getByRole("checkbox", { name: /Plan my work priorities/ }),
+  ).toBeChecked();
+  await expect(page.locator(".habit-card")).toContainText("1 / 4");
   await click("Training");
   await expect(page.locator(".week.split button").nth(1)).toContainText(
     "Pitch session",
@@ -57,7 +85,11 @@ test("Arabic setup, optional photo stays in local history and off the network", 
   await page.getByRole("button", { name: "عربي", exact: true }).click();
   await page.getByText("أنشئ خطتي").click();
   const next = page.getByRole("button", { name: "متابعة", exact: true });
+  await page.getByLabel("أيام الأسبوع").selectOption("flex");
   await next.click();
+  await next.click();
+  await page.getByRole("button", { name: "التعلّم", exact: true }).click();
+  await expect(page.locator(".welcome-preview")).toContainText("اقرأ كتابًا");
   await next.click();
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   expect(
@@ -92,7 +124,7 @@ test("existing profiles can finish setup without resetting logs or relabelling o
   await page.goto("/");
   const click = (name: string) =>
     page.getByRole("button", { name, exact: true }).click();
-  await click("Use standard plan");
+  await existingPlan(page);
   await page.getByText("+250 ml").click();
   await page.evaluate(() => {
     const k = "forma.state.v1";
@@ -110,6 +142,7 @@ test("existing profiles can finish setup without resetting logs or relabelling o
   );
   await click("Continue");
   await click("Home");
+  await click("Continue");
   await click("Continue");
   await expect(page.locator("input[capture=user]")).toHaveCount(2);
   await expect(page.getByText(/starts tomorrow/)).toBeVisible();
