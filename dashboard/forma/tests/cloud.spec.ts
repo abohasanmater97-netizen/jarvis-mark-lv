@@ -228,7 +228,38 @@ test("two clients sign in, receive realtime changes, survive offline edits and i
     );
     await phone.getByText("+500 ml").click();
     await phone.getByRole("button", { name: "Energy 3" }).click();
+    for (const page of [laptop, phone]) {
+      await page.getByRole("button", { name: "Training", exact: true }).click();
+      await page.locator(".week.split button").first().click();
+    }
+    for (const check of await phone
+      .locator(".skill-prep")
+      .getByRole("checkbox")
+      .all())
+      await check.click();
+    await phone.getByLabel("Progression level").selectOption("1");
+    await phone.getByLabel("Hold seconds").fill("12");
+    await phone.getByText("Save set").click();
+    await expect(laptop.locator(".skill-sets")).toHaveCount(0);
     await devices[1].setOffline(false);
+    await expect(laptop.locator(".skill-sets")).toContainText("12s", {
+      timeout: 8000,
+    });
+    await expect(laptop.getByLabel("Progression level")).toHaveValue("1");
+    await expect(laptop.locator(".skill-prep [aria-checked=true]")).toHaveCount(
+      3,
+    );
+    await laptop.getByLabel("Hold seconds").fill("15");
+    await laptop.getByText("Save set").click();
+    await expect(phone.locator(".skill-line .pr")).toHaveText("PR");
+    for (const page of [laptop, phone]) {
+      await page
+        .locator(".week.split button")
+        .filter({ has: page.locator("b.accent") })
+        .click();
+      await page.getByRole("button", { name: "Overview", exact: true }).click();
+      await expect(page.locator(".hero")).toContainText("Session complete");
+    }
     await expect(laptop.locator(".hydration .metric")).toHaveText("0.75 L");
     await expect.poll(() => db.daily_logs[0].morning_energy_1_to_5).toBe(3);
     await phone.getByRole("button", { name: "Settings", exact: true }).click();

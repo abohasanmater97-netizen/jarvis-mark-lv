@@ -56,3 +56,72 @@ test("focus survives navigation, reload and break with exactly one completion", 
   await page.getByText("عربي").click();
   await expect(page.locator(".timeline")).toContainText("مراجعة GCSE");
 });
+
+test("gym skills require warm-up, keep elapsed time across reload, and track PRs by level", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date("2026-12-21T10:00:00Z"));
+  await page.goto("/");
+  const visit = () =>
+    page.getByRole("button", { name: "Skills", exact: true }).click();
+  await visit();
+  const panel = page.locator(".skill-panel");
+  const timer = panel.getByText("Hold timer");
+  await expect(timer).toBeDisabled();
+  await expect(panel).toContainText("90-Degree Hold");
+  for (const check of await panel.getByRole("checkbox").all())
+    await check.click();
+  const input = page.getByLabel("Hold seconds");
+  await input.fill("5");
+  await panel.getByText("Save set").click();
+  await timer.click();
+  await expect(panel).toContainText("Get ready");
+  await page.clock.setFixedTime(new Date("2026-12-21T10:00:16Z"));
+  await page.reload();
+  await visit();
+  await panel.getByText("Stop hold").click();
+  await expect(input).toHaveValue("13");
+  await panel.getByText("Save set").click();
+  await expect(panel.locator(".pr")).toHaveText("PR");
+  await expect(panel).toContainText("Time target reached");
+  await panel.getByText("Undo last").click();
+  await expect(panel.locator(".pr")).toHaveCount(0);
+  const level = page.getByLabel("Progression level");
+  await level.selectOption("1");
+  await page.reload();
+  await visit();
+  await expect(level).toHaveValue("1");
+  await expect(panel).toContainText("Best 0s");
+  await expect(page.getByText("Start workout", { exact: true })).toBeVisible();
+});
+test("mobile Human Flag side tracking and Arabic skills library fit narrow screens", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.clock.setFixedTime(new Date("2026-12-24T10:00:00Z"));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Training", exact: true }).click();
+  const panel = page.locator(".skill-panel");
+  await expect(panel).toContainText("L-Sit");
+  for (const check of await panel.getByRole("checkbox").all())
+    await check.click();
+  await page.getByLabel("Hold seconds").fill("9");
+  await panel.getByText("Save set").click();
+  await panel.getByText("Right · 0s").click();
+  await expect(panel).toContainText("Best 0s");
+  const fits = () =>
+    panel.evaluate(
+      (el) =>
+        el.scrollWidth <= el.clientWidth &&
+        el.getBoundingClientRect().right <= innerWidth &&
+        el.getBoundingClientRect().left >= 0,
+    );
+  expect(await fits()).toBe(true);
+  await page.getByText("عربي", { exact: true }).click();
+  await expect(panel).toHaveCSS("direction", "rtl");
+  await expect(panel).toContainText("اليسار · 9");
+  expect(await fits()).toBe(true);
+  await panel.getByText("عرض الكل").click();
+  await expect(page.locator("dialog .skill-guide")).toHaveCount(5);
+  await expect(page.locator("dialog li")).toHaveCount(15);
+});

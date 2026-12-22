@@ -1,3 +1,4 @@
+import { ids } from "./skills.ts";
 import { openDB } from "idb";
 import { z } from "zod";
 import { dateKey } from "./plan.ts";
@@ -6,7 +7,27 @@ const text = z.string().max(5000);
 const record = <T extends z.ZodType>(value: T) =>
   z.record(z.string().regex(/^[a-zA-Z0-9_-]{1,40}$/), value);
 const stamp = z.number().int().nonnegative().max(8640000000000000);
+const level = z.number().int().min(0).max(2);
+const hold = z.object({
+  id: z.enum(ids),
+  level,
+  side: z.enum(["left", "right"]).optional(),
+});
+const skillSession = z.object({
+  levels: z.partialRecord(z.enum(ids), level).optional(),
+  sets: z
+    .array(
+      hold.extend({
+        seconds: z.number().int().positive().max(3600),
+        at: stamp,
+      }),
+    )
+    .optional(),
+  timer: hold.extend({ start: stamp, stop: stamp.optional() }).optional(),
+});
 export const daySchema = z.object({
+  warmup: z.array(z.boolean()).length(3).optional(),
+  skills: skillSession.optional(),
   updatedAt: stamp.optional(),
   workoutAt: stamp.optional(),
   completedAt: stamp.optional(),

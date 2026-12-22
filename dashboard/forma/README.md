@@ -30,6 +30,7 @@
 | --- | --- |
 | Daily schedule | Automatic school and holiday schedules, date overrides, calendar imports and completion checks |
 | GCSE revision | Subject selection, 25/5 and 50/10 focus timers, and completed study minutes |
+| Calisthenics | Elbow Lever and 90-Degree Hold on Upper A, Human Flag and L-Sit on Upper B, and Handstand on both lower days. Warm up, time or enter a hold, then track records by level and side. |
 | Training | Gym and football sessions, exercise alternatives, previous lifts, rest timers and personal records |
 | Recovery | Morning sleep and energy check-ins, hydration, meals and monthly measurements |
 | Progress | Weekly summaries, streaks, a monthly streak freeze and a device-local photo journal |

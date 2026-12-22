@@ -1,3 +1,4 @@
+import { holdRecords } from "./skills.ts";
 import { plan, shift, week, weekday, type Pair } from "./plan.ts";
 import type { Day, State } from "./storage.ts";
 
@@ -150,10 +151,12 @@ export function liftHistory(days: State["days"], date: string, index: number) {
   return { previous, pr };
 }
 export function records(state: State, date: string) {
-  return plan[weekday(date)].items.flatMap((_, i) =>
-    state.days[date]?.exercises[i] && liftHistory(state.days, date, i).pr
-      ? [exercise(state.days[date], date, i).name[0]]
-      : [],
+  return holdRecords(state.days, date).concat(
+    plan[weekday(date)].items.flatMap((_, i) =>
+      state.days[date]?.exercises[i] && liftHistory(state.days, date, i).pr
+        ? [exercise(state.days[date], date, i).name[0]]
+        : [],
+    ),
   );
 }
 export function consistency(state: State, today: string) {

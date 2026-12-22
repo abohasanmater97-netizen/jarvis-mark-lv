@@ -37,7 +37,15 @@ export function editDay(s: State, date: string, patch: Partial<Day>) {
   const next = { ...prior, ...patch };
   const workout =
     Object.keys(patch).some((k) =>
-      ["weights", "exercises", "active", "timer", "reps", "swaps"].includes(k),
+      [
+        "weights",
+        "exercises",
+        "active",
+        "timer",
+        "reps",
+        "swaps",
+        "skills",
+      ].includes(k),
     ) || !!next.checked.training !== !!prior.checked.training;
   if (workout) {
     next.workoutAt = nextTime(prior.workoutAt);
@@ -126,7 +134,14 @@ export function seedMissing(
     : account.settings;
   let result: State = { ...account, settings, days: { ...account.days } };
   for (const [date, day] of Object.entries(source.days)) {
-    if (result.days[date]) continue;
+    const current = result.days[date];
+    if (current) {
+      if (!current.warmup && day.warmup)
+        result = editDay(result, date, { warmup: day.warmup });
+      if (!current.skills && day.skills)
+        result = editDay(result, date, { skills: day.skills });
+      continue;
+    }
     const when = nextTime();
     result.days[date] = {
       ...day,
@@ -201,6 +216,7 @@ export function merge(local: State, remote: Snapshot, uid: string) {
       d = state.days[date] ?? emptyDay();
     if (stamp(r) < (d.updatedAt ?? 0)) continue;
     const {
+      skills,
       weights,
       reps,
       swaps,
@@ -212,6 +228,7 @@ export function merge(local: State, remote: Snapshot, uid: string) {
     } = d;
     state.days[date] = daySchema.parse({
       ...object(r.details),
+      skills,
       weights,
       reps,
       swaps,
@@ -242,6 +259,7 @@ export function merge(local: State, remote: Snapshot, uid: string) {
     const x = object(r.exercises_json);
     state.days[date] = {
       ...d,
+      skills: x.skills,
       weights: x.weights,
       exercises: x.exercises,
       reps: x.reps,
@@ -308,6 +326,7 @@ export function merge(local: State, remote: Snapshot, uid: string) {
   const sessions = new Map(remote.workout_sessions.map((r) => [r.date, r]));
   for (const [date, day] of Object.entries(parsed.days)) {
     const {
+      skills,
       weights,
       exercises,
       active,
@@ -350,7 +369,15 @@ export function merge(local: State, remote: Snapshot, uid: string) {
         date,
         split_day: weekday(date) + 1,
         updated_at: iso(workoutAt!),
-        exercises_json: { weights, exercises, active, timer, swaps, reps },
+        exercises_json: {
+          skills,
+          weights,
+          exercises,
+          active,
+          timer,
+          swaps,
+          reps,
+        },
         completed_at: completedAt ? iso(completedAt) : null,
         prs_hit_json: records(parsed, date),
       });

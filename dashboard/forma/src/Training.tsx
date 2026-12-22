@@ -17,6 +17,7 @@ import {
 import { Freeze, Weekly } from "./Routine";
 import { consistency, exercise, liftHistory, options } from "./metrics";
 import { plan, prescription, week, weekday, shift } from "./plan";
+import { Skills } from "./SkillPanel";
 import { useApp } from "./context";
 
 export function Hero() {
@@ -42,20 +43,28 @@ export function Hero() {
         <Layers size={16} />
         {items.length} {t("exercises", "تمارين")}
       </div>
-      <button
-        className="btn primary"
-        onClick={() => (locked || completed ? go("training") : start())}
-        disabled={page === "training" && (locked || completed)}
-      >
-        {completed ? <BadgeCheck /> : <Play fill="currentColor" />}
-        {completed
-          ? t("Session complete", "اكتملت الحصة")
-          : locked
-            ? t("Preview session", "معاينة الحصة")
-            : day.active
-              ? t("Resume workout", "متابعة التمرين")
-              : t("Start workout", "بدء التمرين")}
-      </button>
+      <div className="hero-actions">
+        <button
+          className="btn primary"
+          onClick={() => (locked || completed ? go("training") : start())}
+          disabled={page === "training" && (locked || completed)}
+        >
+          {completed ? <BadgeCheck /> : <Play fill="currentColor" />}
+          {completed
+            ? t("Session complete", "اكتملت الحصة")
+            : locked
+              ? t("Preview session", "معاينة الحصة")
+              : day.active
+                ? t("Resume workout", "متابعة التمرين")
+                : t("Start workout", "بدء التمرين")}
+        </button>
+        {kind === "gym" && (!day.active || day.skills?.timer) && (
+          <button className="btn" onClick={() => go("training")}>
+            <Timer />
+            {t("Skills", "المهارات")}
+          </button>
+        )}
+      </div>
     </section>
   );
 }
@@ -244,7 +253,7 @@ export function Training() {
       );
   }
   useEffect(() => {
-    if (day.active && open >= 0) focus(open);
+    if (day.active && open >= 0 && !day.skills?.timer) focus(open);
   }, [date]);
   function mark(i: number) {
     const exercises: Record<number, boolean> = {
@@ -274,6 +283,7 @@ export function Training() {
   return (
     <div className="stack">
       <Week training />
+      <Skills />
       <div className="columns">
         <section className="card">
           <div className="row mb-3">

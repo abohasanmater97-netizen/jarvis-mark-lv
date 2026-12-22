@@ -19,6 +19,7 @@ import {
   liftHistory,
   options,
 } from "../src/metrics.ts";
+import { split, levelFor, holdStats } from "../src/skills.ts";
 import { plan } from "../src/plan.ts";
 
 test("real PostgreSQL rejects cross-account reads, updates, inserts and stale upserts", async () => {
@@ -48,6 +49,11 @@ test("real PostgreSQL rejects cross-account reads, updates, inserts and stale up
     await db.exec(`set role authenticated; set request.jwt.claim.sub='${a}';`);
     const s = editDay(initial(true), "2026-12-21", {
       water: [500],
+      warmup: [true, true, true],
+      skills: {
+        levels: { lever: 1 },
+        sets: [{ id: "lever", level: 1, seconds: 12, at: 10 }],
+      },
       checked: { training: true },
       weights: { "0": "5" },
     });
@@ -266,4 +272,76 @@ test("link and backup recovery combine same-day training with phone water and pr
     merge(filled, blank(), "u").pending.daily_logs[0].workout_done,
     true,
   );
+});
+
+test("skills round-trip with training and daily data, preserving the split, levels and separate side records", () => {
+  const date = "2026-12-21";
+  assert.deepEqual(split, [
+    ["lever", "ninety"],
+    ["handstand"],
+    [],
+    ["flag", "lsit"],
+    ["handstand"],
+    [],
+    [],
+  ]);
+  const base = editDay(initial(true), date, {
+    water: [250],
+    warmup: [true, true, true],
+  });
+  const laptop = editDay(base, date, {
+    weights: { "0": "22" },
+    skills: {
+      levels: { lever: 1 },
+      sets: [
+        { id: "lever", level: 1, seconds: 5, at: 1 },
+        { id: "lever", level: 1, seconds: 12, at: 2 },
+      ],
+      timer: { id: "ninety", level: 0, start: 100 },
+    },
+  });
+  const remote = JSON.parse(
+    JSON.stringify(merge(laptop, blank(), "u").pending),
+  );
+  assert.equal(remote.workout_sessions[0].completed_at, null);
+  assert.equal(
+    remote.workout_sessions[0].exercises_json.skills.timer.start,
+    100,
+  );
+  assert.deepEqual(remote.workout_sessions[0].prs_hit_json, [
+    "Elbow Lever · 2",
+  ]);
+  assert.deepEqual(remote.daily_logs[0].details.warmup, [true, true, true]);
+  assert.equal(remote.daily_logs[0].details.skills, undefined);
+  const { state: phone, pending } = merge(initial(true), remote, "u");
+  assert.deepEqual(pending, blank());
+  assert.deepEqual(phone.days[date].skills, laptop.days[date].skills);
+  assert.ok(!phone.days[date].checked.training);
+  assert.equal(levelFor(phone.days, "2026-12-28", "lever"), 1);
+  assert.equal(holdStats(phone.days, date, "lever", 0).best, 0);
+  const done = editDay(phone, date, {
+    checked: { training: true },
+    exercises: { "0": true },
+  });
+  const result = merge(laptop, merge(done, remote, "u").pending, "u").state
+    .days[date];
+  assert.ok(result.checked.training && result.exercises["0"]);
+  assert.deepEqual(result.skills, laptop.days[date].skills);
+  assert.deepEqual(result.water, [250]);
+  assert.equal(result.weights?.[0], "22");
+  const thurs = "2026-12-24";
+  const { days } = editDay(phone, thurs, {
+    skills: {
+      sets: [
+        { id: "flag", level: 0, side: "left", seconds: 7, at: 3 },
+        { id: "flag", level: 0, side: "right", seconds: 8, at: 4 },
+      ],
+    },
+  });
+  assert.deepEqual(holdStats(days, thurs, "flag", 0, "left"), {
+    best: 7,
+    pr: false,
+    sets: [7],
+  });
+  assert.equal(holdStats(days, thurs, "flag", 0, "right").pr, false);
 });

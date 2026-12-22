@@ -623,6 +623,7 @@ function App({
                 !popup &&
                 !day.active &&
                 !day.timer &&
+                !day.skills?.timer &&
                 !day.focus &&
                 !message
               }

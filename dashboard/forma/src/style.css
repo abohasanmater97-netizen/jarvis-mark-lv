@@ -1358,3 +1358,222 @@ body:has(dialog[open]) {
   color: var(--green);
   text-decoration: underline;
 }
+
+.hero-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  max-width: 100%;
+  align-items: center;
+  margin-top: 22px;
+}
+.hero .hero-actions .btn {
+  margin: 0;
+}
+.skill-panel {
+  padding: clamp(15px, 2vw, 24px);
+}
+.skill-toggle {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  text-align: start;
+}
+.skill-toggle svg {
+  flex: none;
+}
+.skill-toggle strong,
+.skill-toggle small {
+  display: block;
+}
+.skill-toggle small {
+  margin-top: 3px;
+}
+.skill-toggle .turned {
+  transform: rotate(180deg);
+}
+.skill-top > .btn {
+  font-size: 12px;
+  padding: 9px 11px;
+}
+.skill-plan {
+  margin-block: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+  font-size: 13px;
+  color: #c9c9d0;
+}
+.skill-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.4fr);
+  gap: 24px;
+}
+.skill-prep {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: stretch;
+  font-size: 14px;
+}
+.skill-prep button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: start;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  min-height: 44px;
+  font-size: 13px;
+}
+.skill-prep button span {
+  display: grid;
+  place-items: center;
+  border: 1px solid #575760;
+  width: 19px;
+  height: 19px;
+  border-radius: 6px;
+  flex: none;
+}
+.skill-prep [aria-checked="true"] span {
+  background: var(--green);
+  color: #04170f;
+  border-color: transparent;
+}
+.skill-prep small:last-child {
+  margin-top: 8px;
+}
+.skill-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-content: start;
+}
+.skill-choice,
+.skill-line,
+.skill-sets,
+.skill-entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+}
+.skill-choice {
+  align-items: stretch;
+}
+.skill-choice .btn {
+  flex: 1;
+  padding: 10px 6px;
+  min-width: 0;
+}
+.skill-choice [aria-pressed="true"] {
+  color: var(--green);
+  background: var(--deep);
+  border-color: #267b60;
+}
+.skill-line,
+.skill-info {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.skill-line bdi,
+.skill-sets bdi {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.skill-select {
+  margin-top: 6px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px;
+  background: #111114;
+  border: 1px solid #36363b;
+  border-radius: 8px;
+  color: #fafafa;
+}
+.skill-select svg {
+  flex: none;
+}
+.skill-select:focus-within {
+  outline: 2px solid var(--green);
+}
+.skill-select:has(:disabled) {
+  opacity: 0.65;
+}
+.skill-select select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  height: 100%;
+  min-width: 0;
+  margin: 0;
+}
+.skill-entry input {
+  flex: 1 1 78px;
+  width: 0;
+  min-width: 0;
+  margin: 0;
+}
+.skill-entry .btn {
+  font-size: 12px;
+  padding: 11px;
+}
+.skill-work .hold-stop {
+  min-height: 56px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.skill-sets bdi {
+  background: var(--deep);
+  color: var(--green);
+  border-radius: 8px;
+  padding: 5px 10px;
+}
+.skill-sets .link {
+  margin-inline-start: auto;
+}
+.skill-guide {
+  padding-block: 15px;
+  border-top: 1px solid var(--line);
+}
+.skill-guide .row {
+  flex-wrap: wrap;
+}
+.skill-guide ol {
+  list-style: decimal;
+  padding-inline-start: 22px;
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.8;
+}
+@media (max-width: 760px) {
+  .skill-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .skill-toggle {
+    gap: 7px;
+    font-size: 14px;
+  }
+  .skill-top > .btn svg {
+    display: none;
+  }
+  .skill-entry .btn:first-child:not(.primary) {
+    flex-basis: 100%;
+  }
+}
+@media (max-width: 500px) {
+  .hero .hero-actions .btn {
+    font-size: 12px;
+    padding: 10px;
+    gap: 6px;
+  }
+  .skill-top > .btn {
+    padding: 9px 7px;
+  }
+}
