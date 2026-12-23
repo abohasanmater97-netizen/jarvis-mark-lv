@@ -9,7 +9,7 @@ from actions.self_upgrade import command_args as upgrade_args, upgrade_command
 from actions.visual_briefing import BRIEFING_CONTROLS, briefing_control
 from actions.windows_radio import radio_command
 from core.browser_shortcuts import parse_site, shortcut_command
-from core import conversation_recall, llm_client, personal_memory, speech_profiles
+from core import conversation_recall, llm_client, personal_memory, speech_input, speech_profiles
 from core.scheduled_requests import prompt_request
 from core.task_requests import task_request
 from core.scene_data import PRESETS
@@ -198,6 +198,18 @@ def direct_phrase(text):
     request = text.strip().rstrip(".!?؟").strip()
     request = re.sub(r"^(?:jarvis|(?:يا )?جارفيس)[، ,]+", "", request, flags=re.IGNORECASE)
     lower = request.casefold()
+    if hearing := speech_input.command(request):
+        return hearing
+    if lower in ("preview your voice", "test your voice", "voice preview", "جرب صوتك"):
+        return "/say " + speech_profiles.PREVIEW
+    if lower in ("say that again", "repeat that", "repeat your last reply", "عيدها", "عيد كلامك", "كرر كلامك"):
+        return "/repeat-voice"
+    if lower in ("use your jarvis voice", "use the jarvis voice", "use the iron man voice", "استخدم صوت جارفيس"):
+        return "/voice jarvis"
+    if match := re.fullmatch(r"(?:switch to|use) (?:the )?(\w+) voice|change your voice to (\w+)", lower):
+        name = match[1] or match[2]
+        if name in speech_profiles.LOCAL_VOICES:
+            return "/voice " + name
     if shortcut := upgrade_command(request) or MEDIA_COMMANDS.get(lower) or radio_command(request) or shortcut_command(request):
         return shortcut
     if lower in {"android devices", "show android devices", "list android phones", "show connected android phones"}:
@@ -466,6 +478,8 @@ class TextAssistant:
             return None
         command, _, value = text.partition(" ")
         value = value.strip()
+        if command == "/hearing":
+            return speech_input.configure(value)
         if command == "/upgrade":
             return self.registry.run("self_upgrade", upgrade_args(value), {"player": self.player})
         if command == "/radio":
@@ -508,7 +522,8 @@ class TextAssistant:
                     "/apps [search], /windows-open, /switch <window>, /workspace [name | app, app], "
                     "/note <title> | <text>, /send <app> <recipient> | <message>, "
                     "/study <question>, /look <question>, /watch-screen, /stop-screen, /screen-status, "
-                    "/voice [name], /style [jarvis|natural|warm|concise], /accent [druze|off], "
+                    "/voice [name], /repeat-voice, /style [jarvis|natural|warm|concise], /accent [druze|off], "
+                    "/hearing [status|fast|accurate|auto|english|arabic|add <term>|remove <term>], "
                     "/3d <subject|preset|undo|redo|clear>, /3d-real <subject>, /3d-photo, /3d-sketch <subject>, "
                     "/3d-detail <subject>, /3d-photo-detail, "
                     "/scene <JSON>, /holo, /strings, /desk, /freeze, "
@@ -724,7 +739,7 @@ class TextAssistant:
         command = direct_phrase(text) or text
         result = self._reply(command, spoken=spoken)
         if (command.partition(" ")[0] not in {"/reset", "/profile", "/recall", "/job", "/jobs", "/send",
-                                             "/schedule-ai", "/learning-profile", "/upgrade"} and result
+                                             "/schedule-ai", "/learning-profile", "/upgrade", "/hearing"} and result
                 and not personal_memory.sensitive(text) and not personal_memory.sensitive(result)):
             try:
                 conversation_recall.save(text, result)
@@ -768,6 +783,8 @@ class TextAssistant:
             greeting = re.sub(r"[^\w\s]", "", text.casefold()).strip()
             if greeting in {"hi", "hello", "hey", "hello jarvis", "hi jarvis", "hey jarvis",
                             "jarvis", "can you hear me", "jarvis can you hear me", "can you hear me jarvis"}:
+                if speech_profiles.preferences()[1] == "jarvis":
+                    return "Loud and clear, sir." if "hear" in greeting else "At your service, sir."
                 return "Yes, I can hear you. What would you like to do?"
         active = self.player.scene_state.current() if hasattr(self.player, "scene_state") else None
         request = text.strip().rstrip(".!").casefold()

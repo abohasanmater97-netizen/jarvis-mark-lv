@@ -644,6 +644,7 @@ class JarvisLive:
         self._text_assistant = TextAssistant(self._action_registry, self.ui)
         self._text_lock = asyncio.Lock()
         self._local_stt = None
+        self._last_spoken_reply = ""
         self._local_stt_lock = threading.Lock()
         self._local_mode = "--local" in sys.argv
         from core.clap import ClapDetector
@@ -994,6 +995,19 @@ class JarvisLive:
                 await self._dashboard.broadcast({"type": "log", "speaker": "jarvis", "text": result})
             return
         text = direct_phrase(text) or text
+        if text == "/repeat-voice":
+            if remote or self.ui.muted or not self._local_mode:
+                self.ui.write_log("SYS: Replay is available on the unmuted laptop in local mode.")
+                return
+            async with self._text_lock:
+                self._local_speech_stop.clear()
+                self.set_speaking(True)
+                try:
+                    await asyncio.to_thread(self._speak_local, self._last_spoken_reply or "No recent spoken reply, sir.")
+                finally:
+                    self.set_speaking(False)
+                    self._local_idle_state()
+            return
         if self._screen_speech_stop is not None:
             self._screen_speech_stop.set()
             await self._screen_speech_done.wait()
@@ -1056,7 +1070,7 @@ class JarvisLive:
                         question = text
                         voice = True
                         self.ui.set_state("THINKING")
-                        result = (await asyncio.to_thread(self._text_assistant.reply, text)
+                        result = (await asyncio.to_thread(self._text_assistant.reply, text, spoken=True)
                                   if text else "I didn't hear any speech.")
                 elif text.startswith("/say "):
                     spoken = text[len("/say "):].strip()[:1500]
@@ -1082,13 +1096,17 @@ class JarvisLive:
                 if old_voice != new_voice:
                     if self.session and old_voice[:3] != new_voice[:3]:
                         self.request_reconnect(keep_context=False, reason="speech style changed")
+                    elif not self.session and old_voice[3] != new_voice[3]:
+                        spoken = speech_profiles.EXAMPLE if new_voice[3] == "kareem" else speech_profiles.PREVIEW
+                        voice = True
                     elif not self.session and old_voice[0] != new_voice[0] and new_voice[0]:
                         spoken = speech_profiles.EXAMPLE
                         voice = True
                 if voice and not remote and not self.ui.muted and not self._local_speech_stop.is_set():
                     self.set_speaking(True)
                     try:
-                        await asyncio.to_thread(self._speak_local, spoken or result)
+                        self._last_spoken_reply = (spoken or speech_profiles.spoken_reply(result))[:1500]
+                        await asyncio.to_thread(self._speak_local, self._last_spoken_reply)
                     finally:
                         self.set_speaking(False)
             finally:
@@ -1097,16 +1115,19 @@ class JarvisLive:
                 elif self.ui.muted:
                     self.ui.set_state("MUTED" if self._awake else "SLEEPING")
 
-    def _transcribe_local(self, samples):
-        with self._local_stt_lock:
-            if self._local_stt is None:
-                from core.stt import WhisperSTT
-                from memory.config_manager import load_api_keys
+    def _transcribe_local(self, samples, *, segmented=False):
+        from core import speech_input
+        from memory.config_manager import load_api_keys
 
-                config = load_api_keys()
-                self._local_stt = WhisperSTT(config.get("whisper_model", "base"),
-                                             config.get("speech_language"))
-            return self._local_stt.transcribe(samples)
+        with self._local_stt_lock:
+            model, language, hints = speech_input.options(load_api_keys())
+            if self._local_stt is None or getattr(self, "_stt_options", None) != (model, language):
+                from core.stt import WhisperSTT
+
+                self._local_stt = WhisperSTT(model, language)
+                self._stt_options = model, language
+            text = self._local_stt.transcribe(samples, hints=hints, vad_filter=not segmented)
+            return speech_input.clean_transcript(text)
 
     def _local_idle_state(self):
         if not self._awake:
@@ -1128,8 +1149,11 @@ class JarvisLive:
         self._last_user_speech = time.monotonic()
         self._local_speech_stop.clear()
         try:
-            text = await asyncio.to_thread(self._transcribe_local, samples)
-            if not text or self.ui.muted or self._local_speech_stop.is_set():
+            text = await asyncio.to_thread(self._transcribe_local, samples, segmented=True)
+            if self.ui.muted or self._local_speech_stop.is_set() or self._phone_active:
+                return
+            if not text:
+                self.ui.write_log("SYS: I couldn't make that out. Please repeat the request.")
                 return
             self._last_user_speech = time.monotonic()
             self.ui.write_log(f"You: {text}")
@@ -1272,6 +1296,8 @@ class JarvisLive:
                             self._wake_detector.feed(pcm)
                         continue
                     samples = turn.accept(frame)
+                    if turn.frames:
+                        self._last_user_speech = time.monotonic()
                     if samples is not None:
                         self._local_listen_until = 0.0
                         queue_voice(samples)
@@ -2878,8 +2904,10 @@ class JarvisLive:
             asyncio.create_task(self._run_system_monitor())
             self._local_idle_state()
             if self._wake_enabled:
-                await asyncio.to_thread(self._ensure_wake_detector)
-                asyncio.create_task(self._run_sleep_watch())
+                if await asyncio.to_thread(self._ensure_wake_detector):
+                    asyncio.create_task(self._run_sleep_watch())
+                else:
+                    self.ui.write_log("SYS: Wake word unavailable. Use /wake to start listening.")
             if self._dashboard:
                 await self._dashboard.broadcast({"type": "status", "state": "active"})
             await self._listen_local()

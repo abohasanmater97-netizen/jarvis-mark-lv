@@ -40,6 +40,21 @@ The writer can edit up to three existing modules in `core/` or `actions/` plus o
 
 **Review before confirming.** Tests run under your Windows account in temporary checkouts. Those checkouts exclude local settings and notes, but they do not sandbox Python or restrict access to the PC. Reject any unexpected commands, private data, permission changes or unrelated edits. A passing suite cannot guarantee bug-free code.
 
+## Laptop voice
+
+Say “Hey Jarvis” to wake the local assistant, then “Preview your voice”. The `jarvis` preset tunes the British Alan voice for a measured delivery. It is a synthetic voice. It does not use film audio. The optional Druze style guides Arabic wording while English questions still get English replies.
+
+| Try it | Result |
+| --- | --- |
+| “Use the Jarvis voice” or `/voice jarvis` | Select the fast British preset and the concise speaking style. `/voice alan` restores the original Alan voice. |
+| “Use the George voice” | Try a richer offline voice. George, Fable, Daniel and Lewis use Kokoro and can be slower on a laptop CPU. |
+| “Say that again” or “عيدها” | Replay the last local reply without re-running its command. |
+| “Use accurate listening” or “Use fast listening” | Switch between multilingual Whisper small and base. Models download on first use. |
+| “Listen in Arabic”, “Listen in English” or “Use automatic listening” | Set recognition language independently from the voice. |
+| `/hearing add KiCad` · `/hearing remove KiCad` | Manage up to 16 local vocabulary hints. Hints influence recognition without automatically replacing message text. |
+
+For a new Windows installation, use `requirements-personal.txt`. The British preset uses `en_GB-alan-medium.onnx` and its matching JSON file from [Piper voices](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_GB/alan/medium). For [Kokoro ONNX](https://github.com/thewh1teagle/kokoro-onnx), place `kokoro-v1.0.int8.onnx` and `voices-v1.0.bin` from the [model release](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0) in the same folder, `%LOCALAPPDATA%\MARK LV\voices`. Local voice choices do not replace Gemini Live's audio or the WhatsApp caller greeting.
+
 ## Windows shortcuts
 
 These phrases run directly from text or local voice without an extra model call. For Windows media and radio access, install the optional packages in `requirements-personal.txt`.

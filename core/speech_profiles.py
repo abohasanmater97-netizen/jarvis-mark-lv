@@ -17,19 +17,25 @@ ARABIC = re.compile(r"[\u0621-\u064a]")
 STYLES = {
     "natural": "",
     "jarvis": (
-        "Use a composed British assistant manner. When speaking English, aim for measured British "
-        "pronunciation and an even pace. Put the answer or action first. Use spare, precise wording, "
-        "with the occasional dry observation. Use 'sir' sparingly if appropriate. Keep matching the "
-        "user's requested language and adapt your tone to urgent or sensitive situations."
+        "Speak like a calm British technical aide. Use a measured, understated delivery. "
+        "Give the outcome first, then the one detail the user needs next. For routine actions "
+        "one sentence is enough. Say 'sir' occasionally, never in every reply. A little dry wit "
+        "is welcome when nothing serious is at stake. Skip filler, flattery and theatrical status reports. "
+        "Distinguish what you verified from what you expect. If a name, time or target is ambiguous, "
+        "ask one short question before acting. Match the user's language."
     ),
     "warm": "Speak warmly and naturally. Use clear, friendly wording suited to the question.",
     "concise": "Speak briskly in short, direct sentences. Give longer explanations when requested.",
 }
+KOKORO_VOICES = {name: "bm_" + name for name in ("george", "fable", "daniel", "lewis")}
 LOCAL_VOICES = {
+    "jarvis": "en_GB-alan-medium",
     "alan": "en_GB-alan-medium",
     "cori": "en_GB-cori-medium",
     "kareem": "ar_JO-kareem-medium",
+    **dict.fromkeys(KOKORO_VOICES, "kokoro-v1.0.int8"),
 }
+PREVIEW = "Good evening, sir. Your briefing is ready. Shall we begin?"
 
 
 def preferences():
@@ -55,9 +61,8 @@ def instruction():
     if profile not in PROFILES:
         return style
     regional = (
-        f"The user explicitly selected {PROFILES[profile]}. Speak and write in natural "
-        "colloquial Arabic in that style, even when an earlier rule says to match the input "
-        "language, unless the user requests another language for this turn. Where appropriate "
+        f"For Arabic replies the user selected {PROFILES[profile]}. Use natural colloquial Arabic "
+        "in that style when replying in Arabic. Answer English in English unless requested otherwise. Where appropriate "
         "keep a clear uvular qāf (ق) rather than replacing it with a glottal stop. Follow the "
         "user's phrasing and avoid exaggerating regional features. This is a regional "
         "approximation and should never be presented as a verified native accent."
@@ -88,6 +93,12 @@ def configure(*, profile=None, manner=None, voice=None, local_voice=None):
             return f"Choose an offline voice: system, {', '.join(LOCAL_VOICES)}."
         if value != "system" and not _model_path(value).is_file():
             return f"The offline voice {value} is not installed on this PC."
+        if value in KOKORO_VOICES:
+            from importlib.util import find_spec
+            if not find_spec("kokoro_onnx") or not _model_path(value).with_name("voices-v1.0.bin").is_file():
+                return "This voice requires Kokoro ONNX and its voice pack."
+        if value == "jarvis" and manner is None:
+            fields["speech_manner"] = "jarvis"
         fields["local_voice"] = value
     if fields:
         _patch_config(**fields)
@@ -132,32 +143,91 @@ def _piper_voice(name):
     return PiperVoice.load(str(model))
 
 
+@lru_cache(maxsize=1)
+def _kokoro():
+    import onnxruntime as ort
+    from kokoro_onnx import Kokoro
+
+    path = _model_path("george")
+    opts = ort.SessionOptions()
+    opts.intra_op_num_threads = 2
+    opts.inter_op_num_threads = 1
+    opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
+    session = ort.InferenceSession(str(path), sess_options=opts, providers=["CPUExecutionProvider"])
+    return Kokoro.from_session(session, str(path.with_name("voices-v1.0.bin")))
+
+
+def spoken_reply(text):
+    """Keep code, links and formatting on the dashboard, away from the synthesizer."""
+    if text.startswith("[CONFIRMATION_PENDING]"):
+        return "I'll need your confirmation on the dashboard, sir."
+    text = re.sub(r"\x60\x60\x60.*?(?:\x60\x60\x60|$)", "The code is on your dashboard.", text, flags=re.S)
+    text = re.sub(r"\[([^\]]+)\]\(https?://[^)]+\)", r"\1", text)
+    text = re.sub(r"https?://\S+", "the link on your dashboard", text)
+    text = re.sub(r"(?m)^\s*(?:#{1,6}|[-*•])\s+", "", text)
+    text = re.sub(r"[*\x60]+", "", text)
+    text = re.sub(r"\bJARVIS\b", "Jarvis", text)
+    text = re.sub(r"\b(PCB|CPU|GPU|USB|API|GPT|SSD|HUD)\b", lambda m: " ".join(m[1]), text)
+    return " ".join(text.split())
+
+
+def offline_chunks(text, name, stop=None):
+    """Yield mono PCM and its rate for playback or an offline voice preview."""
+    import numpy as np
+
+    if name in KOKORO_VOICES:
+        import textwrap
+
+        for sentence in re.split(r"(?<=[.!?])\s+", text):
+            for part in textwrap.wrap(sentence, width=160):
+                if stop is not None and stop.is_set():
+                    return
+                audio, rate = _kokoro().create(part, voice=KOKORO_VOICES[name], lang="en-gb", speed=1.02)
+                yield (np.clip(audio, -1, 1) * 32767).astype("<i2"), rate
+        return
+    if name == "jarvis":
+        try:
+            from piper_tts.config import SynthesisConfig
+        except ImportError:
+            from piper.config import SynthesisConfig
+        settings = SynthesisConfig(length_scale=0.95, noise_scale=0.42, noise_w_scale=0.27)
+        chunks = _piper_voice("alan").synthesize(text, syn_config=settings)
+    else:
+        chunks = _piper_voice(name).synthesize(text)
+    for chunk in chunks:
+        pcm = chunk.audio_int16_array
+        if name == "jarvis" and pcm.size:
+            # A small downward pitch shift balances Alan's brisker articulation.
+            pcm = np.interp(np.arange(0, pcm.size, 0.955), np.arange(pcm.size), pcm).astype("<i2")
+            pause = np.zeros(int(chunk.sample_rate * 0.12), dtype="<i2")
+            pcm = np.concatenate((pcm, pause))
+        yield pcm, chunk.sample_rate
+
+
 def speak_piper(text, stop=None, *, device=None, reference=None):
-    is_arabic = bool(ARABIC.search(text))
+    is_arabic = len(ARABIC.findall(text)) * 2 > len(re.findall("[A-Za-z]", text))
     name = "kareem" if is_arabic else preferences()[3]
     if name not in LOCAL_VOICES or (name == "kareem" and not is_arabic):
         return False
     import sounddevice as sd
     from itertools import chain
 
-    voice = _piper_voice(name)
-    chunks = iter(voice.synthesize(text))
+    chunks = offline_chunks(text, name, stop)
     first = next(chunks, None)
     if first is None:
         return True
     if stop is not None and stop.is_set():
         return True
-    with sd.RawOutputStream(samplerate=first.sample_rate, channels=1, dtype="int16",
+    with sd.RawOutputStream(samplerate=first[1], channels=1, dtype="int16",
                             device=device, latency="low") as playback:
-        for chunk in chain((first,), chunks):
-            pcm = chunk.audio_int16_array
-            size = max(1, chunk.sample_rate // 25)
+        for pcm, rate in chain((first,), chunks):
+            size = max(1, rate // 25)
             for start in range(0, len(pcm), size):
                 if stop is not None and stop.is_set():
                     playback.abort()
                     return True
                 block = pcm[start:start + size]
                 if reference:
-                    reference(block, chunk.sample_rate)
+                    reference(block, rate)
                 playback.write(block.tobytes())
     return True

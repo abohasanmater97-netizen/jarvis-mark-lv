@@ -1,4 +1,4 @@
-"""Segment short local microphone turns before passing them to Whisper."""
+"""Segment local microphone turns, leaving room for natural pauses."""
 from collections import deque
 
 import numpy as np
@@ -16,7 +16,7 @@ class Utterance:
         self.reset()
 
     def reset(self):
-        self.preroll = deque(maxlen=12)
+        self.preroll = deque(maxlen=18)
         self.recent_voice = deque(maxlen=5)
         self.frames = []
         self.silence = 0
@@ -36,12 +36,16 @@ class Utterance:
         self.frames.append(frame)
         self.voiced += int(voice)
         self.silence = 0 if voice else self.silence + 1
-        if self.silence >= 32 or len(self.frames) >= 800:
+        # Short commands still finish quickly. Longer questions often include
+        # a breath or a pause before a name, time or the end of the request.
+        pause_ms = 840 if self.voiced < 75 else 1220
+        if self.silence * FRAME_MS >= pause_ms or len(self.frames) * FRAME_MS >= 28000:
             return self.finish()
         return None
 
     def finish(self):
-        frames = self.frames
+        # Keep a little room at the end without sending a long silence to STT.
+        frames = self.frames[:len(self.frames) - max(0, self.silence - 10)]
         voiced = self.voiced
         self.reset()
         if voiced < 6:

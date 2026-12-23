@@ -16,14 +16,14 @@ class WhisperSTT:
         from faster_whisper import WhisperModel
         print(f"[STT] Loading Whisper '{model_name}'…")
         try:
-            import torch
-            device  = "cuda" if torch.cuda.is_available() else "cpu"
+            import ctranslate2
+            device = "cuda" if ctranslate2.get_cuda_device_count() else "cpu"
             compute = "float16" if device == "cuda" else "int8"
         except Exception:
             device, compute = "cpu", "int8"
 
         try:
-            self._model = WhisperModel(model_name, device=device, compute_type=compute)
+            self._model = WhisperModel(model_name, device=device, compute_type=compute, local_files_only=True)
         except Exception as _first_err:
             # Offline flag set but model not cached yet → clear flags and download once.
             # Keywords cover multiple huggingface_hub error message variants across versions.
@@ -52,19 +52,35 @@ class WhisperSTT:
         self._language = None if (not language or language.strip().lower() == "auto") else language.strip().lower()
         print(f"[STT] Whisper '{model_name}' ready ({device})")
 
-    def transcribe(self, audio: np.ndarray, *, vad_filter: bool = True) -> str:
+    def transcribe(self, audio: np.ndarray, *, vad_filter: bool = True, hints: str = "") -> str:
         """Transcribe a float32 mono 16 kHz numpy array. Returns transcript string."""
         try:
+            kwargs = {}
+            if hints:
+                if audio.size == 0 or not np.isfinite(audio).all():
+                    return ""
+                peak = float(np.max(np.abs(audio)))
+                if peak < 0.001:
+                    return ""
+                if peak < 0.25:
+                    audio = audio * min(4.0, 0.25 / peak)
+                kwargs.update(hotwords=hints, temperature=0.0, without_timestamps=True)
             segments, _ = self._model.transcribe(
                 audio,
                 language=self._language,
-                beam_size=1,                       # greedy — 2-3x faster
+                beam_size=2 if hints else 1,
                 best_of=1,
                 condition_on_previous_text=False,  # no hallucinations, faster
                 vad_filter=vad_filter,
                 vad_parameters={"min_silence_duration_ms": 300},
+                **kwargs,
             )
-            return " ".join(s.text for s in segments).strip()
+            pieces = list(segments)
+            if hints and any(s.avg_logprob < -1.15 or
+                             (s.no_speech_prob > 0.7 and s.avg_logprob < -0.65) for s in pieces):
+                # Never execute a fragment of a low-confidence utterance.
+                return ""
+            return " ".join(s.text.strip() for s in pieces).strip()
         except Exception as e:
             print(f"[STT] Transcription error: {e}")
             raise
