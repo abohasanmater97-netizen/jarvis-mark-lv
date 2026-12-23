@@ -1,5 +1,7 @@
+import { useState } from "react";
 import {
   ArrowRight,
+  CalendarDays,
   Target,
   BookOpen,
   Check,
@@ -25,6 +27,8 @@ import {
 } from "./plan";
 import { FocusControl } from "./Routine";
 import { Week } from "./Training";
+import { ScheduleEditor } from "./ScheduleEditor";
+import { applySchedule } from "./timeline";
 
 const icons: Record<string, typeof Coffee> = {
   wake: Sunrise,
@@ -52,11 +56,13 @@ export function Timeline() {
     go,
     pop,
     settings,
+    openSetup,
     locked,
   } = useApp();
+  const [editing, setEditing] = useState(false);
   const home = page === "today";
   const effective = routineOn(date, settings.routine);
-  const rows = effective
+  const base = effective
     ? personalSchedule(
         effective,
         holiday,
@@ -74,6 +80,15 @@ export function Timeline() {
         day.subjects,
         settings.ar ? settings.schoolAr : settings.school,
       );
+  const blocks = applySchedule(
+    base.map((b) =>
+      b.key === "school" ? { ...b, end: effective?.end ?? "15:35" } : b,
+    ),
+    settings.scheduleChanges,
+    date,
+    t,
+  );
+  const rows = blocks.filter((b) => !b.hidden);
   const doneFor = (key: string) =>
     key.startsWith("habit-") ? day.habits?.[key.slice(6)] : day.checked[key];
   const count = rows.filter((r) => doneFor(r.key)).length;
@@ -124,10 +139,38 @@ export function Timeline() {
             </button>
           )}
         </div>
+        <div className="schedule-actions py-3">
+          <button className="btn" onClick={() => setEditing(true)}>
+            <Pencil />
+            {t("Edit schedule", "تعديل الجدول")}
+          </button>
+          {!home && (
+            <button className="btn" onClick={openSetup}>
+              <CalendarDays />
+              {t("Weekly routine", "الروتين الأسبوعي")}
+            </button>
+          )}
+        </div>
+        {editing && (
+          <ScheduleEditor
+            key={date}
+            rows={blocks}
+            close={() => setEditing(false)}
+          />
+        )}
+        {!rows.length && (
+          <small>
+            {t(
+              "No activities. Edit your schedule to add or show one.",
+              "لا توجد أنشطة. عدّل الجدول لإضافة نشاط أو إظهاره.",
+            )}
+          </small>
+        )}
         {(home ? rows.slice(0, 6) : rows).map(({ time, key, name, detail }) => {
-          const Icon = key.startsWith("habit-")
-            ? Target
-            : icons[key] || Utensils;
+          const Icon =
+            key.startsWith("habit-") || key.startsWith("custom-")
+              ? Target
+              : icons[key] || Utensils;
           const checked = doneFor(key);
           const study = key === "study1" || key === "study2";
           return (

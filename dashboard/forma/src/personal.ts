@@ -77,7 +77,7 @@ export function buildWeek(days: Activity[]) {
           : 6,
   );
 }
-function mins(s: string) {
+export function mins(s: string) {
   const [h, m] = s.split(":").map(Number);
   return h * 60 + m;
 }

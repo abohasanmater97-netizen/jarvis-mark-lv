@@ -122,6 +122,7 @@ export function hasCustomSettings(s: State["settings"]) {
   const defaults = initial(true).settings;
   return (
     !!s.routine ||
+    !!s.scheduleChanges?.length ||
     !!s.habits?.length ||
     (Object.keys(defaults) as (keyof typeof defaults)[]).some(
       (k) =>

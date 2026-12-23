@@ -92,7 +92,22 @@ export const routineSchema = baseRoutine.extend({
     .optional(),
 });
 export type Routine = z.infer<typeof routineSchema>;
+const scheduleChange = z.object({
+  from: date,
+  repeat: z.enum(["daily", "weekly", "once"]),
+  reset: z.boolean().optional(),
+  blocks: record(
+    z.object({
+      time: time.optional(),
+      end: time.optional(),
+      name: z.string().trim().min(1).max(100).optional(),
+      hidden: z.boolean().optional(),
+    }),
+  ),
+});
+export type ScheduleChange = z.infer<typeof scheduleChange>;
 export const config = z.object({
+  scheduleChanges: z.array(scheduleChange).optional(),
   habits: z
     .array(
       z.object({

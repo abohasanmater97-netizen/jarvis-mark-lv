@@ -535,6 +535,69 @@ main {
 .timeline {
   padding-bottom: 12px;
 }
+.schedule-actions {
+  display: flex;
+  gap: 8px;
+}
+.schedule-actions .btn {
+  flex: 1;
+  padding-inline: 5px;
+  min-height: 43px;
+}
+.schedule-actions svg {
+  flex-shrink: 0;
+}
+dialog:has(.schedule-editor) {
+  width: min(560px, 96vw);
+  max-height: 94dvh;
+}
+dialog:has(.schedule-editor) > .stack {
+  padding: 16px;
+  gap: 10px;
+}
+.schedule-editor {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.schedule-fields {
+  max-height: clamp(140px, 94dvh - 265px, 570px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-block: 1px solid var(--line);
+  padding: 2px;
+}
+.schedule-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(105px, 29%) 36px;
+  align-items: center;
+  gap: 5px;
+  padding-block: 9px;
+}
+.schedule-field + .schedule-field {
+  border-top: 1px solid var(--line);
+}
+.schedule-field span {
+  font-size: 13px;
+  padding-inline: 6px;
+  overflow-wrap: anywhere;
+}
+.schedule-field input {
+  margin: 0;
+  min-height: 42px;
+  padding: 6px;
+  font-size: 16px;
+}
+.schedule-field input[type="time"] {
+  font-size: 14px;
+  padding-inline: 3px;
+}
+.muted-block :is(input, span) {
+  opacity: 0.5;
+}
+.schedule-fields > .link {
+  padding: 12px 4px;
+}
 .timeline > .row {
   border-bottom: 1px solid var(--line);
   padding-bottom: 19px;
