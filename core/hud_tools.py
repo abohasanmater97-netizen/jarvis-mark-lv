@@ -10,7 +10,7 @@ from PyQt6.QtGui import QCursor, QPixmap
 from PyQt6.QtWidgets import QApplication, QLabel, QPushButton, QProgressBar, QVBoxLayout, QWidget
 
 from core.viewport import GestureCamera
-from core.air_windows import AirGestures
+from core.air_windows import AirGestures, Desktop, Window
 
 
 def screens():
@@ -34,7 +34,7 @@ def pointer_position(movement, previous, position, bounds, relative):
 
 
 class GesturePointer(QWidget):
-    def __init__(self, screen, camera_id, relative=False, parent=None):
+    def __init__(self, screen, camera_id, relative=False, parent=None, *, all_displays=False):
         super().__init__(parent, Qt.WindowType.Tool | Qt.WindowType.WindowStaysOnTopHint)
         self.setWindowTitle("JARVIS Air Mouse" if not relative else "JARVIS Virtual Touchpad")
         self.setStyleSheet("background:#06131a;color:#b5eee6")
@@ -42,12 +42,16 @@ class GesturePointer(QWidget):
         self.gestures = AirGestures()
         self.last_frame = 0
         self.mode = QLabel("Waiting for a hand")
-        self.screen_target = screen
+        self.desktop = None
+        self.next_layout_check = 0
+        self.scope = QLabel()
         self.previous = None
         self.last_click = 0.0
         self.scroll_delta = 0.0
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         layout = QVBoxLayout(self)
+        self.scope.setStyleSheet("color:#5ceec4;font-weight:600")
+        layout.addWidget(self.scope)
         self.text = QLabel("Starting camera…")
         self.text.setWordWrap(True)
         layout.addWidget(self.text)
@@ -56,9 +60,8 @@ class GesturePointer(QWidget):
         stop = QPushButton("Stop camera control")
         stop.clicked.connect(self.close)
         layout.addWidget(stop)
-        self.resize(295, 175)
-        area = screen.availableGeometry()
-        self.move(area.right() - 310, area.top() + 20)
+        self.resize(305, 210)
+        self.set_target(screen, all_displays)
         self.worker = GestureCamera(camera_id, self)
         self.worker.continuous = True
         self.worker.movement.connect(self._move)
@@ -68,16 +71,39 @@ class GesturePointer(QWidget):
         self.watchdog.start(75)
         self.worker.start()
 
+    def set_target(self, screen, all_displays):
+        self.screen_target = screen
+        self.all_displays = all_displays
+        self.desktop = self.previous = None
+        self.next_layout_check = 0
+        self.gestures.reset()
+        self.scope.setText("All displays" if all_displays else "Single display")
+        area = screen.availableGeometry()
+        self.move(area.right() - self.width() - 15, area.top() + 20)
+
+    def _layout(self, now):
+        if self.desktop is None or now >= self.next_layout_check:
+            origin = None if self.all_displays else self.screen_target.geometry().getRect()[:2]
+            layout = Desktop.read(origin)
+            if self.desktop != layout:
+                self.gestures.reset()
+                self.previous = None
+                self.desktop = layout
+                if self.all_displays:
+                    self.scope.setText(f"All displays   ·   {len(layout.monitors)} active")
+            self.next_layout_check = now + .5
+        return self.desktop
+
     def _status(self, status):
         if "Pinch and drag" in status:
             status = ("Point to move · Tap pinch to click · Two pinches scroll. "
-                      + ("" if self.relative else "Hold pinch to grab a restored window. Add a second pinch to resize. "
+                      + ("" if self.relative else "Hold pinch to grab. Cross screens and release to drop. Add a second pinch to resize. "
                          "Pull down to minimize. Index + little finger for volume. ")
                       + "Ctrl+Alt+F10 stops camera control.")
         self.text.setText(status)
 
     def _check_stop(self):
-        if self.screen_target not in QApplication.screens():
+        if not self.all_displays and self.screen_target not in QApplication.screens():
             self.close()
         elif sys.platform == "win32":
             import ctypes
@@ -107,14 +133,25 @@ class GesturePointer(QWidget):
                 import pywintypes
                 pyautogui.failSafeCheck()
                 try:
-                    action, value = self.gestures.update(event, now)
+                    layout = self._layout(now)
+                    if self.previous is None and len(event.pinches) == 1 and self.gestures.start is None:
+                        self.gestures.blocked = True
+                    action, value = self.gestures.update(event, now, lambda: Window.under_cursor(layout))
+                    if action == "pointer" and event.pointer is not None and not event.select:
+                        import win32api
+                        win32api.SetCursorPos(layout.point(event.pointer))
                 except (pywintypes.error, RuntimeError):
                     self.gestures.reset()
                     self.gestures.blocked = True
                     action, value = "unavailable", None
+                window = self.gestures.window
+                moving = "Grabbed · release to drop"
+                if window and window.maximized:
+                    moving = ("Release to transfer maximized app" if window.target != window.source
+                              else "Move to another screen and release")
                 self.mode.setText({
                     "idle": "Ready", "pointer": "Pointing", "scroll": "Scroll",
-                    "pinch": "Tap or hold to grab", "move": "Grabbed · release to drop",
+                    "pinch": "Tap or hold to grab", "move": moving,
                     "dismiss": "Release to minimize", "unavailable": "Use a restored app window",
                     "volume": "Volume · raise or lower your hand",
                     "resize": f"Resize · {round((value or 1)*100)}%",
@@ -122,11 +159,13 @@ class GesturePointer(QWidget):
                 if action == "volume" and value:
                     pyautogui.press("volumeup" if value > 0 else "volumedown", _pause=False)
                 if action not in {"pointer", "scroll"}:
+                    if event.pointer is None and not event.pinches:
+                        self.previous = None
                     self.scroll_delta = 0.0
                     return
             else:
                 self.mode.setText("Touchpad" if event.pointer else "Ready")
-            if event.pointer is not None:
+            if event.pointer is not None and (self.relative or sys.platform != "win32"):
                 pos = QCursor.pos()
                 area = self.screen_target.geometry()
                 x, y = pointer_position(event.pointer, self.previous, (pos.x(), pos.y()),

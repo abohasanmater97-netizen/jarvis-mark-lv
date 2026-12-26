@@ -19,7 +19,7 @@ Maintained by [@abohasanmater97-netizen](https://github.com/abohasanmater97-neti
 | **Situation Briefing** | Ask “What causes the northern lights?” to see answer highlights, sources, images, and media when available. |
 | **Interactive 3D** | Say “Create a 3D model of a desk lamp with a curved stem” to build a custom model. Try `/3d human-hand`, `/3d cpu`, or `/globe London` for ready-made views. |
 | **Camera gestures** | Say “Enable briefing hand controls.” Swipe between briefs, point and pinch to open a photo, or use both hands to zoom. |
-| **Windows Air Mouse** | “Start air mouse” or “Start air mouse on display two.” Point, tap, scroll, grab a window or change volume. Stop with Ctrl+Alt+F10. |
+| **Windows Air Mouse** | “Start air mouse.” Point across the extended desktop, move apps between screens or adjust volume. Stop with Ctrl+Alt+F10. |
 | **Dashboard widgets** | “Build me a daily habit tracker for gym, reading and coding.” Try “Check habit two” and “Show my habits.” |
 | **Screen and document help** | Ask JARVIS to look at your displays or index a local document for later questions. |
 | **Phone controls** | Pair the phone dashboard to command the PC, or name an authorized Android device and say “Mirror my old phone.” |
@@ -28,7 +28,11 @@ Maintained by [@abohasanmater97-netizen](https://github.com/abohasanmater97-neti
 
 ## Hands-free Windows
 
-Start with a restored app window and the laptop webcam facing your hand. Say **“Start air mouse”**. Point with your index finger until the cursor is on the target. A small status window shows what JARVIS detected. The selected display uses a mirrored view. One display is active at a time.
+Say **“Start air mouse”**. Air Mouse spans the extended Windows desktop, following the display arrangement in Windows Settings. The status window shows the number of active displays. Point with your index finger. On two equal side-by-side screens, each half of the camera's tracking area controls its corresponding screen.
+
+To transfer an app, point inside it and hold a pinch until JARVIS reports the grab. Keep pinching as you move the cursor onto the other display, then release. A restored window follows your hand and fits into the destination work area on release. A maximized app moves on release and stays maximized.
+
+Say **“Start air mouse on display two”** to restrict movement to one display, then **“Start air mouse on both screens”** to span them again. You can switch without restarting the camera. If both screens show the same image, choose **Win+P → Extend** in Windows.
 
 | Gesture | Result |
 | --- | --- |
@@ -39,7 +43,7 @@ Start with a restored app window and the laptop webcam facing your hand. Say **�
 | Pinch both hands together before grabbing and move vertically | Scroll |
 | Extend index and little finger, fold middle and ring, then raise or lower your hand | Adjust Windows volume in small steps |
 
-Use **“Stop air mouse”**, the stop button, or **Ctrl+Alt+F10** to release the camera. Air Mouse runs on the unlocked desktop. Window gestures skip maximized windows, Windows shell surfaces and tool windows. They do not close programs or provide a full keyboard.
+Use **“Stop air mouse”**, the stop button, or **Ctrl+Alt+F10** to release the camera. Air Mouse runs on the unlocked desktop. Window gestures skip Windows shell surfaces and tool windows. Resize and minimize require a restored window. Gestures do not close programs or provide a full keyboard.
 
 ## Voice-built widgets
 

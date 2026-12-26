@@ -3645,16 +3645,23 @@ class MainWindow(QMainWindow):
                 self._projected_hud.close()
             return
         choices = screens()
+        all_displays = action == "air_mouse" and display == 0 and sys.platform == "win32"
+        if action == "air_mouse" and display == 0:
+            display = 1
         if not 1 <= display <= len(choices):
             self._log.append_log(f"SYS: Display {display} is unavailable. Windows reports {len(choices)} active display(s).")
             return
         screen = choices[display - 1]
         if action in {"air_mouse", "touchpad"}:
+            if (action == "air_mouse" and self._air_control and not self._air_control.relative
+                    and self._air_control.worker.isRunning() and not self._air_control.worker.stop_event.is_set()):
+                self._air_control.set_target(screen, all_displays)
+                return
             if not self._gesture_camera_ready(None):
                 self._log.append_log("SYS: The camera is in use. Close the current camera controller before starting another.")
                 return
             self._air_control = GesturePointer(screen, int(_read_full_config().get("camera_index", 0)),
-                                               relative=action == "touchpad", parent=self)
+                                               relative=action == "touchpad", parent=self, all_displays=all_displays)
             self._air_control.destroyed.connect(lambda: setattr(self, "_air_control", None))
             self._air_control.show()
             return

@@ -203,8 +203,12 @@ def direct_phrase(text):
     if widget_request(request):
         return "/widget " + request
     if match := re.fullmatch(r"(?:start|enable|turn on) (?:the )?(?:air mouse|hand control)"
-                             r"(?: on (?:screen|monitor|display) (one|two|[1-9]))?", lower):
+                             r"(?: on (?:(?:screen|monitor|display) (one|two|[1-9])|"
+                             r"(?:both|all)(?: my)? (?:screens|monitors|displays)))?", lower):
         return "/air " + {"one": "1", "two": "2"}.get(match[1], match[1] or "mouse")
+    if lower in {"control both screens with my hands", "control both monitors with my hands",
+                 "شغل التحكم باليد على الشاشتين", "تحكم بالشاشتين بإيدي"}:
+        return "/air mouse"
     if lower in {"stop hand control", "disable air mouse", "turn off air mouse", "أوقف التحكم باليد"}:
         return "/air stop"
     if lower in {"شغل التحكم باليد", "شغل ماوس الهواء"}:
@@ -551,7 +555,7 @@ class TextAssistant:
                     "/inventory [scan|save|list], /cad <JSON>, /schematic <esp32|PDF>, /clap [enable|disable], "
                     "/draft callback, /map <JSON>, /routine [name|JSON], /jobs, /job <id|JSON>, /projects, "
                     "/profile, /schedule-ai <JSON>, /move-window <JSON>, "
-                    "/devices, /hud [display|camera|close], /air [mouse|touchpad|stop], /galaxy, /predict, "
+                    "/devices, /hud [display|camera|close], /air [mouse|all|display number|touchpad|stop], /galaxy, /predict, "
                     "/pair-phone, /phone-link, /playstation, /mail-cleanup [daily HH:MM|off], /inspect-app <name>, "
                     "/android [list|pair|name|status|mirror|apps|look|open|key|tap|swipe|type], "
                     "/duplicates <folder>, /recall [topic], /learning-profile [preference], /simulate <project>, /code <request>, /decide <question>, "

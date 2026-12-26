@@ -225,8 +225,11 @@ def device_hub(parameters, player=None):
         if action in {"hud", "ar_hud", "hud_close", "air_mouse", "touchpad", "air_stop", "boot"}:
             if not player:
                 return "This control is available in the running Windows dashboard."
-            display = int(parameters.get("display") or (2 if action == "hud" else 1))
+            default_display = {"hud": 2, "air_mouse": 0}.get(action, 1)
+            display = int(parameters.get("display") or default_display)
             player.display_tool(action, display)
+            if action == "air_mouse" and display == 0:
+                return "Requested Air Mouse across all extended displays."
             return f"Requested {action.replace('_', ' ')} in the Windows dashboard."
         if action == "discover":
             import mss
@@ -286,7 +289,8 @@ TOOL = {
         "open a HUD or desk Camera HUD on a display; turn webcam Air Mouse or Virtual Touchpad on and off. "
         "Use pair to show the phone dashboard QR, or playstation or phone_link to open the matching Windows app. "
         "Only apply hardware changes or open the camera when requested. For a projector connected as a display, "
-        "use hud with display=2 or the specified display number."
+        "use hud with display=2 or the specified display number. Air Mouse spans all extended displays by "
+        "default. Omit display or use 0 for both screens. Supply a positive number only for one screen."
     ),
     "parameters": {"type": "OBJECT", "properties": {
         "action": {"type": "STRING", "enum": ["discover", "pair", "playstation", "phone_link", "hud", "ar_hud", "hud_close", "air_mouse", "touchpad",

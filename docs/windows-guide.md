@@ -105,7 +105,8 @@ The paired phone dashboard has **Jobs** for approving or declining pending steps
 
 | Command | What it opens |
 | --- | --- |
-| `/air mouse` or `/air touchpad` | Webcam pointer and relative touchpad. Press **Ctrl+Alt+F10** to stop. |
+| `/air mouse` or `/air all` | Point across all extended screens. Hold a pinch over an app, cross to another screen and release. Maximized apps transfer on release. Use `/air 1` or `/air 2` for one screen. |
+| `/air touchpad` or `/air stop` | Relative touchpad or stop the camera controller. **Ctrl+Alt+F10** also stops it. |
 | `/hud 2` or `/hud camera` | Project the HUD onto an active external display or open the live camera HUD. |
 | `/devices` | Active displays, local Cast discovery, and configured smart devices. |
 | `/galaxy` | An interactive 3D view of local projects, notes, indexed documents, and jobs. |
