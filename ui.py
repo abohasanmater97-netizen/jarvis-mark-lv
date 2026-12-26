@@ -3645,6 +3645,12 @@ class MainWindow(QMainWindow):
                 self._projected_hud.close()
             return
         choices = screens()
+        air_mode = action
+        if action in {"air_practice", "air_calibrate"}:
+            if sys.platform != "win32":
+                self._log.append_log("SYS: Air Mouse training requires Windows.")
+                return
+            action = "air_mouse"
         all_displays = action == "air_mouse" and display == 0 and sys.platform == "win32"
         if action == "air_mouse" and display == 0:
             display = 1
@@ -3656,12 +3662,16 @@ class MainWindow(QMainWindow):
             if (action == "air_mouse" and self._air_control and not self._air_control.relative
                     and self._air_control.worker.isRunning() and not self._air_control.worker.stop_event.is_set()):
                 self._air_control.set_target(screen, all_displays)
+                if self._air_control.native:
+                    self._air_control.panel.set_mode(air_mode)
                 return
             if not self._gesture_camera_ready(None):
                 self._log.append_log("SYS: The camera is in use. Close the current camera controller before starting another.")
                 return
             self._air_control = GesturePointer(screen, int(_read_full_config().get("camera_index", 0)),
                                                relative=action == "touchpad", parent=self, all_displays=all_displays)
+            if self._air_control.native:
+                self._air_control.panel.set_mode(air_mode)
             self._air_control.destroyed.connect(lambda: setattr(self, "_air_control", None))
             self._air_control.show()
             return

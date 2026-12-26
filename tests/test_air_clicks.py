@@ -3,14 +3,16 @@
 import ctypes
 import os
 import sys
+import tempfile
 import time
 import unittest
+from pathlib import Path
 from types import SimpleNamespace as Point
 from unittest.mock import Mock, patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QSettings, Qt
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication
 
@@ -31,6 +33,29 @@ def hand(gap, x=0.36, y=0.4, bend=0):
 
 
 class Detection(unittest.TestCase):
+    def test_training_commands(self):
+        from actions.device_hub import device_hub
+        from core.text_assistant import TextAssistant, direct_phrase
+
+        assistant = Point(registry=Mock(), player=Mock())
+        TextAssistant.command(assistant, "/air praactice")
+        assistant.registry.run.assert_not_called()
+
+        for prompt, mode in (
+            ("Jarvis, calibrate air mouse.", "calibrate"),
+            ("Jarvis, practice air mouse", "practice"),
+            ("عاير التحكم باليد", "calibrate"),
+        ):
+            command = direct_phrase(prompt)
+            self.assertEqual(command, "/air " + mode)
+            TextAssistant.command(assistant, command)
+            assistant.registry.run.assert_called_with(
+                "device_hub", {"action": "air_" + mode}, {"player": assistant.player}
+            )
+            player = Mock()
+            device_hub({"action": "air_" + mode}, player)
+            player.display_tool.assert_called_once_with("air_" + mode, 0)
+
     def test_requires_open_hand_then_tolerates_jitter(self):
         sensor = Pinch()
         samples = [
@@ -66,9 +91,13 @@ class Clicks(unittest.TestCase):
         self.moves = []
         self.now = time.monotonic()
         self.tracker = GestureTracker()
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.settings = QSettings(str(Path(directory.name) / "air.ini"), QSettings.Format.IniFormat)
         displays = Desktop(tuple(Monitor(b, b) for b in ((-1920, 0, 0, 1080), (0, 0, 1920, 1080))))
         for p in (
             patch.object(GestureCamera, "start"),
+            patch("core.air_panel.QSettings", return_value=self.settings, Status=QSettings.Status),
             patch.object(Desktop, "read", return_value=displays),
             patch("core.desktop_screen.desktop_unlocked", return_value=True),
             patch("win32api.SetCursorPos", side_effect=self.moves.append),
@@ -104,6 +133,69 @@ class Clicks(unittest.TestCase):
         self.step(0.41, 0.8)
         self.assertEqual(self.output, [True, False, True, False])
         self.assertEqual(self.panel.click_count, 2)
+
+    def test_training_and_calibration_never_move_desktop(self):
+        panel = self.panel.panel
+        panel.set_mode("air_calibrate")
+        self.assertFalse(panel.practice.isEnabled())
+        for stage, gap in enumerate((0.9, 0.32, 0.87)):
+            for frame in range(10):
+                self.step(stage * 0.8 + frame * 0.08, gap)
+        self.assertIsNone(panel.calibration)
+        self.assertTrue(panel.practice.isChecked() and panel.practice.isEnabled())
+        self.assertEqual(int(self.settings.value(panel.key)), 51)
+        self.assertEqual(self.panel.worker.air_threshold, 0.51)
+        self.step(2.4, 0.9)
+        self.step(2.5, 0.47)
+        self.step(2.6, 0.86)
+        self.step(2.8, 0.9)
+        self.step(2.9, 0.32)
+        self.step(3.3, 0.34)
+        self.assertTrue(panel.map.held)
+        self.assertLess(panel.map.point[0], 0)
+        self.step(3.4, 0.32, x=0.57)
+        self.step(3.5, 0.32, x=0.72)
+        self.assertGreater(panel.map.point[0], 0)
+        self.step(3.6, 0.9, x=0.72)
+        self.step(3.7, 0.9, x=0.72)
+        self.assertFalse(panel.map.held)
+        self.assertEqual(panel.count, 2)
+        for t, y in ((3.71, 0.4), (3.75, 0.6)):
+            hands = [hand(0.2, x=x, y=y) for x in (0.3, 0.7)]
+            self.panel._move(self.tracker.air_input(hands, 0.51, 4 / 3, self.now + t))
+        self.assertFalse(self.moves or self.output)
+        sys.modules["pyautogui"].scroll.assert_not_called()
+        sys.modules["pyautogui"].press.assert_not_called()
+        panel.practice.click()
+        self.step(3.8, 0.9, x=0.72)
+        self.step(3.9, 0.42, x=0.72)
+        self.step(4.3, 0.42, x=0.72)
+        self.assertEqual(self.output, [True])
+        panel.set_mode("air_practice")
+        self.assertEqual(self.output, [True, False])
+
+    def test_training_discard_incomplete_or_unstable_poses(self):
+        panel = self.panel.panel
+        panel.set_mode("air_calibrate")
+        for frame in range(8):
+            self.step(frame * 0.08, 0.93)
+        self.step(0.64)
+        self.assertEqual(panel.meter.value(), 0)
+        for frame in range(16):
+            self.step(0.72 + frame * 0.08, 0.94 if frame % 2 else 0.61)
+        self.assertFalse(panel.calibration.poses)
+        panel.calibrate.click()
+        self.assertIsNone(panel.calibration)
+        self.assertTrue(panel.practice.isChecked())
+        self.assertFalse(self.settings.contains(panel.key))
+        self.assertFalse(self.moves or self.output)
+
+    def test_saved_sensitivity_is_camera_specific(self):
+        self.panel.panel.slider.setValue(58)
+        for camera, expected in ((0, 0.58), (1, 0.40)):
+            another = GesturePointer(screens()[0], camera, all_displays=True)
+            self.addCleanup(another.close)
+            self.assertEqual(another.worker.air_threshold, expected)
 
     def test_hold_and_drag_across_monitors(self):
         self.step(0, 0.9)

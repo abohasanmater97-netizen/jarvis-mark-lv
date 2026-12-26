@@ -206,6 +206,12 @@ def direct_phrase(text):
                              r"(?: on (?:(?:screen|monitor|display) (one|two|[1-9])|"
                              r"(?:both|all)(?: my)? (?:screens|monitors|displays)))?", lower):
         return "/air " + {"one": "1", "two": "2"}.get(match[1], match[1] or "mouse")
+    if lower in {"calibrate air mouse", "calibrate the air mouse", "calibrate my air mouse",
+                 "calibrate hand controls", "عاير ماوس الهواء", "عاير التحكم باليد"}:
+        return "/air calibrate"
+    if lower in {"practice air mouse", "test air mouse", "test the air mouse", "test hand controls",
+                 "جرب التحكم باليد"}:
+        return "/air practice"
     if lower in {"control both screens with my hands", "control both monitors with my hands",
                  "شغل التحكم باليد على الشاشتين", "تحكم بالشاشتين بإيدي"}:
         return "/air mouse"
@@ -540,7 +546,7 @@ class TextAssistant:
             return ("Commands: /globe [place], /open <app>, /brief, "
                     "/chrome [profile], /site <page> [query] [in profile <name>], /radio [wifi|bluetooth] [on|off], "
                     "/media [status|play|pause|next|previous|stop], "
-                    "/widget show my habits, /air mouse, /air stop, /upgrade <improvement|status|review|publish|retry|install>, "
+                    "/widget show my habits, /upgrade <improvement|status|review|publish|retry|install>, "
                     "/briefing [topic|on|off|close|overview|media|sources|compare|refresh|save|next|previous|pause|resume|photo <number>|brief-hands-on|brief-hands-off], /listen, "
                     "/calls, /latest-call, /whatsapp-notes, /whatsapp-calls, /whatsapp-answer, /whatsapp-away, /whatsapp-stop, /call-test, "
                     "/phone-status, /away, /home, /notes, /calendar, /inbox, /school, /windows, /phone, "
@@ -555,7 +561,7 @@ class TextAssistant:
                     "/inventory [scan|save|list], /cad <JSON>, /schematic <esp32|PDF>, /clap [enable|disable], "
                     "/draft callback, /map <JSON>, /routine [name|JSON], /jobs, /job <id|JSON>, /projects, "
                     "/profile, /schedule-ai <JSON>, /move-window <JSON>, "
-                    "/devices, /hud [display|camera|close], /air [mouse|all|display number|touchpad|stop], /galaxy, /predict, "
+                    "/devices, /hud [display|camera|close], /air [mouse|all|display number|practice|calibrate|touchpad|stop], /galaxy, /predict, "
                     "/pair-phone, /phone-link, /playstation, /mail-cleanup [daily HH:MM|off], /inspect-app <name>, "
                     "/android [list|pair|name|status|mirror|apps|look|open|key|tap|swipe|type], "
                     "/duplicates <folder>, /recall [topic], /learning-profile [preference], /simulate <project>, /code <request>, /decide <question>, "
@@ -684,8 +690,15 @@ class TextAssistant:
         if command == "/clap" and value.startswith("workspace "):
             return self.registry.run("clap_wake", {"action": "workspace", "workspace": value[10:].strip()},
                                      {"player": self.player})
-        if command == "/air" and value.isdecimal():
-            return self.registry.run("device_hub", {"action": "air_mouse", "display": int(value)}, {"player": self.player})
+        if command == "/air":
+            value = value.casefold()
+            if value.isdecimal():
+                return self.registry.run("device_hub", {"action": "air_mouse", "display": int(value)}, {"player": self.player})
+            modes = {"touchpad": "touchpad", "stop": "air_stop", "practice": "air_practice",
+                     "calibrate": "air_calibrate", "mouse": "air_mouse", "all": "air_mouse", "": "air_mouse"}
+            if value not in modes:
+                return "Try /air calibrate, /air practice, /air mouse, /air touchpad or /air stop."
+            return self.registry.run("device_hub", {"action": modes[value]}, {"player": self.player})
         direct = {
             "/jobs": ("project_job", {"action": "list"}),
             "/projects": ("project_job", {"action": "projects"}),
@@ -695,7 +708,6 @@ class TextAssistant:
             "/playstation": ("device_hub", {"action": "playstation"}),
             "/boot": ("device_hub", {"action": "boot"}),
             "/acoustics": ("device_hub", {"action": "acoustics"}),
-            "/air": ("device_hub", {"action": {"touchpad": "touchpad", "stop": "air_stop"}.get(value, "air_mouse")}),
             "/hud": ("device_hub", {"action": {"camera": "ar_hud", "close": "hud_close"}.get(value, "hud"),
                                     "display": int(value) if value.isdecimal() else 1 if value == "camera" else 2}),
             "/health": ("assistant_health", {"action": value or "status"}),

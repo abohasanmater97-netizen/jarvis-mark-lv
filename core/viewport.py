@@ -29,6 +29,8 @@ class HandInput:
     swipe: tuple[int, int] = (0, 0)
     volume_y: float | None = None
     pinch_gap: float | None = None
+    folded: bool = False
+    pinch_hint: str = ""
     captured_at: float = 0.
 
 
@@ -147,9 +149,15 @@ class GestureTracker:
             return HandInput(captured_at=now)
         tip = self.pointer_filter.update((marks[8].x, marks[8].y), now)
         self.previous, self.contact = [], None
+        hint = ""
+        if not center:
+            if self.air_pinch.folded:
+                hint = "Straighten your index slightly"
+            elif not self.air_pinch.wide:
+                hint = "Separate thumb and index first"
         return HandInput(pointer=tip, pinches=(center,) if center else (),
                          volume_y=marks[9].y if not center and volume_pose(marks) else None,
-                         pinch_gap=gap, captured_at=now)
+                         pinch_gap=gap, folded=self.air_pinch.folded, pinch_hint=hint, captured_at=now)
 
     def update(self, hands, now=None):
         now = time.monotonic() if now is None else now
@@ -260,7 +268,7 @@ class GestureCamera(QThread):
                 tracker = GestureTracker(navigation=self.navigation_enabled, split_selection=self.split_selection)
                 last = None
                 misses = 0
-                while not self.stop_event.wait(0.035):
+                while not self.stop_event.wait(.005 if self.air_threshold is not None else .035):
                     ok, frame = cap.read()
                     if not ok:
                         misses += 1
@@ -270,8 +278,13 @@ class GestureCamera(QThread):
                         continue
                     misses = 0
                     aspect = frame.shape[1] / frame.shape[0]
-                    frame = cv2.resize(frame, (480, 360))
-                    self._raw = frame
+                    if self.air_threshold is not None:
+                        # Preserve fingertip geometry on widescreen webcams.
+                        width = min(640, frame.shape[1])
+                        frame = cv2.resize(frame, (width, max(1, round(width/aspect))))
+                    else:
+                        frame = cv2.resize(frame, (480, 360))
+                        self._raw = frame
                     pixels = cv2.cvtColor(cv2.flip(frame, 1), cv2.COLOR_BGR2RGB)
                     image = mp.Image(image_format=mp.ImageFormat.SRGB, data=pixels)
                     result = detector.detect_for_video(image, time.monotonic_ns() // 1_000_000)
@@ -282,8 +295,9 @@ class GestureCamera(QThread):
                     if self.preview_enabled:
                         for hand in result.hand_landmarks:
                             for point in hand:
-                                cv2.circle(pixels, (round(point.x * 480), round(point.y * 360)), 3, (112, 255, 203), -1)
-                        self.preview.emit(QImage(pixels.data, 480, 360, pixels.strides[0],
+                                cv2.circle(pixels, (round(point.x * pixels.shape[1]), round(point.y * pixels.shape[0])),
+                                           3, (112, 255, 203), -1)
+                        self.preview.emit(QImage(pixels.data, pixels.shape[1], pixels.shape[0], pixels.strides[0],
                                                 QImage.Format.Format_RGB888).copy())
                     if (self.continuous or movement != last or movement.rotate != (0, 0)
                             or movement.pan != (0, 0) or movement.zoom != 1):

@@ -28,7 +28,11 @@ Maintained by [@abohasanmater97-netizen](https://github.com/abohasanmater97-neti
 
 ## Hands-free Windows
 
-Say **“Start air mouse”**. Air Mouse spans the extended Windows desktop, following the display arrangement in Windows Settings. The status window shows the number of active displays. Point with your index finger. On two equal side-by-side screens, each half of the camera's tracking area controls its corresponding screen.
+**First use** — Say **“Jarvis, calibrate air mouse”** or enter `/air calibrate`. Show one hand. Spread your thumb and index finger, touch the tips, then separate them again. Hold each pose until the bar fills. JARVIS saves a sensitivity number locally for this camera.
+
+**Practice** — After calibration, or with `/air practice`, try a quick pinch and release. The counter records each completed gesture. Hold until the dot turns gold, move your palm across the display map, then open to drop. During practice and calibration your gestures stay in the panel.
+
+Choose **Go live** or say **“Start air mouse”**. Air Mouse spans the extended Windows desktop, following the display arrangement in Windows Settings. The map shows the active displays without capturing their contents. Point with your index finger. On two equal side-by-side screens, each half of the camera's tracking area controls its corresponding screen.
 
 **Test the mouse first.** Leave “Grab windows from anywhere” unchecked. Point at **Test click or hold here** with your thumb away from your index finger. Touch the two fingertips, then separate them. The button counts clicks it actually receives. Hold the pinch for about a third of a second to see “Button down”. Move the sensitivity slider right if a pinch is hard to register, or left if you get accidental clicks.
 
