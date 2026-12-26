@@ -5,6 +5,7 @@ import re
 from urllib.parse import urlsplit
 
 from actions.media_control import COMMANDS as MEDIA_COMMANDS
+from actions.dashboard_widget import widget_request
 from actions.self_upgrade import command_args as upgrade_args, upgrade_command
 from actions.visual_briefing import BRIEFING_CONTROLS, briefing_control
 from actions.windows_radio import radio_command
@@ -24,7 +25,7 @@ TOOLS = {
     "cad_workshop", "bench_inventory", "message_draft", "schematic", "clap_wake",
     "routine", "action_activity", "screen_watch", "project_job", "device_hub", "intelligence", "live_traffic",
     "assistant_health", "visual_briefing", "android_phone", "browser_shortcut", "windows_radio", "media_control",
-    "self_upgrade",
+    "self_upgrade", "dashboard_widget",
 }
 
 SYSTEM = (
@@ -44,6 +45,7 @@ SYSTEM = (
 )
 
 INTENTS = {
+    "dashboard_widget": r"\b(habit|tracker|widget|cameras under|instagram insights)\b|عاداتي",
     "self_upgrade": r"\b(upgrade yourself|upgrade jarvis|your own code|publish the upgrade)\b|طور نفسك|انشر التحديث",
     "media_control": r"\b(song|track|music|playback|playing)\b|موسيقى|أغنية",
     "browser_shortcut": r"\b(chrome profile|instagram|facebook|messenger|amazon|github|marketplace)\b|انستغرام|أمازون|حساب كروم",
@@ -198,6 +200,19 @@ def direct_phrase(text):
     request = text.strip().rstrip(".!?؟").strip()
     request = re.sub(r"^(?:jarvis|(?:يا )?جارفيس)[، ,]+", "", request, flags=re.IGNORECASE)
     lower = request.casefold()
+    if widget_request(request):
+        return "/widget " + request
+    if match := re.fullmatch(r"(?:start|enable|turn on) (?:the )?(?:air mouse|hand control)"
+                             r"(?: on (?:screen|monitor|display) (one|two|[1-9]))?", lower):
+        return "/air " + {"one": "1", "two": "2"}.get(match[1], match[1] or "mouse")
+    if lower in {"stop hand control", "disable air mouse", "turn off air mouse", "أوقف التحكم باليد"}:
+        return "/air stop"
+    if lower in {"شغل التحكم باليد", "شغل ماوس الهواء"}:
+        return "/air mouse"
+    if match := re.fullmatch(r"(?:unfold|zoom (?:in )?on (?:the )?map (?:of|to)) (.{1,80})", request, re.I):
+        return "/globe " + match[1]
+    if re.fullmatch(r"(?:build|create|make|add)(?: me)? (?:a |an )?.{2,90} widget", request, re.I):
+        return "/upgrade " + request
     if hearing := speech_input.command(request):
         return hearing
     if lower in ("preview your voice", "test your voice", "voice preview", "جرب صوتك"):
@@ -481,6 +496,11 @@ class TextAssistant:
         value = value.strip()
         if command == "/hearing":
             return speech_input.configure(value)
+        if command == "/widget":
+            args = widget_request(value)
+            if not args:
+                return "Try 'show my habits' or 'compare cameras under $1000'."
+            return self.registry.run("dashboard_widget", args, {"player": self.player})
         if command == "/upgrade":
             return self.registry.run("self_upgrade", upgrade_args(value), {"player": self.player})
         if command == "/radio":
@@ -516,7 +536,7 @@ class TextAssistant:
             return ("Commands: /globe [place], /open <app>, /brief, "
                     "/chrome [profile], /site <page> [query] [in profile <name>], /radio [wifi|bluetooth] [on|off], "
                     "/media [status|play|pause|next|previous|stop], "
-                    "/upgrade <improvement|status|review|publish|retry|install>, "
+                    "/widget show my habits, /air mouse, /air stop, /upgrade <improvement|status|review|publish|retry|install>, "
                     "/briefing [topic|on|off|close|overview|media|sources|compare|refresh|save|next|previous|pause|resume|photo <number>|brief-hands-on|brief-hands-off], /listen, "
                     "/calls, /latest-call, /whatsapp-notes, /whatsapp-calls, /whatsapp-answer, /whatsapp-away, /whatsapp-stop, /call-test, "
                     "/phone-status, /away, /home, /notes, /calendar, /inbox, /school, /windows, /phone, "
@@ -660,6 +680,8 @@ class TextAssistant:
         if command == "/clap" and value.startswith("workspace "):
             return self.registry.run("clap_wake", {"action": "workspace", "workspace": value[10:].strip()},
                                      {"player": self.player})
+        if command == "/air" and value.isdecimal():
+            return self.registry.run("device_hub", {"action": "air_mouse", "display": int(value)}, {"player": self.player})
         direct = {
             "/jobs": ("project_job", {"action": "list"}),
             "/projects": ("project_job", {"action": "projects"}),
@@ -740,7 +762,7 @@ class TextAssistant:
         command = direct_phrase(text) or text
         result = self._reply(command, spoken=spoken)
         if (command.partition(" ")[0] not in {"/reset", "/profile", "/recall", "/job", "/jobs", "/send",
-                                             "/schedule-ai", "/learning-profile", "/upgrade", "/hearing"} and result
+                                             "/schedule-ai", "/learning-profile", "/upgrade", "/widget", "/hearing"} and result
                 and not personal_memory.sensitive(text) and not personal_memory.sensitive(result)):
             try:
                 conversation_recall.save(text, result)

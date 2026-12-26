@@ -27,6 +27,27 @@ class HandInput:
     pinches: tuple[tuple[float, float], ...] = ()
     hold: bool = False
     swipe: tuple[int, int] = (0, 0)
+    volume_y: float | None = None
+
+
+def _open_palm(marks):
+    wrist = marks[0]
+
+    def distance(i):
+        return math.hypot(marks[i].x - wrist.x, marks[i].y - wrist.y)
+
+    return all(distance(i) > 1.12 * distance(i-2) for i in (8, 12, 16, 20))
+
+
+def volume_pose(marks):
+    """Index and little finger extended, middle and ring folded."""
+    wrist = marks[0]
+
+    def reach(i):
+        return math.hypot(marks[i].x - wrist.x, marks[i].y - wrist.y)
+
+    return (all(reach(i) > 1.15 * reach(i-2) for i in (8, 20))
+            and all(reach(i) < reach(i-2) for i in (12, 16)))
 
 
 class _HandPointerFilter:
@@ -63,7 +84,7 @@ class _HandPointerFilter:
 
 
 class GestureTracker:
-    def __init__(self, *, navigation=False):
+    def __init__(self, *, navigation=False, split_selection=False):
         self.previous = []
         self.contact = None
         self.started = 0.0
@@ -72,6 +93,9 @@ class GestureTracker:
         self.held = False
         self.pointer_filter = _HandPointerFilter()
         self.navigation = navigation
+        self.split_selection = split_selection
+        self.split_started = None
+        self.split_latched = False
         self._palm_start = None
         self._swiped = False
 
@@ -81,9 +105,7 @@ class GestureTracker:
             self._swiped = False
             return (0, 0)
         marks = hands[0]
-        wrist = marks[0]
-        distance = lambda point: math.hypot(point.x - wrist.x, point.y - wrist.y)
-        if not all(distance(marks[tip]) > 1.12 * distance(marks[tip - 2]) for tip in (8, 12, 16, 20)):
+        if not _open_palm(marks):
             self._palm_start = None
             self._swiped = False
             return (0, 0)
@@ -109,12 +131,33 @@ class GestureTracker:
         now = time.monotonic() if now is None else now
         pinches = []
         pointer = None
+        aiming = []
         for marks in hands:
             wrist, thumb, index, middle = (marks[i] for i in (0, 4, 8, 9))
             palm = math.hypot(wrist.x - middle.x, wrist.y - middle.y)
             pointer = index.x, index.y
             if palm > 0 and math.hypot(thumb.x - index.x, thumb.y - index.y) < 0.33 * palm:
                 pinches.append(((thumb.x + index.x) / 2, (thumb.y + index.y) / 2))
+            elif self.split_selection and palm > 0 and _open_palm(marks):
+                aiming.append(pointer)
+        # Widget-only: the open hand aims, the opposite pinch selects once.
+        # Keep both hands independent of detector ordering and 3D controls.
+        if self.split_selection:
+            if not pinches:
+                self.split_latched = False
+            if len(hands) == 2 and len(aiming) == 1:
+                self.previous, self.contact, self._palm_start = [], None, None
+                if not pinches:
+                    self.split_started = None
+                elif self.split_started is None:
+                    self.split_started = now
+                select = (not self.split_latched and self.split_started is not None
+                          and now - self.split_started >= .12)
+                self.split_latched |= select
+                return HandInput(pointer=self.pointer_filter.update(aiming[0], now), select=select)
+            self.split_started = None
+            if self.split_latched:
+                return HandInput()
         previous, self.previous = self.previous, pinches
         swipe = self._palm_swipe(hands, pinches, now) if self.navigation else (0, 0)
         if len(hands) != 1:
@@ -148,7 +191,8 @@ class GestureTracker:
         self.contact = None
         if pointer and not pinches and selection and not self.moved and 0.06 < now - self.started < 0.65:
             return HandInput(pointer=selection, select=True)
-        return HandInput(pointer=pointer, swipe=swipe)
+        volume = hands[0][9].y if pointer and volume_pose(hands[0]) else None
+        return HandInput(pointer=pointer, swipe=swipe, volume_y=volume)
 
 
 class GestureCamera(QThread):
@@ -162,6 +206,8 @@ class GestureCamera(QThread):
         self.camera_index = camera_index
         self.preview_enabled = False
         self.navigation_enabled = False
+        self.split_selection = False
+        self.continuous = False
         self._raw = None
 
     def frame(self):
@@ -186,7 +232,7 @@ class GestureCamera(QThread):
                 return
             with vision.HandLandmarker.create_from_options(options) as detector:
                 self.status.emit(CAMERA_CONTROLS)
-                tracker = GestureTracker(navigation=self.navigation_enabled)
+                tracker = GestureTracker(navigation=self.navigation_enabled, split_selection=self.split_selection)
                 last = None
                 misses = 0
                 while not self.stop_event.wait(0.035):
@@ -210,7 +256,8 @@ class GestureCamera(QThread):
                                 cv2.circle(pixels, (round(point.x * 480), round(point.y * 360)), 3, (112, 255, 203), -1)
                         self.preview.emit(QImage(pixels.data, 480, 360, pixels.strides[0],
                                                 QImage.Format.Format_RGB888).copy())
-                    if movement != last or movement.rotate != (0, 0) or movement.pan != (0, 0) or movement.zoom != 1:
+                    if (self.continuous or movement != last or movement.rotate != (0, 0)
+                            or movement.pan != (0, 0) or movement.zoom != 1):
                         self.movement.emit(movement)
                     last = movement
         except Exception as exc:

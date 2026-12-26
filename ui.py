@@ -2974,6 +2974,7 @@ class MainWindow(QMainWindow):
     _local_mic_sig  = pyqtSignal(bool)
     _screen_watch_sig = pyqtSignal(str)
     _desktop_tool_sig = pyqtSignal(str, int)
+    _widget_sig = pyqtSignal(object, object)
     _presence_sig = pyqtSignal(str)
     _visual_brief_sig = pyqtSignal(object)
     _visual_brief_close_sig = pyqtSignal()
@@ -3037,6 +3038,7 @@ class MainWindow(QMainWindow):
         self._air_control = None
         self._projected_hud = None
         self._brief_panel = None
+        self._widget_panel = None
         self._brief_previous_reference = None
         self._visual_briefs = None
         self.on_voice_change   = None   # callable: () -> None — rebuild session with new voice
@@ -3310,6 +3312,7 @@ class MainWindow(QMainWindow):
         self._screen_watch_sig.connect(self._show_screen_watch_state)
         self.screen_border = ScreenBorder(self)
         self._desktop_tool_sig.connect(self._desktop_tool)
+        self._widget_sig.connect(self._widget_request)
         self._presence_sig.connect(self._update_presence)
         self._visual_brief_sig.connect(self._open_visual_brief)
         self._visual_brief_close_sig.connect(self._close_visual_brief)
@@ -3407,6 +3410,36 @@ class MainWindow(QMainWindow):
         self._video_title.setText(title[:76])
         self._visual_stack.setCurrentWidget(panel)
         self._hud_cam_stack.setCurrentWidget(self._video_cont)
+
+    def _widget_request(self, args, reply):
+        if not reply.set_running_or_notify_cancel():
+            return
+        try:
+            if args.get("action") == "close":
+                if self._widget_panel and self._widget_panel.isVisible():
+                    self._close_model()
+                    result = "Closed the widget."
+                else:
+                    result = "No widget is open."
+            else:
+                if self._widget_panel is None:
+                    from core.widget_panel import WidgetPanel
+                    self._widget_panel = WidgetPanel(self._visual_stack, self._gesture_camera_ready,
+                                                     int(_read_full_config().get("camera_index", 0)))
+                    self._visual_stack.addWidget(self._widget_panel)
+                if args.get("action") == "select" and not self._widget_panel.isVisible():
+                    result = "Open a camera comparison first."
+                else:
+                    result = self._widget_panel.control(args)
+                if args.get("action") not in ("select", "hands-on", "hands-off"):
+                    self._visual_briefs.invalidate()
+                    self._show_model(self._widget_panel, "DASHBOARD   /   " + self._widget_panel.kind.upper())
+                    self._present_dashboard()
+        except ValueError as exc:
+            result = str(exc)
+        except Exception as exc:
+            result = f"Could not open the widget ({type(exc).__name__})."
+        reply.set_result(result)
 
     def _open_visual_brief(self, brief):
         if self._visual_briefs is None or brief.number != self._visual_briefs.revision:
@@ -3594,7 +3627,7 @@ class MainWindow(QMainWindow):
         return (not (self._cam_thread and self._cam_thread.is_alive())
                 and not (self._air_control and self._air_control.worker.isRunning())
                 and not any(other and other is not panel and other.worker and other.worker.isRunning()
-                            for other in (self._globe, self._scene, self._brief_panel)))
+                            for other in (self._globe, self._scene, self._brief_panel, self._widget_panel)))
 
     def _desktop_tool(self, action, display):
         from core.hud_tools import BootStatus, DeskFeed, GesturePointer, projection, screens
@@ -3663,7 +3696,7 @@ class MainWindow(QMainWindow):
             self._air_control.close()
         if self._projected_hud:
             self._projected_hud.close()
-        for viewport in (self._globe, self._scene):
+        for viewport in (self._globe, self._scene, self._widget_panel):
             if viewport:
                 viewport.shutdown()
         self.stop_camera_stream()
@@ -3692,7 +3725,8 @@ class MainWindow(QMainWindow):
                 brief.stop_photo_camera()
                 QTimer.singleShot(125, lambda: self._cam_stream_sig.emit(True))
                 return
-            if any(view and view.worker and view.worker.isRunning() for view in (self._globe, self._scene)):
+            if any(view and view.worker and view.worker.isRunning()
+                   for view in (self._globe, self._scene, self._widget_panel)):
                 self._close_model()
                 QTimer.singleShot(125, lambda: self._cam_stream_sig.emit(True))
                 return
@@ -6319,6 +6353,18 @@ class JarvisUI:
 
     def open_dashboard(self):
         self._win._show_dashboard_sig.emit()
+
+    def show_widget(self, parameters):
+        reply = Future()
+        if QThread.currentThread() == self._win.thread():
+            self._win._widget_request(parameters, reply)
+        else:
+            self._win._widget_sig.emit(parameters, reply)
+        try:
+            return reply.result(timeout=4)
+        except TimeoutError:
+            reply.cancel()
+            return "The widget did not respond in time."
 
     def control_visual_briefing(self, action, photo=1):
         reply = Future()

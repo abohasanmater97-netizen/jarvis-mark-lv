@@ -19,10 +19,37 @@ Maintained by [@abohasanmater97-netizen](https://github.com/abohasanmater97-neti
 | **Situation Briefing** | Ask “What causes the northern lights?” to see answer highlights, sources, images, and media when available. |
 | **Interactive 3D** | Say “Create a 3D model of a desk lamp with a curved stem” to build a custom model. Try `/3d human-hand`, `/3d cpu`, or `/globe London` for ready-made views. |
 | **Camera gestures** | Say “Enable briefing hand controls.” Swipe between briefs, point and pinch to open a photo, or use both hands to zoom. |
+| **Windows Air Mouse** | “Start air mouse” or “Start air mouse on display two.” Point, tap, scroll, grab a window or change volume. Stop with Ctrl+Alt+F10. |
+| **Dashboard widgets** | “Build me a daily habit tracker for gym, reading and coding.” Try “Check habit two” and “Show my habits.” |
 | **Screen and document help** | Ask JARVIS to look at your displays or index a local document for later questions. |
 | **Phone controls** | Pair the phone dashboard to command the PC, or name an authorized Android device and say “Mirror my old phone.” |
 | **Personal memory** | Say “Remember that I learn best with diagrams” or “What do you remember about me?” Review and correct saved details in English or Arabic. |
 | **Tasks and reminders** | Say “Remember to revise physics”, then “Remind me about that tomorrow at 6 pm”. Ask “What did I ask you to do yesterday?” to check saved work and its status. |
+
+## Hands-free Windows
+
+Start with a restored app window and the laptop webcam facing your hand. Say **“Start air mouse”**. Point with your index finger until the cursor is on the target. A small status window shows what JARVIS detected. The selected display uses a mirrored view. One display is active at a time.
+
+| Gesture | Result |
+| --- | --- |
+| Tap thumb to index and release quickly | Click at the pointer |
+| Hold a pinch for about 0.4 seconds over a normal window | Grab it, move your hand, then release to drop |
+| Add a second pinch after grabbing | Spread or bring hands together to resize a resizable window. Release both to finish. |
+| Pull a grabbed window down until “Release to minimize” appears | Release to minimize. Restore it from the taskbar. |
+| Pinch both hands together before grabbing and move vertically | Scroll |
+| Extend index and little finger, fold middle and ring, then raise or lower your hand | Adjust Windows volume in small steps |
+
+Use **“Stop air mouse”**, the stop button, or **Ctrl+Alt+F10** to release the camera. Air Mouse runs on the unlocked desktop. Window gestures skip maximized windows, Windows shell surfaces and tool windows. They do not close programs or provide a full keyboard.
+
+## Voice-built widgets
+
+- **Track habits** with “Build a tracker called Study with maths, reading and coding.” Say “Check habit two”, “Uncheck habit two” or tap a row. Reopen it with “Show tracker called Study”. Checkmarks belong to the local calendar day. The last seven days appear alongside the list. Records stay under the Windows user's local application data in `MARK LV/widgets.db`.
+- **Compare camera listings** with “Show me three cameras under $1,000” or “Find cameras under £500”. Say “Show camera two” for details. This reads up to ten current shop search results and displays up to three qualifying listings by price. USD uses [Impulse Cameras](https://www.impulsecameras.com/) for mirrorless gear. GBP uses [Used Digital Cameras UK](https://www.useddigitalcamerasuk.co.uk/) for used gear. Check the linked listing for availability and total cost.
+- **Chart a local export** with “Show my Instagram analytics”. Choose a CSV with one row per date, Date first in YYYY-MM-DD format, then numeric columns. The chart covers the seven days ending at the last date in the file. This requires an export and does not sign into Instagram.
+- **Explore a location** with “Unfold Tokyo” to center the existing 3D globe. Enable its hand controls to rotate and zoom.
+- **Request another kind of widget** with “Build a focus timer widget”. This starts the reviewed Codex proposal workflow below. Only the built-in tracker, comparison and chart widgets open immediately.
+
+For control **inside a widget only**, stop Air Mouse first. Say “Enable widget hand controls” or click the button. Point and tap a pinch, or aim with one open hand's index finger and pinch the other. Swipe left or right to change camera cards and up or down to scroll. Say “Stop widget gestures” or “Close widget” to release the camera.
 
 ## Reviewed code upgrades
 

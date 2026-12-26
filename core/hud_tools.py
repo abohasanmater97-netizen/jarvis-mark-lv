@@ -10,6 +10,7 @@ from PyQt6.QtGui import QCursor, QPixmap
 from PyQt6.QtWidgets import QApplication, QLabel, QPushButton, QProgressBar, QVBoxLayout, QWidget
 
 from core.viewport import GestureCamera
+from core.air_windows import AirGestures
 
 
 def screens():
@@ -38,6 +39,9 @@ class GesturePointer(QWidget):
         self.setWindowTitle("JARVIS Air Mouse" if not relative else "JARVIS Virtual Touchpad")
         self.setStyleSheet("background:#06131a;color:#b5eee6")
         self.relative = relative
+        self.gestures = AirGestures()
+        self.last_frame = 0
+        self.mode = QLabel("Waiting for a hand")
         self.screen_target = screen
         self.previous = None
         self.last_click = 0.0
@@ -47,13 +51,16 @@ class GesturePointer(QWidget):
         self.text = QLabel("Starting camera…")
         self.text.setWordWrap(True)
         layout.addWidget(self.text)
+        self.mode.setStyleSheet("color:#5ceec4;font-weight:600")
+        layout.addWidget(self.mode)
         stop = QPushButton("Stop camera control")
         stop.clicked.connect(self.close)
         layout.addWidget(stop)
-        self.resize(295, 125)
+        self.resize(295, 175)
         area = screen.availableGeometry()
         self.move(area.right() - 310, area.top() + 20)
         self.worker = GestureCamera(camera_id, self)
+        self.worker.continuous = True
         self.worker.movement.connect(self._move)
         self.worker.status.connect(self._status)
         self.watchdog = QTimer(self)
@@ -63,8 +70,10 @@ class GesturePointer(QWidget):
 
     def _status(self, status):
         if "Pinch and drag" in status:
-            status = ("Point to move. Tap thumb and index to click. Two pinches scroll. "
-                      "Ctrl+Alt+F10 stops camera control.")
+            status = ("Point to move · Tap pinch to click · Two pinches scroll. "
+                      + ("" if self.relative else "Hold pinch to grab a restored window. Add a second pinch to resize. "
+                         "Pull down to minimize. Index + little finger for volume. ")
+                      + "Ctrl+Alt+F10 stops camera control.")
         self.text.setText(status)
 
     def _check_stop(self):
@@ -84,10 +93,39 @@ class GesturePointer(QWidget):
 
         if not desktop_unlocked():
             self.previous = None
+            self.gestures.reset()
             return
         import pyautogui
 
         try:
+            now = time.monotonic()
+            if now - self.last_frame > .5:
+                self.gestures.reset()
+                self.previous = None
+            self.last_frame = now
+            if not self.relative and sys.platform == "win32":
+                import pywintypes
+                pyautogui.failSafeCheck()
+                try:
+                    action, value = self.gestures.update(event, now)
+                except (pywintypes.error, RuntimeError):
+                    self.gestures.reset()
+                    self.gestures.blocked = True
+                    action, value = "unavailable", None
+                self.mode.setText({
+                    "idle": "Ready", "pointer": "Pointing", "scroll": "Scroll",
+                    "pinch": "Tap or hold to grab", "move": "Grabbed · release to drop",
+                    "dismiss": "Release to minimize", "unavailable": "Use a restored app window",
+                    "volume": "Volume · raise or lower your hand",
+                    "resize": f"Resize · {round((value or 1)*100)}%",
+                }[action])
+                if action == "volume" and value:
+                    pyautogui.press("volumeup" if value > 0 else "volumedown", _pause=False)
+                if action not in {"pointer", "scroll"}:
+                    self.scroll_delta = 0.0
+                    return
+            else:
+                self.mode.setText("Touchpad" if event.pointer else "Ready")
             if event.pointer is not None:
                 pos = QCursor.pos()
                 area = self.screen_target.geometry()
@@ -95,7 +133,10 @@ class GesturePointer(QWidget):
                                         area.getRect(), self.relative)
                 # Keep ordinary PyAutoGUI failsafe corners available to a physical mouse.
                 pyautogui.failSafeCheck()
-                QCursor.setPos(x, y)
+                if not event.select or self.relative or self.previous is None:
+                    # Never park on a fail-safe corner from a camera gesture.
+                    QCursor.setPos(max(area.left()+1, min(area.right()-1, x)),
+                                   max(area.top()+1, min(area.bottom()-1, y)))
             self.previous = event.pointer
             if event.select and time.monotonic() - self.last_click > .42:
                 pyautogui.click(_pause=False)
