@@ -9,7 +9,7 @@ from ctypes.wintypes import RECT
 from threading import Event, Lock, Thread
 from uuid import uuid4
 
-from core import telephone, whatsapp_audio, whatsapp_calls
+from core import call_dialogue, telephone, whatsapp_audio, whatsapp_calls
 
 
 VOICE_WINDOW = "Voice call"
@@ -208,7 +208,7 @@ def _response(question, transcript):
     return "callback"
 
 
-def _take_message(handle, pid, output, prompts, notify, render_device=None, recognize=None):
+def _take_message(handle, pid, output, prompts, notify, render_device=None, recognize=None, dialogue=None):
     ident = f"whatsapp-{uuid4().hex}"
     caller = "WhatsApp voice call"
     telephone.record_answered_call(ident, caller)
@@ -227,10 +227,9 @@ def _take_message(handle, pid, output, prompts, notify, render_device=None, reco
     turns, retry = 0, False
     heard_audio = False
     diagnostics = {}
-    for _ in range(6):
-        if not continuing():
-            break
-        samples = prompts["retry" if retry else question]
+    next_audio = prompts["welcome"]
+    while continuing():
+        samples = prompts["retry"] if retry else next_audio
         reply, recording = "", None
         try:
             recording = whatsapp_audio.listen(
@@ -246,16 +245,33 @@ def _take_message(handle, pid, output, prompts, notify, render_device=None, reco
             if notify:
                 notify(problem)
         if not reply:
-            if retry or (turns and recording is None and question not in ("message", "who")):
+            if retry or (dialogue is None and turns and recording is None and question not in ("message", "who")):
                 break
             retry = True
             continue
         turns += 1
         telephone.keep_note(ident, caller, turns, reply)
         retry = False
+        if not continuing():
+            break
+        if dialogue is not None:
+            if call_dialogue.finished(reply):
+                question = "bye"
+                break
+            try:
+                response = dialogue.reply(reply)
+                if not continuing():
+                    break
+                next_audio = recognize.render(response)
+                continue
+            except Exception as exc:
+                if notify:
+                    notify(f"Call conversation unavailable ({type(exc).__name__}). Continuing in message mode.")
+                dialogue = None
         question = _response(question, reply)
         if question in ("done", "bye"):
             break
+        next_audio = prompts[question]
     if not turns:
         outcome = problem or ("Caller audio was captured, but no clear words were decoded."
                               if heard_audio else "The call was answered. No caller speech was captured.")
@@ -294,8 +310,10 @@ def _watch_calls(app_pid, output, prompts, minutes, notify, render_device):
                     try:
                         if notify:
                             notify(_status)
-                        with whatsapp_audio.call_recognizer() as recognize:
-                            _status = _take_message(handle, pid, output, prompts, notify, render_device, recognize)
+                        with (whatsapp_audio.call_recognizer() as recognize,
+                              call_dialogue.open_dialogue(PROMPTS["welcome"], notify) as dialogue):
+                            _status = _take_message(handle, pid, output, prompts, notify, render_device,
+                                                    recognize, dialogue)
                     except Exception as exc:
                         _status = f"WhatsApp could not finish saving this call ({type(exc).__name__})."
                     finally:
@@ -339,6 +357,8 @@ def _watch(app_pid, output, prompts, minutes, notify, ready, voice):
             _status = (f"WhatsApp is ready for one incoming voice call during the next {minutes} minutes."
                        if minutes is not None else "WhatsApp away mode is on. Say ‘I’m back’ to stop it.")
             _status += f" Voice: {voice}."
+            _status += (" Local conversation enabled." if all(path.is_file() for path in call_dialogue.files())
+                        else " Message mode only. Local call model missing.")
             ready.set()
             _watch_calls(app_pid, output, prompts, minutes, notify, render_device)
     except Exception as exc:

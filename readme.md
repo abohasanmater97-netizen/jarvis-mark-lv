@@ -59,6 +59,12 @@ For a new Windows installation, use `requirements-personal.txt`. Store model fil
 * **Classic** – [Alan medium](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_GB/alan/medium) and its JSON file provide a fallback when the studio model is absent.
 * **Kokoro** – Use `kokoro-v1.0.int8.onnx` and `voices-v1.0.bin` from the [Kokoro ONNX model release](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0).
 
+### WhatsApp conversations
+
+Use `/whatsapp-answer` for one incoming voice call or `/whatsapp-away` for repeated calls. JARVIS introduces itself as AI and tells the caller that it saves a transcript. A local language model generates replies from the current call, with no fixed turn count. The model cannot use desktop tools, personal memory or other calls. Say “I'm back” or enter `/whatsapp-stop` to stop answering. Check `/calls` for caller notes.
+
+For a new PC, put a Windows build of [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) with its DLLs and [Qwen2.5 1.5B Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) in `%LOCALAPPDATA%\MARK LV\llama`. The attendant looks for `llama-server.exe` and `qwen2.5-1.5b-instruct-q4_k_m.gguf`. If these are missing, it uses the existing message-taking prompts.
+
 ## Windows shortcuts
 
 These phrases run directly from text or local voice without an extra model call. For Windows media and radio access, install the optional packages in `requirements-personal.txt`.

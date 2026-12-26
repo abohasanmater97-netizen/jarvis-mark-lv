@@ -386,19 +386,37 @@ def call_recognizer():
         yield transcribe
         return
 
-    def recognize(recording):
-        if worker.poll() is not None:
-            return transcribe(recording)
-        payload = recording.astype("<f4").tobytes()
+    def exchange(kind, payload):
         timeout = Timer(25, worker.kill)
         timeout.start()
         try:
-            worker.stdin.write(struct.pack("<I", len(payload)) + payload)
+            worker.stdin.write(struct.pack("<cI", kind, len(payload)) + payload)
             worker.stdin.flush()
-            result = worker.stdout.readline()
+            header = worker.stdout.read(4)
+            if len(header) != 4:
+                raise RuntimeError("Call speech worker stopped.")
+            length, = struct.unpack("<I", header)
+            if not 0 <= length <= 4 * STEAM_RATE * 90:
+                raise ValueError("Invalid call audio length.")
+            result = worker.stdout.read(length)
+            if len(result) != length:
+                raise RuntimeError("Incomplete call speech result.")
+            return result
         finally:
             timeout.cancel()
-        return json.loads(result) if result else transcribe(recording)
+
+    def recognize(recording):
+        if worker.poll() is not None:
+            return transcribe(recording)
+        return exchange(b"R", recording.astype("<f4").tobytes()).decode("utf-8")
+
+    def render(text):
+        pcm = np.frombuffer(exchange(b"S", text.encode("utf-8")), dtype="<f4")
+        if not pcm.size or not np.isfinite(pcm).all():
+            raise ValueError("No voice output.")
+        return pcm
+
+    recognize.render = render
 
     with worker:
         try:
@@ -714,17 +732,35 @@ if __name__ == "__main__":
 
             model = str(load_api_keys().get("whisper_model") or "base")
             speech = WhisperSTT(model)
+            if sys.argv[1] == "conversation":
+                from core import speech_profiles
+
+                english = "jarvis" if speech_profiles.studio_ready() else "alan"
+                # Prepare the voice while the caller hears the cached introduction.
+                try:
+                    speech_profiles._piper_voice(english)
+                except (OSError, ImportError, RuntimeError):
+                    pass
             while True:
                 if sys.argv[1] == "conversation":
-                    header = sys.stdin.buffer.read(4)
-                    if len(header) != 4:
+                    header = sys.stdin.buffer.read(5)
+                    if len(header) != 5:
                         break
-                    length, = struct.unpack("<I", header)
-                    if length > 4 * 16000 * 90 or length % 4:
+                    kind, length = struct.unpack("<cI", header)
+                    if length > 4 * 16000 * 90 or kind not in (b"S", b"R"):
                         break
                     data = sys.stdin.buffer.read(length)
                     if len(data) != length:
                         break
+                    if kind == b"S":
+                        text = data.decode("utf-8")
+                        voice = english
+                        if speech_profiles.ARABIC.search(text) and speech_profiles._model_path("kareem").is_file():
+                            voice = "kareem"
+                        pcm = synthesize(speech_profiles.spoken_reply(text), STEAM_RATE, voice).astype("<f4").tobytes()
+                        output.write(struct.pack("<I", len(pcm)) + pcm)
+                        output.flush()
+                        continue
                 samples = np.frombuffer(data, dtype="<f4")
                 text = speech.transcribe(samples)
                 if not text and _has_phone_speech(samples):
@@ -732,6 +768,7 @@ if __name__ == "__main__":
                 if sys.argv[1] == "transcription":
                     result.write(text.encode("utf-8"))
                     break
-                output.write(json.dumps(text).encode() + b"\n")
+                encoded = text.encode("utf-8")
+                output.write(struct.pack("<I", len(encoded)) + encoded)
                 output.flush()
     sys.stdout.buffer.write(result.getvalue())
