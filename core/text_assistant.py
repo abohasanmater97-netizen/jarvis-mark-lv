@@ -77,7 +77,7 @@ INTENTS = {
     "routine": r"\b(routines?|study setup|electronics bench)\b|روتين",
     "action_activity": r"\b(recent activity|action history|which tools|what did you do)\b",
     "project_job": r"\b(overnight|job report|project job|morning report|approval|meeting|remind me|schedule|tomorrow|midnight|at \d|stay awake|my tasks)\b",
-    "device_hub": r"\b(projector|cast device|home assistant|air mouse|touchpad|lighting|acoustics|hud)\b",
+    "device_hub": r"\b(projector|cast device|home assistant|air mouse|whiteboard|touchpad|lighting|acoustics|hud)\b",
     "intelligence": r"\b(memory galaxy|predict|fact.check|synthesi[sz]e|uncertainty|hypothes[ie]s|index|parts list)\b",
     "live_traffic": r"\b(traffic|driving directions|congestion)\b",
     "assistant_health": r"\b(service health|repair|diagnostic|restart audio)\b",
@@ -200,6 +200,17 @@ def direct_phrase(text):
     request = text.strip().rstrip(".!?؟").strip()
     request = re.sub(r"^(?:jarvis|(?:يا )?جارفيس)[، ,]+", "", request, flags=re.IGNORECASE)
     lower = request.casefold()
+    if match := re.fullmatch(r"(?:(?:open|start|show|launch|close|stop) )?(?:the |my )?"
+                             r"(?:air mouse |air |camera )?white ?board(?: with air mouse)?"
+                             r"(?: on (?:screen|monitor|display) (one|two|[1-9]))?", lower):
+        if lower.startswith(("stop ", "close ")):
+            return "/air stop"
+        screen = {"one": "1", "two": "2"}.get(match[1], match[1])
+        return "/air board" + (" " + screen if screen else "")
+    if lower in {"draw in the air", "start air drawing", "افتح السبورة", "افتح اللوح", "افتح السبورة الهوائية"}:
+        return "/air board"
+    if lower in {"سكر السبورة", "أغلق السبورة"}:
+        return "/air stop"
     if widget_request(request):
         return "/widget " + request
     if match := re.fullmatch(r"(?:start|enable|turn on) (?:the )?(?:air mouse|hand control)"
@@ -561,7 +572,7 @@ class TextAssistant:
                     "/inventory [scan|save|list], /cad <JSON>, /schematic <esp32|PDF>, /clap [enable|disable], "
                     "/draft callback, /map <JSON>, /routine [name|JSON], /jobs, /job <id|JSON>, /projects, "
                     "/profile, /schedule-ai <JSON>, /move-window <JSON>, "
-                    "/devices, /hud [display|camera|close], /air [mouse|all|display number|practice|calibrate|touchpad|stop], /galaxy, /predict, "
+                    "/devices, /hud [display|camera|close], /air [board|mouse|all|display number|practice|calibrate|touchpad|stop], /galaxy, /predict, "
                     "/pair-phone, /phone-link, /playstation, /mail-cleanup [daily HH:MM|off], /inspect-app <name>, "
                     "/android [list|pair|name|status|mirror|apps|look|open|key|tap|swipe|type], "
                     "/duplicates <folder>, /recall [topic], /learning-profile [preference], /simulate <project>, /code <request>, /decide <question>, "
@@ -690,14 +701,19 @@ class TextAssistant:
         if command == "/clap" and value.startswith("workspace "):
             return self.registry.run("clap_wake", {"action": "workspace", "workspace": value[10:].strip()},
                                      {"player": self.player})
+        if command == "/whiteboard":
+            command, value = "/air", "board " + value
         if command == "/air":
-            value = value.casefold()
+            value = value.casefold().strip()
+            if match := re.fullmatch(r"(?:whiteboard|board)(?: ([1-9]))?", value):
+                return self.registry.run("device_hub", {"action": "air_board", "display": int(match[1] or 1)},
+                                         {"player": self.player})
             if value.isdecimal():
                 return self.registry.run("device_hub", {"action": "air_mouse", "display": int(value)}, {"player": self.player})
             modes = {"touchpad": "touchpad", "stop": "air_stop", "practice": "air_practice",
                      "calibrate": "air_calibrate", "mouse": "air_mouse", "all": "air_mouse", "": "air_mouse"}
             if value not in modes:
-                return "Try /air calibrate, /air practice, /air mouse, /air touchpad or /air stop."
+                return "Try /air board, /air calibrate, /air practice, /air mouse, /air touchpad or /air stop."
             return self.registry.run("device_hub", {"action": modes[value]}, {"player": self.player})
         direct = {
             "/jobs": ("project_job", {"action": "list"}),

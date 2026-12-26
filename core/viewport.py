@@ -32,6 +32,8 @@ class HandInput:
     folded: bool = False
     pinch_hint: str = ""
     captured_at: float = 0.
+    ink_tip: tuple[float, float] | None = None
+    camera_aspect: float = 4 / 3
 
 
 def _open_palm(marks):
@@ -155,7 +157,10 @@ class GestureTracker:
                 hint = "Straighten your index slightly"
             elif not self.air_pinch.wide:
                 hint = "Separate thumb and index first"
-        return HandInput(pointer=tip, pinches=(center,) if center else (),
+        ink_tip = None
+        if center and not self.air_pinch.open_count:
+            ink_tip = ((marks[4].x + marks[8].x) / 2, (marks[4].y + marks[8].y) / 2)
+        return HandInput(pointer=tip, pinches=(center,) if center else (), ink_tip=ink_tip, camera_aspect=aspect,
                          volume_y=marks[9].y if not center and volume_pose(marks) else None,
                          pinch_gap=gap, folded=self.air_pinch.folded, pinch_hint=hint, captured_at=now)
 

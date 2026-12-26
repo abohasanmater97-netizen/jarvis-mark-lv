@@ -42,6 +42,7 @@ class GesturePointer(QWidget):
         self.relative = relative
         self.native = sys.platform == "win32" and not relative
         self.press = MousePress()
+        self.board = None
         self.feedback_until = 0
         self.gestures = AirGestures()
         self.last_frame = 0
@@ -67,6 +68,7 @@ class GesturePointer(QWidget):
             self.click_count = 0
             layout.addWidget(self.panel)
             self.worker.finished.connect(self._cancel_input)
+            self.worker.preview.connect(self._board_preview)
             QApplication.instance().aboutToQuit.connect(self._cancel_input)
         else:
             for item in (self.scope, self.text, self.mode):
@@ -87,6 +89,42 @@ class GesturePointer(QWidget):
         self.watchdog.start(75)
         self.worker.start()
 
+    def open_board(self):
+        from core.air_board import AirBoard, Ink
+
+        if self.board is None:
+            self._cancel_input()
+            owner = self.parentWidget() or self
+            if getattr(owner, "_whiteboard_ink", None) is None:
+                owner._whiteboard_ink = Ink()
+            self.board = AirBoard(owner._whiteboard_ink, self.parentWidget())
+            self.board.closed.connect(self.close)
+            self.worker.preview_enabled = True
+            self.hide()
+        self.board.setScreen(self.screen_target)
+        self.board.setGeometry(self.screen_target.availableGeometry())
+        self.board.showMaximized()
+        self.board.raise_()
+        self.board.activateWindow()
+        if self.worker.isFinished():
+            self.board.camera_status = "Camera unavailable · use the mouse"
+
+    def _board_preview(self, image):
+        if self.board is not None and self.board.view == "Mirror" and self.board.isVisible():
+            self.board.frame = image
+            self.board.update()
+
+    def leave_board(self):
+        if self.board is not None:
+            self.worker.preview_enabled = False
+            self.board.closed.disconnect(self.close)
+            self.board.finish()
+            self.board.frame = None
+            self.board.hide()
+            self.board.deleteLater()
+            self.board = None
+            self._cancel_input()
+
     def set_target(self, screen, all_displays):
         self._cancel_input()
         self.screen_target = screen
@@ -98,6 +136,9 @@ class GesturePointer(QWidget):
         self.move(area.right() - self.width() - 15, area.top() + 20)
 
     def _cancel_input(self):
+        if self.board is not None:
+            self.board.interrupt()
+            self.board.frame = None
         self.previous = None
         self.scroll_delta = 0
         self.gestures.reset()
@@ -131,6 +172,11 @@ class GesturePointer(QWidget):
         return self.desktop
 
     def _status(self, status):
+        if self.board is not None:
+            self.board.camera_status = ("Show one hand" if "Pinch and drag" in status
+                                        else "Camera unavailable · use the mouse")
+            self.board.update()
+            return
         if "Pinch and drag" in status:
             status = "Point to move. Pinch to click. Two pinches scroll."
             if self.native:
@@ -198,16 +244,20 @@ class GesturePointer(QWidget):
         if not desktop_unlocked():
             self._cancel_input()
             return
+        now = time.monotonic()
+        if event.captured_at and now - event.captured_at > .35:
+            self._cancel_input()
+            return
+        if now - self.last_frame > .5:
+            self._cancel_input()
+        self.last_frame = now
+        if self.board is not None:
+            self.worker.preview_enabled = self.board.view == "Mirror" and not self.board.isMinimized()
+            self.board.hand(event)
+            return
         import pyautogui
 
         try:
-            now = time.monotonic()
-            if event.captured_at and now - event.captured_at > .35:
-                self._cancel_input()
-                return
-            if now - self.last_frame > .5:
-                self._cancel_input()
-            self.last_frame = now
             if self.native:
                 import pywintypes
                 import win32api
@@ -283,6 +333,7 @@ class GesturePointer(QWidget):
             self.close()
 
     def closeEvent(self, event):
+        self.leave_board()
         self._cancel_input()
         self.worker.stop_event.set()
         self.watchdog.stop()

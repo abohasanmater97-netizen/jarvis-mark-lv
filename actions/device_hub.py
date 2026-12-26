@@ -223,12 +223,14 @@ def device_hub(parameters, player=None):
                 return f"Opened {name}."
             return f"{name} is unavailable in the Windows Start menu."
         if action in {"hud", "ar_hud", "hud_close", "air_mouse", "touchpad", "air_stop", "boot",
-                      "air_practice", "air_calibrate"}:
+                      "air_practice", "air_calibrate", "air_board"}:
             if not player:
                 return "This control is available in the running Windows dashboard."
             default_display = {"hud": 2, "air_mouse": 0, "air_practice": 0, "air_calibrate": 0}.get(action, 1)
             display = int(parameters.get("display") or default_display)
             player.display_tool(action, display)
+            if action == "air_board":
+                return "Requested the Air Whiteboard. Pinch to draw, open your fingers to lift the pen."
             if action in {"air_practice", "air_calibrate"}:
                 return "Requested Air Mouse training. Follow the panel, then say start air mouse to go live."
             if action == "air_mouse" and display == 0:
@@ -294,11 +296,12 @@ TOOL = {
         "Only apply hardware changes or open the camera when requested. For a projector connected as a display, "
         "use hud with display=2 or the specified display number. Air Mouse spans all extended displays by "
         "default. Omit display or use 0 for both screens. Supply a positive number only for one screen. "
-        "For requests to calibrate Air Mouse use air_calibrate, to test gestures safely use air_practice."
+        "For requests to calibrate Air Mouse use air_calibrate, to test gestures safely use air_practice. "
+        "Use air_board to draw on the camera whiteboard and air_stop to close it."
     ),
     "parameters": {"type": "OBJECT", "properties": {
         "action": {"type": "STRING", "enum": ["discover", "pair", "playstation", "phone_link", "hud", "ar_hud", "hud_close", "air_mouse", "touchpad",
-                                               "air_stop", "air_practice", "air_calibrate", "boot", "home", "projector", "cast", "environment", "lighting", "acoustics"]},
+                                               "air_stop", "air_practice", "air_calibrate", "air_board", "boot", "home", "projector", "cast", "environment", "lighting", "acoustics"]},
         "display": {"type": "INTEGER"},
         "target": {"type": "STRING", "description": "Exact device/entity name or a PJLink input such as digital 1."},
         "mode": {"type": "STRING", "enum": ["list", "status", "on", "off", "input", "volume", "preview", "apply", "light"]},

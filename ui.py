@@ -3646,9 +3646,9 @@ class MainWindow(QMainWindow):
             return
         choices = screens()
         air_mode = action
-        if action in {"air_practice", "air_calibrate"}:
+        if action in {"air_practice", "air_calibrate", "air_board"}:
             if sys.platform != "win32":
-                self._log.append_log("SYS: Air Mouse training requires Windows.")
+                self._log.append_log("SYS: This Air Mouse mode requires Windows.")
                 return
             action = "air_mouse"
         all_displays = action == "air_mouse" and display == 0 and sys.platform == "win32"
@@ -3663,16 +3663,29 @@ class MainWindow(QMainWindow):
                     and self._air_control.worker.isRunning() and not self._air_control.worker.stop_event.is_set()):
                 self._air_control.set_target(screen, all_displays)
                 if self._air_control.native:
+                    if air_mode == "air_board":
+                        self._air_control.open_board()
+                        return
+                    self._air_control.leave_board()
                     self._air_control.panel.set_mode(air_mode)
+                    self._air_control.show()
                 return
             if not self._gesture_camera_ready(None):
                 self._log.append_log("SYS: The camera is in use. Close the current camera controller before starting another.")
                 return
+            if self._air_control:
+                self._air_control.close()
             self._air_control = GesturePointer(screen, int(_read_full_config().get("camera_index", 0)),
                                                relative=action == "touchpad", parent=self, all_displays=all_displays)
+            def release_controller(*args, identity=id(self._air_control)):
+                if id(self._air_control) == identity:
+                    self._air_control = None
+            self._air_control.destroyed.connect(release_controller)
+            if air_mode == "air_board":
+                self._air_control.open_board()
+                return
             if self._air_control.native:
                 self._air_control.panel.set_mode(air_mode)
-            self._air_control.destroyed.connect(lambda: setattr(self, "_air_control", None))
             self._air_control.show()
             return
         if action in {"hud", "ar_hud"}:

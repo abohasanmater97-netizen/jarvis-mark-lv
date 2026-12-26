@@ -105,6 +105,7 @@ The paired phone dashboard has **Jobs** for approving or declining pending steps
 
 | Command | What it opens |
 | --- | --- |
+| `/air board`, `/whiteboard` or `/air board 2` | Open Air Whiteboard on the primary or second display. Pinch and move to write, open to lift. Pinch a tool or click it. Mirror cycles the background. Guide shows tracing exercises. Ctrl+S exports only the drawing to Pictures / JARVIS Whiteboards. Esc stops the camera. |
 | `/air calibrate` | Say “Calibrate air mouse”. Spread thumb and index, touch their tips, then spread again. Hold each pose until the bar fills. Saves one local sensitivity value per camera and opens Practice. |
 | `/air practice` | Practise clicks and drags on a map with Windows input paused. A gold dot means the button is held. Choose Go live or say “Start air mouse” to control Windows. |
 | `/air mouse` or `/air all` | Point across all extended screens. Pinch and release to click. Hold to press and drag. Use the title bar to move an app, or check “Grab windows from anywhere” for whole-window transfers. Use `/air 1` or `/air 2` for one screen. |

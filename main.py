@@ -1568,6 +1568,7 @@ class JarvisLive:
                      "Ask the tool for tracked project folders when the owner names a project.")
         parts.append("Use device_hub for projector, multi-screen HUD, smart devices and hand controls. "
                      "For Air Mouse calibration use air_calibrate, for practice or testing use air_practice. "
+                     "Use device_hub action=air_board for the Air Whiteboard or drawing in the air, air_stop to close it. "
                      "Only switch to air_mouse for explicit live control. "
                      "Use android_phone to control named Android phones that already authorized this computer, "
                      "and device_hub pair to use a phone as a remote for the laptop dashboard. "

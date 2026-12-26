@@ -212,6 +212,32 @@ class Clicks(unittest.TestCase):
         self.assertFalse(self.panel.practice.isDown())
         self.assertEqual(self.output, [True, False])
 
+    def test_whiteboard_uses_calibrated_worker_and_never_sends_input(self):
+        self.step(0, 0.93)
+        self.step(0.1, 0.21)
+        self.step(0.5, 0.21)
+        self.panel.open_board()
+        board = self.panel.board
+        self.assertEqual(self.output, [True, False])
+        self.moves.clear()
+        self.assertTrue(self.panel.worker.preview_enabled)
+        self.step(0.6, 0.93)
+        self.step(0.68, 0.93)
+        self.step(0.73, 0.27)
+        self.step(0.83, 0.23, x=0.43)
+        self.step(1.1, 0.24, x=0.51)
+        last = board.ink.current[2][-1]
+        self.step(1.16, 0.88, x=0.51)
+        self.step(1.22, 0.9, x=0.51)
+        self.assertEqual(len(board.ink.past), 1)
+        self.assertEqual(board.ink.past[0][2][-1], last)
+        self.assertFalse(self.moves)
+        self.assertEqual(self.output, [True, False])
+        self.assertFalse(sys.modules["pyautogui"].scroll.called)
+        board.close()
+        self.assertTrue(self.panel.worker.stop_event.is_set())
+        self.assertFalse(self.panel.worker.preview_enabled)
+
     def test_no_click_after_interruption(self):
         self.step(0, 0.9)
         self.step(0.06, 0.22)

@@ -20,11 +20,23 @@ Maintained by [@abohasanmater97-netizen](https://github.com/abohasanmater97-neti
 | **Interactive 3D** | Say “Create a 3D model of a desk lamp with a curved stem” to build a custom model. Try `/3d human-hand`, `/3d cpu`, or `/globe London` for ready-made views. |
 | **Camera gestures** | Say “Enable briefing hand controls.” Swipe between briefs, point and pinch to open a photo, or use both hands to zoom. |
 | **Windows Air Mouse** | “Start air mouse.” Point across the extended desktop, move apps between screens or adjust volume. Stop with Ctrl+Alt+F10. |
+| **Air Whiteboard** | “Open the whiteboard.” Draw over a live camera mirror, switch to paper or a dark grid, and practise tracing shapes. |
 | **Dashboard widgets** | “Build me a daily habit tracker for gym, reading and coding.” Try “Check habit two” and “Show my habits.” |
 | **Screen and document help** | Ask JARVIS to look at your displays or index a local document for later questions. |
 | **Phone controls** | Pair the phone dashboard to command the PC, or name an authorized Android device and say “Mirror my old phone.” |
 | **Personal memory** | Say “Remember that I learn best with diagrams” or “What do you remember about me?” Review and correct saved details in English or Arabic. |
 | **Tasks and reminders** | Say “Remember to revise physics”, then “Remind me about that tomorrow at 6 pm”. Ask “What did I ask you to do yesterday?” to check saved work and its status. |
+
+## Air Whiteboard
+
+Say **“Jarvis, open the whiteboard”** or **“افتح السبورة”**, select **Whiteboard** in Air Mouse, or enter `/air board`. Use `/air board 2` for the second monitor.
+
+1. Show one hand with thumb and index apart. Pinch the tips together and move to draw. Open to lift the pen. A mouse drag works too.
+2. Point at a toolbar control and pinch once. Choose a colour, change line width, erase or undo. **Guide** cycles through an hourglass, star, triangle, circle and free drawing. The percentage estimates how much of the dotted outline you covered.
+3. Select **Mirror** to cycle through Paper, Night and the camera view. All three use the same drawing. **PNG** or **Ctrl+S** saves ink on a plain background in **Pictures / JARVIS Whiteboards**. Camera images and tracing guides stay out of the file.
+4. Press **Esc** or say **“Close whiteboard”** to stop the camera. Reopen the board in the same JARVIS session to continue. Save before quitting JARVIS.
+
+The board uses the calibrated Air Mouse pinch sensitivity. It keeps hand input inside the board, even when minimised. Use **Ctrl+Alt+F10** for an emergency stop.
 
 ## Hands-free Windows
 
