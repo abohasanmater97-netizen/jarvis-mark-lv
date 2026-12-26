@@ -229,14 +229,14 @@ def devices():
     return find(PLAYBACK, "output"), find(MICROPHONE, "input")
 
 
-def synthesize(text, sample_rate):
-    from core.speech_profiles import _piper_voice
+def synthesize(text, sample_rate, voice="alan"):
+    from core.speech_profiles import offline_chunks
 
-    chunks = list(_piper_voice("alan").synthesize(text))
+    chunks = list(offline_chunks(text, voice))
     if not chunks:
         raise RuntimeError("The caller greeting could not be generated.")
-    waveform = np.concatenate([chunk.audio_int16_array for chunk in chunks]).astype(np.float32) / 32768
-    step = chunks[0].sample_rate / sample_rate
+    waveform = np.concatenate([pcm for pcm, _ in chunks]).astype(np.float32) / 32768
+    step = chunks[0][1] / sample_rate
     return np.interp(np.arange(0, len(waveform), step), np.arange(len(waveform)), waveform).astype(np.float32)
 
 
@@ -258,9 +258,9 @@ def _speech_worker(mode, payload, *args):
     return completed.stdout
 
 
-def prepare_prompts(texts, sample_rate=STEAM_RATE):
+def prepare_prompts(texts, sample_rate=STEAM_RATE, *, voice="alan"):
     payload = json.dumps(texts).encode("utf-8")
-    with np.load(io.BytesIO(_speech_worker("synthesis", payload, str(sample_rate)))) as archive:
+    with np.load(io.BytesIO(_speech_worker("synthesis", payload, str(sample_rate), voice))) as archive:
         return tuple(archive[f"arr_{i}"] for i in range(len(texts)))
 
 
@@ -331,18 +331,29 @@ def live_prompts(texts):
     voice = get_voice()
     style = speech_profiles.STYLES.get(speech_profiles.preferences()[1], "")
     model = gemini.live_model()
+    prompts = _cached_prompts(texts, [model, voice, style],
+                              lambda: asyncio.run(_generate_live_prompts(texts, model, voice, style)))
+    return prompts, voice
+
+
+def studio_prompts(texts):
+    from core.cinematic_voice import MODEL
+    return _cached_prompts(texts, [MODEL, STEAM_RATE], lambda: prepare_prompts(texts, voice="jarvis"))
+
+
+def _cached_prompts(texts, settings, render):
     cache_dir = Path(os.getenv("LOCALAPPDATA") or Path.home()) / "MARK LV" / "voices" / "whatsapp"
-    digest = hashlib.sha256(json.dumps([model, voice, style, texts]).encode("utf-8")).hexdigest()[:24]
+    digest = hashlib.sha256(json.dumps([*settings, texts]).encode("utf-8")).hexdigest()[:24]
     cache = cache_dir / f"{digest}.npz"
     try:
         with np.load(cache) as archive:
             prompts = tuple(archive[f"arr_{index}"] for index in range(len(texts)))
             if all(item.ndim == 1 and 1600 < len(item) < STEAM_RATE * 30 and np.isfinite(item).all()
                    for item in prompts):
-                return prompts, voice
-    except (OSError, KeyError, ValueError):
+                return prompts
+    except (OSError, KeyError, ValueError, EOFError):
         pass
-    prompts = asyncio.run(_generate_live_prompts(texts, model, voice, style))
+    prompts = render()
     cache_dir.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=cache_dir, suffix=".npz", delete=False) as buffer:
         temporary = Path(buffer.name)
@@ -351,11 +362,50 @@ def live_prompts(texts):
         temporary.replace(cache)
     finally:
         temporary.unlink(missing_ok=True)
-    return prompts, voice
+    return prompts
 
 
 def transcribe(recording):
     return _speech_worker("transcription", recording.astype("<f4").tobytes()).decode("utf-8").strip()
+
+
+@contextmanager
+def call_recognizer():
+    """Warm Whisper during the greeting and reuse it until this call ends."""
+    from threading import Timer
+    from memory.config_manager import BASE_DIR
+
+    executable = Path(sys.executable)
+    if executable.name.casefold() == "pythonw.exe":
+        executable = executable.with_name("python.exe")
+    try:
+        worker = subprocess.Popen([str(executable), "-m", "core.whatsapp_audio", "conversation"],
+                                  cwd=BASE_DIR, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except OSError:
+        yield transcribe
+        return
+
+    def recognize(recording):
+        if worker.poll() is not None:
+            return transcribe(recording)
+        payload = recording.astype("<f4").tobytes()
+        timeout = Timer(25, worker.kill)
+        timeout.start()
+        try:
+            worker.stdin.write(struct.pack("<I", len(payload)) + payload)
+            worker.stdin.flush()
+            result = worker.stdout.readline()
+        finally:
+            timeout.cancel()
+        return json.loads(result) if result else transcribe(recording)
+
+    with worker:
+        try:
+            yield recognize
+        finally:
+            if worker.poll() is None:
+                worker.terminate()
 
 
 def _has_phone_speech(samples):
@@ -587,7 +637,7 @@ def listen(pid, initial_wait, continuing, *, prompt, render_device=None, diagnos
                 if prompt_done.is_set() and ready_at is None:
                     ready_at = now
                 if ready_at is not None:
-                    if last_speech is not None and now - last_speech >= 3.4:
+                    if last_speech is not None and now - last_speech >= 2.0:
                         break
                     if last_speech is None and now - ready_at >= initial_wait:
                         break
@@ -650,23 +700,38 @@ if __name__ == "__main__":
     # Keep diagnostic output separate from the binary protocol.
     from contextlib import redirect_stdout
 
-    data = sys.stdin.buffer.read()
+    data = None if sys.argv[1] == "conversation" else sys.stdin.buffer.read()
+    output = sys.stdout.buffer
     result = io.BytesIO()
     with redirect_stdout(sys.stderr):
         if sys.argv[1] == "synthesis":
-            np.savez(result, *(synthesize(text, int(sys.argv[2])) for text in json.loads(data)))
+            np.savez(result, *(synthesize(text, int(sys.argv[2]), sys.argv[3]) for text in json.loads(data)))
         elif sys.argv[1] == "loopback" and _verify_loop():
             result.write(b"ok")
-        elif sys.argv[1] == "transcription":
+        elif sys.argv[1] in ("transcription", "conversation"):
             from core.stt import WhisperSTT
             from memory.config_manager import load_api_keys
 
             model = str(load_api_keys().get("whisper_model") or "base")
             speech = WhisperSTT(model)
-            samples = np.frombuffer(data, dtype="<f4")
-            text = speech.transcribe(samples)
-            if not text and _has_phone_speech(samples):
-                # Stop-window VAD has already found speech. Recover short or filtered phone phrases.
-                text = speech.transcribe(samples, vad_filter=False)
-            result.write(text.encode("utf-8"))
+            while True:
+                if sys.argv[1] == "conversation":
+                    header = sys.stdin.buffer.read(4)
+                    if len(header) != 4:
+                        break
+                    length, = struct.unpack("<I", header)
+                    if length > 4 * 16000 * 90 or length % 4:
+                        break
+                    data = sys.stdin.buffer.read(length)
+                    if len(data) != length:
+                        break
+                samples = np.frombuffer(data, dtype="<f4")
+                text = speech.transcribe(samples)
+                if not text and _has_phone_speech(samples):
+                    text = speech.transcribe(samples, vad_filter=False)
+                if sys.argv[1] == "transcription":
+                    result.write(text.encode("utf-8"))
+                    break
+                output.write(json.dumps(text).encode() + b"\n")
+                output.flush()
     sys.stdout.buffer.write(result.getvalue())

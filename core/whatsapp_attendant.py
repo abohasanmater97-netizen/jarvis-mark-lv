@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ctypes
+import re
 import sys
 import time
 from ctypes.wintypes import RECT
@@ -14,13 +15,39 @@ from core import telephone, whatsapp_audio, whatsapp_calls
 VOICE_WINDOW = "Voice call"
 ACCEPT = {"accept", "accept call", "answer", "answer call"}
 END = {"end", "end call", "hang up"}
-PROMPTS = (
-    "Hi, this is JARVIS, an AI assistant. They're out. Please say your name and message, and I'll save a transcript.",
-    "I'm listening. Could you repeat your name and message?",
-    telephone.CALLBACK_PROMPT,
-    telephone.CALLER_GOODBYE,
-    "I didn't catch a message. Please try again later. Goodbye.",
-)
+PROMPTS = {
+    "welcome": "Hello, this is Jarvis, an AI assistant. He's out at the moment. I'll save a transcript. What shall I tell him?",
+    "retry": "Sorry, I didn't quite catch that. Would you mind repeating it?",
+    "who": "I'm Jarvis, his AI assistant. I can take a message for him. Who's calling?",
+    "away": "He's unavailable at the moment. Would you like him to call you back?",
+    "message": "I'm listening. What would you like me to pass along?",
+    "time": "Of course. When would be a good time for him to call?",
+    "callback": "I've noted your message. Would you like him to call you back?",
+    "extra": "I'll let him know you'd like a call. Is there anything else?",
+    "urgent": "I've noted that it's urgent. Is there anything else he should know?",
+    "done": "Very good. I'll pass that along. Goodbye.",
+    "bye": "Of course. Thank you for calling. Goodbye.",
+    "missed": "I'm afraid I'm having trouble hearing you. Please try again later. Goodbye.",
+}
+
+
+def _prepare_voice(live_voice, notify):
+    from core import speech_profiles
+
+    texts = list(PROMPTS.values())
+    if speech_profiles.studio_ready() and speech_profiles.preferences()[3] == "jarvis":
+        audio, label = whatsapp_audio.studio_prompts(texts), "JARVIS studio"
+    else:
+        audio, label = None, "offline Alan"
+        if live_voice:
+            try:
+                audio, label = whatsapp_audio.live_prompts(texts)
+            except Exception:
+                if notify:
+                    notify("Live voice unavailable. Using the offline Alan voice.")
+        if audio is None:
+            audio = whatsapp_audio.prepare_prompts(texts)
+    return dict(zip(PROMPTS, audio, strict=True)), label
 _lock = Lock()
 _stop = Event()
 _active_call = Event()
@@ -155,7 +182,33 @@ def _finish(handle, pid):
         win32gui.PostMessage(handle, win32con.WM_CLOSE, 0, 0)
 
 
-def _take_message(handle, pid, output, prompts, notify, render_device=None):
+def _response(question, transcript):
+    """Caller speech can select a prepared reply, never a desktop action."""
+    text = " ".join(re.findall(r"[\w']+", transcript.lower().replace("’", "'")))
+    if re.fullmatch(r"(?:no(?: thanks| thank you| that's all)?|nothing else|that'?s (?:it|all)|bye|goodbye|لا|شكرا|مع السلامة)", text):
+        return "bye"
+    if re.fullmatch(r"(?:hi|hello|hey|hi jarvis|hello jarvis|can you hear me|ألو|مرحبا)", text):
+        return "message"
+    if re.search(r"\b(who (?:are you|is this|am i speaking to)|are you (?:a robot|an ai)|مين انت)\b", text):
+        return "who"
+    if re.search(r"\b(urgent|emergency|as soon as possible|ضروري|عاجل)\b", text):
+        return "urgent"
+    if question in ("time", "extra", "urgent"):
+        return "done"
+    callback = re.search(r"\b(call me|call back|ring me|phone me|call us|يتصل فيني|يحكي معي)\b", text)
+    if callback or (question in ("callback", "away") and re.match(r"^(yes|yeah|sure|please|اي|نعم)\b", text)):
+        timed = re.search(r"\b(when|once|after|before|tonight|tomorrow|later|today|at \d+|لما|بس يرجع|بكرا)\b", text)
+        return "extra" if timed else "time"
+    if re.search(r"\b(where is he|is he (?:there|home|available)|can i (?:talk|speak) to|وينه)\b", text):
+        return "away"
+    if question in ("callback", "away") or re.search(r"\b(bye|goodbye|no need to call)\b", text):
+        return "done"
+    if re.fullmatch(r"(?:(?:hi|hello) )?(?:this is|it's|my name is) \w+(?: \w+)?", text):
+        return "message"
+    return "callback"
+
+
+def _take_message(handle, pid, output, prompts, notify, render_device=None, recognize=None):
     ident = f"whatsapp-{uuid4().hex}"
     caller = "WhatsApp voice call"
     telephone.record_answered_call(ident, caller)
@@ -170,57 +223,51 @@ def _take_message(handle, pid, output, prompts, notify, render_device=None):
     def continuing():
         return not _stop.is_set() and _still_ours(handle, pid, visible=False)
 
-    greeting, retry, callback, goodbye, no_message = prompts
-    message, problem = "", ""
+    question, problem = "welcome", ""
+    turns, retry = 0, False
     heard_audio = False
     diagnostics = {}
-    for samples, wait in ((greeting, 24), (retry, 15)):
+    for _ in range(6):
         if not continuing():
             break
-        if notify:
-            notify("Listening for a WhatsApp message while the welcome plays.")
+        samples = prompts["retry" if retry else question]
+        reply, recording = "", None
         try:
             recording = whatsapp_audio.listen(
-                pid, wait, continuing, render_device=render_device, diagnostics=diagnostics,
-                prompt=lambda active: whatsapp_audio.play_question(samples, output, active),
+                pid, 24 if not turns and not retry else 15, continuing,
+                render_device=render_device, diagnostics=diagnostics,
+                prompt=lambda active: whatsapp_audio.play(samples, output, active),
             )
+            if recording is not None:
+                heard_audio = True
+                reply = (recognize or whatsapp_audio.transcribe)(recording).strip()
         except Exception as exc:
-            problem = f"WhatsApp caller audio could not be captured ({type(exc).__name__})."
+            problem = f"WhatsApp caller audio could not be processed ({type(exc).__name__})."
+            if notify:
+                notify(problem)
+        if not reply:
+            if retry or (turns and recording is None and question not in ("message", "who")):
+                break
+            retry = True
             continue
-        if recording is None:
-            continue
-        heard_audio = True
-        try:
-            message = whatsapp_audio.transcribe(recording)
-        except Exception as exc:
-            problem = f"Caller audio was captured, but local transcription failed ({type(exc).__name__})."
-        if message:
+        turns += 1
+        telephone.keep_note(ident, caller, turns, reply)
+        retry = False
+        question = _response(question, reply)
+        if question in ("done", "bye"):
             break
-    if not message:
+    if not turns:
         outcome = problem or ("Caller audio was captured, but no clear words were decoded."
                               if heard_audio else "The call was answered. No caller speech was captured.")
         if diagnostics:
             outcome += " Audio check · " + ", ".join(f"{name}: {value}" for name, value in diagnostics.items()) + "."
         finish(outcome)
         if continuing():
-            whatsapp_audio.play(no_message, output, continuing)
+            whatsapp_audio.play(prompts["missed"], output, continuing)
         return outcome
-    telephone.keep_note(ident, caller, 1, message)
-    outcome = finish("WhatsApp call message saved. Say ‘Read my call notes’ to hear it.")
+    outcome = finish("WhatsApp call transcript saved. Say ‘Read my call notes’ to hear it.")
     if continuing():
-        try:
-            followup = whatsapp_audio.listen(
-                pid, 14, continuing, render_device=render_device,
-                prompt=lambda active: whatsapp_audio.play_question(callback, output, active),
-            )
-            if followup is not None:
-                reply = whatsapp_audio.transcribe(followup)
-                if reply:
-                    telephone.keep_note(ident, caller, 2, reply)
-            whatsapp_audio.play(goodbye, output, continuing)
-        except Exception as exc:
-            if notify:
-                notify(f"Main WhatsApp message saved. The follow-up could not finish ({type(exc).__name__}).")
+        whatsapp_audio.play(prompts["bye" if question == "bye" else "done"], output, continuing)
     return outcome
 
 
@@ -247,7 +294,8 @@ def _watch_calls(app_pid, output, prompts, minutes, notify, render_device):
                     try:
                         if notify:
                             notify(_status)
-                        _status = _take_message(handle, pid, output, prompts, notify, render_device)
+                        with whatsapp_audio.call_recognizer() as recognize:
+                            _status = _take_message(handle, pid, output, prompts, notify, render_device, recognize)
                     except Exception as exc:
                         _status = f"WhatsApp could not finish saving this call ({type(exc).__name__})."
                     finally:
@@ -326,15 +374,7 @@ def prepare(minutes=10, notify=None, *, live_voice=False):
             if _call_windows():
                 return "End the current WhatsApp call before arming the attendant."
             output, _ = whatsapp_audio.devices()
-            prompts, voice = None, "offline Alan"
-            if live_voice:
-                try:
-                    prompts, voice = whatsapp_audio.live_prompts(PROMPTS)
-                except Exception:
-                    if notify:
-                        notify("The selected Gemini Live voice could not be prepared. Using the offline Alan voice.")
-            if prompts is None:
-                prompts = whatsapp_audio.prepare_prompts(PROMPTS)
+            prompts, voice = _prepare_voice(live_voice, notify)
             if minutes is not None:
                 minutes = max(1, min(int(minutes), 60))
         except (ImportError, OSError, RuntimeError, ValueError) as exc:

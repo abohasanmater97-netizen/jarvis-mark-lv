@@ -53,7 +53,7 @@ Say “Hey Jarvis” to wake the local assistant, then “Preview your voice”.
 | “Listen in Arabic”, “Listen in English” or “Use automatic listening” | Set recognition language independently from the voice. |
 | `/hearing add KiCad` · `/hearing remove KiCad` | Manage up to 16 local vocabulary hints. Hints influence recognition without automatically replacing message text. |
 
-For a new Windows installation, use `requirements-personal.txt`. Store model files under `%LOCALAPPDATA%\MARK LV\voices`. Local presets affect laptop speech. Gemini Live and the WhatsApp caller greeting have separate voice settings.
+For a new Windows installation, use `requirements-personal.txt`. Store model files under `%LOCALAPPDATA%\MARK LV\voices`. Select `/voice jarvis` before `/whatsapp-answer` or `/whatsapp-away` to use the same studio voice for WhatsApp greetings and follow-ups. Gemini Live chat keeps its separate voice.
 
 * **Studio** – Put [Piper VCTK medium](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_GB/vctk/medium) and its matching `.onnx.json` file in the voices folder. In the project environment, install `onnx` and run `python -m core.cinematic_voice` once. This builds the custom speaker locally. The source is the [CSTR VCTK Corpus 0.92](https://doi.org/10.7488/ds/2645) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The builder blends four speaker embeddings. The original model stays intact.
 * **Classic** – [Alan medium](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_GB/alan/medium) and its JSON file provide a fallback when the studio model is absent.
