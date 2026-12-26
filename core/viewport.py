@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -28,6 +28,8 @@ class HandInput:
     hold: bool = False
     swipe: tuple[int, int] = (0, 0)
     volume_y: float | None = None
+    pinch_gap: float | None = None
+    captured_at: float = 0.
 
 
 def _open_palm(marks):
@@ -96,6 +98,7 @@ class GestureTracker:
         self.split_selection = split_selection
         self.split_started = None
         self.split_latched = False
+        self.air_pinch = None
         self._palm_start = None
         self._swiped = False
 
@@ -126,6 +129,27 @@ class GestureTracker:
             self._swiped = True
             return (0, 1 if dy > 0 else -1)
         return (0, 0)
+
+    def air_input(self, hands, threshold, aspect, now=None):
+        """One-hand desktop clicks use different timing and geometry from the 3D viewport."""
+        from core.air_pinch import Pinch
+
+        now = time.monotonic() if now is None else now
+        if len(hands) != 1:
+            self.air_pinch = None
+            return replace(self.update(hands, now), captured_at=now)
+        if self.air_pinch is None:
+            self.air_pinch = Pinch()
+        marks = hands[0]
+        gap, center = self.air_pinch.sample(marks, now, threshold, aspect)
+        if gap is None:
+            self.pointer_filter.update(None, now)
+            return HandInput(captured_at=now)
+        tip = self.pointer_filter.update((marks[8].x, marks[8].y), now)
+        self.previous, self.contact = [], None
+        return HandInput(pointer=tip, pinches=(center,) if center else (),
+                         volume_y=marks[9].y if not center and volume_pose(marks) else None,
+                         pinch_gap=gap, captured_at=now)
 
     def update(self, hands, now=None):
         now = time.monotonic() if now is None else now
@@ -208,6 +232,7 @@ class GestureCamera(QThread):
         self.navigation_enabled = False
         self.split_selection = False
         self.continuous = False
+        self.air_threshold = None
         self._raw = None
 
     def frame(self):
@@ -244,12 +269,16 @@ class GestureCamera(QThread):
                             break
                         continue
                     misses = 0
+                    aspect = frame.shape[1] / frame.shape[0]
                     frame = cv2.resize(frame, (480, 360))
                     self._raw = frame
                     pixels = cv2.cvtColor(cv2.flip(frame, 1), cv2.COLOR_BGR2RGB)
                     image = mp.Image(image_format=mp.ImageFormat.SRGB, data=pixels)
                     result = detector.detect_for_video(image, time.monotonic_ns() // 1_000_000)
-                    movement = tracker.update(result.hand_landmarks)
+                    if self.air_threshold is not None:
+                        movement = tracker.air_input(result.hand_landmarks, self.air_threshold, aspect)
+                    else:
+                        movement = tracker.update(result.hand_landmarks)
                     if self.preview_enabled:
                         for hand in result.hand_landmarks:
                             for point in hand:

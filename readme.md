@@ -30,20 +30,24 @@ Maintained by [@abohasanmater97-netizen](https://github.com/abohasanmater97-neti
 
 Say **“Start air mouse”**. Air Mouse spans the extended Windows desktop, following the display arrangement in Windows Settings. The status window shows the number of active displays. Point with your index finger. On two equal side-by-side screens, each half of the camera's tracking area controls its corresponding screen.
 
-To transfer an app, point inside it and hold a pinch until JARVIS reports the grab. Keep pinching as you move the cursor onto the other display, then release. A restored window follows your hand and fits into the destination work area on release. A maximized app moves on release and stays maximized.
+**Test the mouse first.** Leave “Grab windows from anywhere” unchecked. Point at **Test click or hold here** with your thumb away from your index finger. Touch the two fingertips, then separate them. The button counts clicks it actually receives. Hold the pinch for about a third of a second to see “Button down”. Move the sensitivity slider right if a pinch is hard to register, or left if you get accidental clicks.
+
+To transfer an app, pinch and hold its **title bar**, move across the desktop and release. To move an app by pinching anywhere inside it, check **Grab windows from anywhere**. In that mode a restored window follows your hand and fits into the destination work area on release. A maximized app moves on release and stays maximized.
 
 Say **“Start air mouse on display two”** to restrict movement to one display, then **“Start air mouse on both screens”** to span them again. You can switch without restarting the camera. If both screens show the same image, choose **Win+P → Extend** in Windows.
 
 | Gesture | Result |
 | --- | --- |
 | Tap thumb to index and release quickly | Click at the pointer |
-| Hold a pinch for about 0.4 seconds over a normal window | Grab it, move your hand, then release to drop |
-| Add a second pinch after grabbing | Spread or bring hands together to resize a resizable window. Release both to finish. |
-| Pull a grabbed window down until “Release to minimize” appears | Release to minimize. Restore it from the taskbar. |
+| Hold a pinch | Press and hold the left mouse button. Move your palm to drag, then open your fingers to drop. |
+| Hold with “Grab windows from anywhere” checked | Grab an app window. Add a second pinch to resize, then release both hands. |
+| Pull a grabbed window down in window mode until “Release to minimize” appears | Release to minimize. Restore it from the taskbar. |
 | Pinch both hands together before grabbing and move vertically | Scroll |
 | Extend index and little finger, fold middle and ring, then raise or lower your hand | Adjust Windows volume in small steps |
 
 Use **“Stop air mouse”**, the stop button, or **Ctrl+Alt+F10** to release the camera. Air Mouse runs on the unlocked desktop. Window gestures skip Windows shell surfaces and tool windows. Resize and minimize require a restored window. Gestures do not close programs or provide a full keyboard.
+
+The pinch detector adapts palm sizing and separate contact and release thresholds from [Johan Derick's Virtual Mouse](https://github.com/johanderick562008/Virtual-mouse/tree/e5dfb2e03bf236e4d5ae674d01a4bd0f2b9068cf) ([MIT license](docs/virtual-mouse-LICENSE.txt)).
 
 ## Voice-built widgets
 

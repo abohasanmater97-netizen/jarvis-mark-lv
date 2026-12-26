@@ -1,4 +1,4 @@
-"""Enter Unicode through the Windows keyboard input queue."""
+"""Send Unicode and Air Mouse events through the Windows input queue."""
 
 import ctypes
 from ctypes import wintypes
@@ -20,6 +20,17 @@ class _InputData(ctypes.Union):
 
 class _Input(ctypes.Structure):
     _fields_ = [("kind", wintypes.DWORD), ("data", _InputData)]
+
+
+def left_button(down):
+    """Keep the native cursor position, including negative monitor coordinates."""
+    flag = 0x0002 if down else 0x0004  # MOUSEEVENTF_LEFTDOWN / LEFTUP
+    event = _Input(0, _InputData(mouse=_Mouse(0, 0, 0, flag, 0, 0)))
+    send = ctypes.WinDLL("user32", use_last_error=True).SendInput
+    send.argtypes = [wintypes.UINT, ctypes.POINTER(_Input), ctypes.c_int]
+    send.restype = wintypes.UINT
+    if send(1, ctypes.byref(event), ctypes.sizeof(event)) != 1:
+        raise OSError("Windows rejected the mouse input.")
 
 
 def type_unicode(text):
