@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from core import speech_input, speech_profiles as profiles
+from core import cinematic_voice, speech_input, speech_profiles as profiles
 from core.local_voice import FRAME_BYTES, Utterance
 from core.stt import WhisperSTT
 from core.text_assistant import direct_phrase
@@ -30,6 +30,8 @@ class LaptopSpeech(unittest.TestCase):
             ("Hey, Jarvis. Next track!", "/media next"),
             ("Jarvis, use the George voice", "/voice george"),
             ("Use your Jarvis voice.", "/voice jarvis"),
+            ("Sound like Jarvis from Iron Man", "/voice jarvis"),
+            ("Use the classic voice", "/voice classic"),
             ("Listen in Arabic.", "/hearing arabic"),
             ("Use accurate listening.", "/hearing accurate"),
             ("إفتح جوجل درايف بحساب المدرسة", "/site جوجل درايف بحساب المدرسة"),
@@ -96,6 +98,30 @@ class LaptopSpeech(unittest.TestCase):
             stop.set()
             self.assertTrue(profiles.speak_piper("صباح الخير", stop))
             chunks.assert_called_once_with("صباح الخير", "kareem", stop)
+
+    def test_studio_voice_has_headroom_and_no_dc_on_silence(self):
+        rate = 22050
+        samples = (32767 * np.sin(np.arange(rate // 4) * (2 * np.pi * 170 / rate))).astype("<i2")
+        result = cinematic_voice.finish(samples, rate)
+        self.assertEqual(result.dtype, np.dtype("<i2"))
+        self.assertGreater(result.size, samples.size)
+        self.assertLess(result.size, samples.size + rate // 5)
+        self.assertTrue(10000 < np.abs(result.astype(float)).max() <= 30000)
+        self.assertFalse(cinematic_voice.finish(np.zeros_like(samples), rate).any())
+
+    def test_studio_selection_and_fallback(self):
+        with patch.object(profiles, "studio_ready", return_value=True), \
+             patch.object(profiles, "_piper_voice") as voice:
+            voice.return_value.synthesize.return_value = [
+                SimpleNamespace(audio_int16_array=np.ones(2000, dtype="<i2"), sample_rate=22050)]
+            blocks = list(profiles.offline_chunks("Ready.", "jarvis"))
+            voice.assert_called_once_with("jarvis")
+            self.assertEqual(voice.return_value.synthesize.call_args.kwargs["syn_config"].speaker_id, 0)
+            self.assertEqual(blocks[0][1], 22050)
+        with patch.object(profiles, "studio_ready", return_value=False), \
+             patch.object(profiles, "_piper_voice") as voice:
+            list(profiles.offline_chunks("Ready.", "jarvis"))
+            voice.assert_called_once_with("alan")
 
 
 class Replay(unittest.IsolatedAsyncioTestCase):

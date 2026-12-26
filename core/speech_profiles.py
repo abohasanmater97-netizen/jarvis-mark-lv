@@ -4,6 +4,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
+from core import cinematic_voice
 from memory.config_manager import AVAILABLE_VOICES, DEFAULT_VOICE, _patch_config, load_api_keys
 
 PROFILES = {
@@ -29,13 +30,14 @@ STYLES = {
 }
 KOKORO_VOICES = {name: "bm_" + name for name in ("george", "fable", "daniel", "lewis")}
 LOCAL_VOICES = {
-    "jarvis": "en_GB-alan-medium",
+    "jarvis": cinematic_voice.MODEL,
+    "classic": "en_GB-alan-medium",
     "alan": "en_GB-alan-medium",
     "cori": "en_GB-cori-medium",
     "kareem": "ar_JO-kareem-medium",
     **dict.fromkeys(KOKORO_VOICES, "kokoro-v1.0.int8"),
 }
-PREVIEW = "Good evening, sir. Your briefing is ready. Shall we begin?"
+PREVIEW = "Good evening, sir. I've finished the analysis. Shall I bring up the schematic?"
 
 
 def preferences():
@@ -91,13 +93,15 @@ def configure(*, profile=None, manner=None, voice=None, local_voice=None):
         value = str(local_voice).strip().lower()
         if value != "system" and value not in LOCAL_VOICES:
             return f"Choose an offline voice: system, {', '.join(LOCAL_VOICES)}."
+        if value == "jarvis" and not studio_ready() and _model_path("classic").is_file():
+            value = "classic"
         if value != "system" and not _model_path(value).is_file():
             return f"The offline voice {value} is not installed on this PC."
         if value in KOKORO_VOICES:
             from importlib.util import find_spec
             if not find_spec("kokoro_onnx") or not _model_path(value).with_name("voices-v1.0.bin").is_file():
                 return "This voice requires Kokoro ONNX and its voice pack."
-        if value == "jarvis" and manner is None:
+        if value in ("jarvis", "classic") and manner is None:
             fields["speech_manner"] = "jarvis"
         fields["local_voice"] = value
     if fields:
@@ -128,6 +132,11 @@ def change(profile):
 def _model_path(name):
     data_dir = Path(os.getenv("LOCALAPPDATA") or Path.home() / ".local" / "share")
     return data_dir / "MARK LV" / "voices" / (LOCAL_VOICES[name] + ".onnx")
+
+
+def studio_ready():
+    path = _model_path("jarvis")
+    return path.is_file() and path.with_suffix(".onnx.json").is_file()
 
 
 @lru_cache(maxsize=2)
@@ -185,18 +194,28 @@ def offline_chunks(text, name, stop=None):
                 audio, rate = _kokoro().create(part, voice=KOKORO_VOICES[name], lang="en-gb", speed=1.02)
                 yield (np.clip(audio, -1, 1) * 32767).astype("<i2"), rate
         return
-    if name == "jarvis":
+    if name == "jarvis" and not studio_ready():
+        name = "classic"
+    if name in ("jarvis", "classic"):
         try:
             from piper_tts.config import SynthesisConfig
         except ImportError:
             from piper.config import SynthesisConfig
-        settings = SynthesisConfig(length_scale=0.95, noise_scale=0.42, noise_w_scale=0.27)
-        chunks = _piper_voice("alan").synthesize(text, syn_config=settings)
+        if name == "jarvis":
+            settings = SynthesisConfig(speaker_id=0, length_scale=1.0, noise_scale=0.38, noise_w_scale=0.39)
+            chunks = _piper_voice(name).synthesize(text, syn_config=settings)
+        else:
+            settings = SynthesisConfig(length_scale=0.95, noise_scale=0.42, noise_w_scale=0.27)
+            chunks = _piper_voice("alan").synthesize(text, syn_config=settings)
     else:
         chunks = _piper_voice(name).synthesize(text)
     for chunk in chunks:
+        if stop is not None and stop.is_set():
+            return
         pcm = chunk.audio_int16_array
-        if name == "jarvis" and pcm.size:
+        if name == "jarvis":
+            pcm = cinematic_voice.finish(pcm, chunk.sample_rate)
+        elif name == "classic" and pcm.size:
             # A small downward pitch shift balances Alan's brisker articulation.
             pcm = np.interp(np.arange(0, pcm.size, 0.955), np.arange(pcm.size), pcm).astype("<i2")
             pause = np.zeros(int(chunk.sample_rate * 0.12), dtype="<i2")

@@ -204,7 +204,8 @@ def direct_phrase(text):
         return "/say " + speech_profiles.PREVIEW
     if lower in ("say that again", "repeat that", "repeat your last reply", "عيدها", "عيد كلامك", "كرر كلامك"):
         return "/repeat-voice"
-    if lower in ("use your jarvis voice", "use the jarvis voice", "use the iron man voice", "استخدم صوت جارفيس"):
+    if lower in ("use your jarvis voice", "use the jarvis voice", "use the iron man voice",
+                 "sound like jarvis from iron man", "sound like iron man jarvis", "استخدم صوت جارفيس"):
         return "/voice jarvis"
     if match := re.fullmatch(r"(?:switch to|use) (?:the )?(\w+) voice|change your voice to (\w+)", lower):
         name = match[1] or match[2]
