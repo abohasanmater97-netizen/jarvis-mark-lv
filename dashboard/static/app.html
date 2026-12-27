@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>JARVIS Dashboard</title>
+  <title>JARVIS Deck</title>
+  <meta name="theme-color" content="#070a11">
+  <meta name="mobile-web-app-capable" content="yes">
   <script src="/static/crypto.js"></script>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -139,11 +141,36 @@
     #pointer-pad { min-height: 100px; border: 1px solid var(--border); border-radius: 10px; display: grid;
       place-items: center; touch-action: none; user-select: none; margin-bottom: 8px; }
   </style>
+  <link rel="stylesheet" href="/static/deck.css">
 </head>
 <body>
-  <div id="toast"></div>
+  <div id="toast" role="status"></div>
+  <section id="deck" aria-label="JARVIS Stream Deck" hidden>
+    <div class="deck-top">
+      <strong id="deck-logo">JARVIS</strong>
+      <span id="deck-link" role="status">Connecting</span>
+      <span id="deck-stats"></span>
+      <div class="spacer"></div>
+      <button id="deck-chat" aria-label="Open chat"></button>
+      <button id="deck-edit" aria-label="Edit buttons" aria-pressed="false"></button>
+      <button id="deck-full" aria-label="Toggle full screen"></button>
+    </div>
+    <div id="deck-grid"></div>
+    <nav id="deck-pages" aria-label="Deck pages"></nav>
+    <div id="deck-sheet" hidden>
+      <form id="deck-form" role="dialog" aria-modal="true" aria-labelledby="deck-heading">
+        <h2 id="deck-heading">Edit button</h2>
+        <label>Button name<input id="deck-label" maxlength="18" required></label>
+        <label>Action<select id="deck-action"></select></label>
+        <label id="deck-custom-label">JARVIS command<input id="deck-custom" maxlength="240" autocomplete="off" placeholder="/open Calculator"></label>
+        <p>Saved on this phone. Custom commands ask before running.</p>
+        <div><button type="button" id="deck-reset">Restore</button>
+          <button type="button" id="deck-cancel">Cancel</button><button type="submit">Save</button></div>
+      </form>
+    </div>
+  </section>
   <header>
-    <div class="logo"><em>J</em>ARVIS</div>
+    <button class="btn btn-send" id="deck-back" hidden>‹ DECK</button>
     <div class="pill" id="pill"><span class="dot"></span><span id="st">Connecting</span></div>
     <div class="enc-badge" id="enc">AES-256</div>
     <button class="btn btn-wake" id="jobs-toggle" type="button" aria-expanded="false"
@@ -231,15 +258,21 @@
 
     const _wsProto = location.protocol === 'https:' ? 'wss' : 'ws';
     const _wsUrl   = `${_wsProto}://${location.host}/ws?token=${encodeURIComponent(_authToken)}`;
-    const ws       = new WebSocket(_wsUrl);
-
-    ws.onopen    = () => { sys('Remote session active.'); toast('Connected to JARVIS'); };
+    let ws;
+    function connectStream() {
+    ws = new WebSocket(_wsUrl);
+    ws.onopen    = () => { sys('Remote session active.'); setStatus('active'); };
     ws.onclose   = (event) => {
       if (event.code === 4001) {
         sessionStorage.removeItem('jarvis_token');
         sessionStorage.removeItem('jarvis_key');
         location.replace('/login');
-      } else sys('Connection lost — refresh to reconnect.');
+      } else {
+        sys('Connection lost — reconnecting…');
+        setStatus('reconnecting');
+        if (_voiceWs) _stopVoice();
+        setTimeout(reconnectStream, 2000);
+      }
     };
     ws.onerror   = () => sys('Connection error.');
     ws.onmessage = (e) => {
@@ -259,6 +292,22 @@
       if ((m.type === 'job-update' || m.type === 'job-refresh') && !document.getElementById('jobs-panel').hidden)
         loadJobs();
     };
+
+    }
+    async function reconnectStream() {
+      try {
+        const response = await _authFetch('/api/deck/status');
+        if (response.status === 401) {
+          sessionStorage.removeItem('jarvis_token');
+          sessionStorage.removeItem('jarvis_key');
+          location.replace('/login');
+          return;
+        }
+        if (response.ok) { connectStream(); return; }
+      } catch (_) {}
+      setTimeout(reconnectStream, 4000);
+    }
+    if (_authToken) connectStream();
 
     function toggleJobs() {
       const panel = document.getElementById('jobs-panel');
@@ -566,19 +615,27 @@
     });
 
     // ── Commands ──────────────────────────────────────────────────────────────
-    function doSend() {
-      const inp = document.getElementById('inp');
-      const txt = inp.value.trim();
-      if (!txt) return;
-      inp.value = '';
-      append('user', txt);
+    async function submitCommand(txt) {
+      if (!ws || ws.readyState !== WebSocket.OPEN) throw new Error('Laptop disconnected');
       const enc  = _encrypt(txt);
       const body = enc ? { enc } : { text: txt };
-      _authFetch('/api/command', {
+      const response = await _authFetch('/api/command', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body)
       });
+      if (response.status === 401) { location.replace('/login'); return; }
+      if (!response.ok) throw new Error(response.status === 429 ? 'Laptop busy. Try again.' : 'Command failed');
+      append('user', txt);
+    }
+
+    async function doSend() {
+      const inp = document.getElementById('inp');
+      const txt = inp.value.trim();
+      if (!txt) return;
+      inp.value = '';
+      try { await submitCommand(txt); }
+      catch (error) { if (!inp.value) inp.value = txt; toast(error.message); }
     }
 
     function doWake() {
@@ -629,37 +686,13 @@
     }
 
     function _showVoiceSetup() {
-      if (document.getElementById('voice-setup')) return; // show once
-      const origin = location.origin;
-      const card = document.createElement('div');
-      card.id = 'voice-setup';
-      card.style.cssText = [
-        'align-self:stretch', 'background:rgba(99,102,241,0.07)',
-        'border:1px solid rgba(99,102,241,0.22)', 'border-radius:14px',
-        'padding:16px 18px', 'font-size:13px', 'line-height:1.8',
-        'animation:pop 0.18s ease'
-      ].join(';');
-      card.innerHTML =
-        '<div style="font-weight:700;color:#818cf8;letter-spacing:.5px;margin-bottom:10px">🎤 One-time voice setup</div>' +
-        '<ol style="padding-left:18px;color:#8899aa;margin:0;display:flex;flex-direction:column;gap:4px">' +
-        '<li>Open a new tab → go to <span style="background:rgba(255,255,255,0.07);padding:1px 6px;border-radius:4px;font-family:monospace;font-size:12px">chrome://flags</span></li>' +
-        '<li>Search: <strong style="color:#dde3ed">Insecure origins treated as secure</strong></li>' +
-        '<li>Paste this URL into the box:<br><span id="flags-url" style="background:rgba(255,255,255,0.07);padding:2px 8px;border-radius:4px;font-family:monospace;font-size:11px;user-select:all;cursor:pointer">' + esc(origin) + '</span></li>' +
-        '<li>Set to <strong style="color:#22c55e">Enabled</strong> → tap <strong style="color:#dde3ed">Relaunch</strong></li>' +
-        '<li>Return here and tap 🎤</li>' +
-        '</ol>';
-      feed.appendChild(card);
-      feed.scrollTop = feed.scrollHeight;
-      // tap to copy
-      card.querySelector('#flags-url').addEventListener('click', () => {
-        navigator.clipboard?.writeText(origin).then(() => toast('URL copied!')).catch(() => {});
-      });
+      sys('The phone microphone needs HTTPS and browser microphone permission. You can still use the deck or type here.');
     }
 
     async function doMic() {
       if (_voiceWs) { _stopVoice(); return; }
 
-      if (!navigator.mediaDevices?.getUserMedia) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
         _showVoiceSetup();
         return;
       }
@@ -692,7 +725,7 @@
         const src  = ctx.createMediaStreamSource(stream);
 
         // AudioWorklet (modern) — runs in dedicated audio thread
-        const wCode = `class J extends AudioWorkletProcessor{process(i){const c=i[0]?.[0];if(c)this.port.postMessage(c.slice());return true;}}registerProcessor('j',J);`;
+        const wCode = `class J extends AudioWorkletProcessor{process(i){const c=i[0] && i[0][0];if(c)this.port.postMessage(c.slice());return true;}}registerProcessor('j',J);`;
         try {
           const burl = URL.createObjectURL(new Blob([wCode], { type: 'application/javascript' }));
           await ctx.audioWorklet.addModule(burl);
@@ -749,5 +782,6 @@
       _micIdle();
     }
   </script>
+  <script src="/static/deck.js"></script>
 </body>
 </html>

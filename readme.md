@@ -163,6 +163,16 @@ Use `/whatsapp-answer` for one incoming voice call or `/whatsapp-away` for repea
 
 For a new PC, put a Windows build of [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) with its DLLs and [Qwen2.5 1.5B Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) in `%LOCALAPPDATA%\MARK LV\llama`. The attendant looks for `llama-server.exe` and `qwen2.5-1.5b-instruct-q4_k_m.gguf`. If these are missing, it uses the existing message-taking prompts.
 
+## JARVIS Deck on your phone
+
+Connect the phone and laptop to the same Wi-Fi. Say **“Pair my phone”** on the laptop. Scan the QR code or open the address shown under it in your phone browser and enter the one-time key. Already paired? Refresh the same browser tab. No USB debugging is needed.
+
+Rotate the phone sideways for four columns of buttons or use three columns in portrait. Swipe across the buttons or tap **Home**, **Laptop**, **Media**, **Work** or **Devices**. Try **Laptop → Calculator** first. Open the chat bubble to see JARVIS's replies. “Sent” means the laptop accepted the request. Linked apps and devices still need to be available on the laptop.
+
+- **Customize** by holding a button. Choose a built-in action or enter a custom command. Tap the pencil to swap buttons by dragging, then tap the check mark. Changes stay in this browser on this phone. Custom commands require confirmation. Avoid saving sensitive text.
+- **Touchpad** turns the phone into a trackpad. **Keyboard** types into the currently focused laptop field without pressing Enter. Focus a blank document first.
+- **Talk** opens the existing voice control. Allow microphone access, leave the laptop mic unmuted and tap again when finished. **Deck** returns to the buttons and stops voice input. The full-screen button hides browser controls where supported.
+
 ## Precision mouse and keyboard control
 
 Try **“Jarvis, move the mouse to screen two”**, then **“Move the mouse left 15 pixels.”** These and the other phrases below run directly from local voice or text. Display 1 is the primary monitor. Coordinates on a named display start at its top-left corner.

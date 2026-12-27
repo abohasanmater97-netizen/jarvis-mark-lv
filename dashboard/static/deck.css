@@ -1,0 +1,102 @@
+/* The phone deck is independent of the desktop HUD. */
+[hidden] {display:none !important}
+:root {--accent:#47d9ff;--muted:#97a9be;--edge:#29374b;--green:#4ce3af}
+body {background:#070a11; color:#eef4ff}
+body.in-deck > :not(#deck):not(#toast) {display:none!important}
+button {touch-action:manipulation; -webkit-tap-highlight-color:transparent; cursor:pointer}
+button:focus-visible {outline:2px solid #e7fcff;outline-offset:-3px}
+#deck {
+  flex:1; min-height:0; display:flex; flex-direction:column; user-select:none;
+  padding:0 12px 6px; background:radial-gradient(ellipse at 25% 0,#111e30,transparent 70%),#070a11;
+  font-family:system-ui,'Segoe UI',sans-serif;
+}
+#deck svg {width:22px;height:22px;pointer-events:none;flex-shrink:0}
+#deck button {border:0;background:none;color:inherit;font:inherit}
+.deck-top {display:flex;align-items:center;flex-shrink:0;height:56px}
+#deck-logo {display:flex;align-items:center;letter-spacing:2.5px;font-size:14px}
+#deck-logo svg {width:29px;height:29px;color:#60e3ff;margin-right:8px}
+#deck-link {margin-left:12px;color:#ffbb68;font-size:11px;font-weight:600;display:flex;align-items:center}
+#deck-link:before {content:'';width:6px;height:6px;background:currentColor;border-radius:50%;margin-right:5px;box-shadow:0 0 8px currentColor}
+#deck-link.online {color:#53e5ac}
+#deck-stats {margin-left:22px;font:600 11px monospace;color:#a6b7cc;white-space:pre}
+#deck .deck-top button {width:42px;height:42px;display:grid;place-items:center;color:#b8cbe3;border-radius:10px}
+#deck .deck-top button:active,#deck #deck-edit[aria-pressed=true] {background:#173e50;color:var(--accent)}
+#deck #deck-chat {position:relative}
+#deck-chat.unread:after {content:'';position:absolute;right:6px;top:6px;width:7px;height:7px;border-radius:50%;background:var(--accent)}
+#deck-grid {
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr));
+  flex:1;min-height:0;gap:9px;touch-action:none;-webkit-touch-callout:none;
+}
+#deck .pad {
+  --ink:100,220,255;
+  display:flex;flex-direction:column;justify-content:center;align-items:center;
+  position:relative;min-width:0;min-height:0;border-radius:15px;
+  border:1px solid rgba(var(--ink),.26);border-bottom:3px solid rgba(var(--ink),.18);
+  box-shadow:inset 0 1px 0 #ffffff12,0 3px 4px #0009;
+  background:radial-gradient(ellipse at 50% 15%,rgba(var(--ink),.12),transparent 83%),
+             linear-gradient(165deg,#1a2433,#0f141f 95%);
+  color:#f1f6ff; font-size:13px;font-weight:600;line-height:1.12;
+  transition:transform .1s,box-shadow .1s;
+}
+#deck .pad:before {content:'';position:absolute;top:7px;right:8px;width:11px;height:2px;background:rgba(var(--ink),.66);border-radius:2px}
+#deck .pad svg {width:42%;height:41%;max-height:48px;max-width:48px;color:rgb(var(--ink));filter:drop-shadow(0 0 8px rgba(var(--ink),.34));margin-bottom:8px}
+.pad span {display:block;max-width:96%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#deck .pad:active,#deck .pad.firing,#deck .pad.over {
+  transform:translateY(2px) scale(.97);background:rgba(var(--ink),.24);
+  box-shadow:inset 0 0 16px rgba(var(--ink),.2),0 0 8px rgba(var(--ink),.22);border-color:rgb(var(--ink))
+}
+#deck.editing .pad {border-style:dashed}
+#deck.editing .pad:before {content:'✎';background:none;color:var(--accent);height:auto;width:auto}
+#deck .pad.moving {opacity:.4}
+#deck .ghost {position:fixed;pointer-events:none;z-index:6;opacity:.9;transform:scale(1.05);margin:0}
+#deck-pages {height:62px;flex-shrink:0;display:flex;align-items:stretch;margin-top:7px}
+#deck-pages button {flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  font-weight:600;font-size:11px;color:#8c9cb4;border-radius:11px}
+#deck-pages svg {margin-bottom:4px}
+#deck-pages button[aria-current=page] {background:#102a39;color:#68e6ff;box-shadow:inset 0 0 0 1px #18475e}
+#deck-sheet {position:fixed;inset:0;top:0;left:0;right:0;bottom:0;z-index:8;display:flex;overflow:auto;background:#050812df;padding:12px}
+#deck-form {width:100%;max-width:390px;margin:auto;background:#131e2d;border:1px solid #35506c;border-radius:20px;padding:18px}
+#deck-form h2 {font-size:18px}
+#deck-form label {display:block;font-size:13px;color:#becee1;margin-top:12px}
+#deck-form input,#deck-form select {display:block;width:100%;min-width:0;background:#0b1320;color:#fff;font:16px system-ui;padding:9px;
+  border-radius:8px;border:1px solid #35506c;margin-top:4px}
+#deck-form p {color:#a4b9d0;font-size:12px;margin:12px 0}
+#deck-form div {display:flex;justify-content:flex-end}
+#deck-form button {font-size:14px;border-radius:9px;padding:12px;color:#c1d4ea}
+#deck-form button[type=submit],.btn-send {background:#60dcff;color:#061722;font-weight:700}
+#deck-form #deck-reset {margin-right:auto}
+#toast {z-index:20;top:10px;background:#0e2431;max-width:92vw;overflow:hidden;text-overflow:ellipsis;box-shadow:0 5px 22px #000a}
+#toast.show {transition-duration:.09s}
+header {padding:8px;gap:5px;flex-wrap:wrap}
+header .url,header .enc-badge {display:none!important}
+header .pill {letter-spacing:.5px;padding:4px 6px;font-size:10px}
+header .btn, footer .btn {padding:11px 8px;letter-spacing:.4px}
+.btn-wake:not(#wake) {display:inline-block;color:#99dff8}
+#jobs-panel,#pointer-panel {flex-shrink:0;max-height:60vh;overflow:auto}
+#jobs-panel .btn,#pointer-panel .btn {padding:10px;margin:3px}
+#pointer-pad {min-height:85px;height:27vh;background:radial-gradient(#2a4058 1px,transparent 1px) 0 0 / 15px 15px,#0f1724}
+footer {padding:8px;gap:5px}
+#inp {min-width:0;padding:10px 8px;font-size:16px}
+#feed {min-height:0}
+#mic-btn,.btn-attach {padding:10px}
+@media(max-width:540px){#deck-stats{display:none}}
+@media(orientation:landscape){
+  #deck {padding:0 14px 5px}
+  .deck-top {height:43px}
+  #deck-grid {grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:8px}
+  #deck .pad {font-size:12px;border-radius:12px}
+  #deck .pad svg {margin-bottom:4px;max-height:42px}
+  #deck-pages {height:40px;margin-top:6px}
+  #deck-pages button {flex-direction:row;font-size:12px}
+  #deck-pages svg {margin:0 7px 0 0;width:18px;height:18px}
+}
+@media(max-height:315px), (max-height:500px) and (orientation:portrait) {
+  .deck-top {height:38px}
+  #deck-grid {gap:5px}
+  #deck .pad {flex-direction:row;font-size:11px}
+  #deck .pad svg {width:24px;height:24px;margin:0 6px 0 0}
+  #deck-pages {height:34px;margin-top:3px}
+  #deck-pages button {font-size:10px}
+  #deck-pages svg {display:none}
+}
+@media(prefers-reduced-motion:reduce){#deck * {transition:none!important}}

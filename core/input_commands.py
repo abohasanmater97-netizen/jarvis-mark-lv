@@ -17,6 +17,8 @@ def input_request(text):
     if match := re.fullmatch(r"(?:type exactly|اكتب بالضبط)\s+(.+)", raw, re.IGNORECASE):
         return {"action": "type", "text": match[1]}
     line = raw.casefold().rstrip(".!?؟").strip()
+    if line in {"press volume up", "press volume down", "press volume mute", "press play pause"}:
+        return {"action": "press", "key": line[6:].replace(" ", "")}
     if match := re.fullmatch(
         r"press ((?:(?:control|ctrl|alt|shift|windows|win)(?:\s*\+\s*| ))*"
         r"(?:[a-z0-9]|f(?:[1-9]|1[0-2])|enter|return|tab|escape|esc|space|backspace|"

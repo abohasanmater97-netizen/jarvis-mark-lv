@@ -615,6 +615,22 @@ class DashboardServer:
         async def login_page():
             return HTMLResponse(self._login_html)
 
+        @app.get("/static/deck.css")
+        async def deck_css():
+            return FileResponse(STATIC_DIR / "deck.css", media_type="text/css")
+
+        @app.get("/static/deck.js")
+        async def deck_js():
+            return FileResponse(STATIC_DIR / "deck.js", media_type="application/javascript")
+
+        @app.get("/api/deck/status")
+        async def deck_status(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            import psutil
+
+            return {"cpu": round(psutil.cpu_percent()), "ram": round(psutil.virtual_memory().percent)}
+
         @app.get("/", response_class=HTMLResponse)
         async def index():
             # Auth is handled client-side via sessionStorage bearer token.
