@@ -4,7 +4,7 @@ Talk to JARVIS in English or Arabic, explore a topic on a board of movable photo
 
 Maintained by [@abohasanmater97-netizen](https://github.com/abohasanmater97-netizen).
 
-**[Quick start](#quick-start)** · [Holo Research](#holo-research) · [Holo Screen](#holo-screen) · [Air Mouse](#hands-free-windows) · [Voice](#laptop-voice) · [3D models](#interactive-3d) · [Windows guide](docs/windows-guide.md) · [License](LICENSE)
+**[Quick start](#quick-start)** · [Phone deck](#jarvis-deck-on-your-phone) · [Holo Research](#holo-research) · [Holo Screen](#holo-screen) · [Air Mouse](#hands-free-windows) · [Voice](#laptop-voice) · [3D models](#interactive-3d) · [Windows guide](docs/windows-guide.md) · [License](LICENSE)
 
 ![JARVIS Windows dashboard with a green 3D avatar, system monitor, activity log, and command input](docs/images/dashboard.png)
 
@@ -49,7 +49,7 @@ Holo Research works over the internet without a paid API key. Search terms go to
 | **Air Whiteboard** | “Open the whiteboard.” Draw over a live camera mirror, switch to paper or a dark grid, and practise tracing shapes. |
 | **Dashboard widgets** | “Build me a daily habit tracker for gym, reading and coding.” Try “Check habit two” and “Show my habits.” |
 | **Screen and document help** | Ask JARVIS to look at your displays or index a local document for later questions. |
-| **Phone controls** | Pair the phone dashboard to command the PC, or name an authorized Android device and say “Mirror my old phone.” |
+| **[Phone controls](#jarvis-deck-on-your-phone)** | Tap **Laptop → Calculator** on JARVIS Deck, or name an authorized Android device and say “Mirror my old phone.” |
 | **Personal memory** | Say “Remember that I learn best with diagrams” or “What do you remember about me?” Review and correct saved details in English or Arabic. |
 | **Tasks and reminders** | Say “Remember to revise physics”, then “Remind me about that tomorrow at 6 pm”. Ask “What did I ask you to do yesterday?” to check saved work and its status. |
 
@@ -165,13 +165,27 @@ For a new PC, put a Windows build of [llama.cpp](https://github.com/ggml-org/lla
 
 ## JARVIS Deck on your phone
 
-**Android app** · [Build a signed JARVIS Deck installer for your laptop](android/deck/README.md). Launch it from the app drawer to open the deck in full screen. The Android app pairs separately from Chrome and loads the latest buttons from the laptop.
+Turn your phone into a wireless control panel for Windows. **Home** puts the touchpad, keyboard, voice commands and media controls within reach. Swipe between five pages, each with 12 customizable buttons.
+
+![JARVIS Deck Home in landscape with voice, touchpad, keyboard, Holo Screen and playback controls](docs/images/deck-home.png)
+
+*Galaxy S8-sized browser preview of the Android layout with sample CPU and RAM readings.*
+
+<p align="center">
+  <img src="docs/images/deck-laptop.png" width="32%" alt="Laptop page with Windows shortcuts, Calculator, Notepad and clipboard controls">
+  <img src="docs/images/deck-media.png" width="32%" alt="Media page with track, volume and playback controls plus app shortcuts">
+  <img src="docs/images/deck-devices.png" width="32%" alt="Devices page with a pointer shortcut for each monitor, Phone Link, PS Remote and HUD controls">
+</p>
+
+**Laptop** opens apps and sends shortcuts. **Media** controls playback and volume. **Devices** switches the pointer between monitors and opens linked tools. See [Work and the button editor](android/deck/README.md#customize-your-deck) to make your own shortcuts.
+
+**Android app** · [Build and install JARVIS Deck](android/deck/README.md) to open it from your app drawer in full screen. The app and Chrome have separate pairings and saved layouts.
 
 Connect the phone and laptop to the same Wi-Fi. Say **“Pair my phone”** on the laptop. Scan the QR code or open the address shown under it in your phone browser and enter the one-time key. Already paired? Refresh the same browser tab. No USB debugging is needed.
 
-Rotate the phone sideways for four columns of buttons or use three columns in portrait. Swipe across the buttons or tap **Home**, **Laptop**, **Media**, **Work** or **Devices**. Try **Laptop → Calculator** first. Open the chat bubble to see JARVIS's replies. “Sent” means the laptop accepted the request. Linked apps and devices still need to be available on the laptop.
+Try **Laptop → Calculator** first. Open the chat bubble to see JARVIS's replies. “Sent” means the laptop accepted the request. Linked apps and devices still need to be available on the laptop.
 
-- **Customize** by holding a button. Choose a built-in action or enter a custom command. Tap the pencil to swap buttons by dragging, then tap the check mark. Changes stay in this browser on this phone. Custom commands require confirmation. Avoid saving sensitive text.
+- **Customize** by holding a button. Choose a built-in action or enter a custom command. Tap the pencil to swap buttons by dragging, then tap the check mark. Custom commands require confirmation. Avoid saving sensitive text.
 - **Touchpad** turns the phone into a trackpad. **Keyboard** types into the currently focused laptop field without pressing Enter. Focus a blank document first.
 - **Talk** opens the existing voice control. Allow microphone access, leave the laptop mic unmuted and tap again when finished. **Deck** returns to the buttons and stops voice input. The full-screen button hides browser controls where supported.
 
