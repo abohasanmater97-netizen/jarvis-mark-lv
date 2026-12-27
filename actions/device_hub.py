@@ -308,7 +308,8 @@ TOOL = {
         "For Holo Screen use action=holo_screen with target=open, close, engineering, engine, simulate, "
         "education, graph, workshop, mission, earth, computer, whiteboard, memory, explain, explode, assemble, "
         "xray, isolate, reset, track, mirror, extrude, scan, pause or resume. Explain reads the indicated part. "
-        "Use target='research <public topic>' for photos, research, recent news and football appearances inside Holo Screen."
+        "Use target='research <public topic>' for photos, videos, research, recent news and football appearances inside Holo Screen. "
+        "Use 'play-video <topic>' for inline playback or 'video:pause', 'video:play', 'video:bigger' for the selected clip."
     ),
     "parameters": {"type": "OBJECT", "properties": {
         "action": {"type": "STRING", "enum": ["discover", "pair", "playstation", "phone_link", "hud", "ar_hud", "hud_close", "air_mouse", "touchpad",

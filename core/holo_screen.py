@@ -317,6 +317,11 @@ class HoloWindow(HoloView, QWidget):
 
     def tick(self):
         now = time.monotonic()
+        if any(v.playing for v in self.research.videos.values()):
+            from core.desktop_screen import desktop_unlocked
+
+            if self.mode != "Research" or self.isMinimized() or not self.isVisible() or not desktop_unlocked():
+                self.research.pause_videos()
         dt = min(0.12, now - self.last_tick)
         self.last_tick = now
         if self.last_frame and now - self.last_frame > 0.45:
@@ -377,6 +382,7 @@ class HoloWindow(HoloView, QWidget):
             self.scan_status = f"{len(value)} MATCHES" if value else "NO CONFIDENT MATCH"
 
     def load(self, scene, subject, mode, reset=True):
+        self.research.pause_videos()
         self.cancel()
         self.cache_key = None
         self.snapshot = self.board.frame = None
@@ -413,6 +419,7 @@ class HoloWindow(HoloView, QWidget):
         return self.globe_label
 
     def mode_to(self, mode):
+        self.research.pause_videos()
         self.cancel()
         if self.mode == "Research" or mode == "Research":
             self.typed = ""
@@ -475,6 +482,10 @@ class HoloWindow(HoloView, QWidget):
             return "Holo Screen ready."
         if key.startswith("research "):
             return self.research.start(self, value.strip().split(maxsplit=1)[1])
+        if key.startswith(("videos ", "play-video ")):
+            return self.research.start(
+                self, value.strip().split(maxsplit=1)[1], play=key.startswith("play-video ")
+            )
         if self.mode == "Research":
             message = self.research.command(self, key, old)
             if message is not None:
@@ -712,9 +723,15 @@ class HoloWindow(HoloView, QWidget):
                 self.drag = None
                 return
             board.selected = name
+            if name in board.videos:
+                board.active_video = name
             board.order.remove(name)
             board.order.append(name)
             self.drag["origin"] = board.rects[name].topLeft()
+        if key.endswith(":size") and key.split(":")[0] in self.research.videos:
+            name = key.split(":")[0]
+            self.research.select_video(name)
+            self.drag["width"] = self.research.rects[name].width()
         if key == "board":
             bp = self.board_point(p)
             if self.board.tools["Exit"].contains(bp):
@@ -748,8 +765,16 @@ class HoloWindow(HoloView, QWidget):
             d["moved"] = True
         if not d["moved"]:
             return
-        if key.startswith("research-card:"):
-            self.research.move(key.split(":")[1], d["origin"] + total)
+        if "width" in d:
+            board = self.research
+            name = key.split(":")[0]
+            if name in board.rects:
+                self.research.resize_video(
+                    (d["width"] + total.x() + total.y() * 0.5) / board.rects[name].width()
+                )
+        elif key.startswith("research-card:"):
+            if key.split(":")[1] in self.research.rects:
+                self.research.move(key.split(":")[1], d["origin"] + total)
         elif key == "reader-pan":
             self.research.pinch(1, delta)
         elif key.startswith("drag:"):
@@ -785,12 +810,14 @@ class HoloWindow(HoloView, QWidget):
         if key.startswith("research-card:"):
             if not d["moved"]:
                 name = key.split(":")[1]
-                if name.startswith("photo"):
+                if name in self.research.videos:
+                    self.command(name + ":toggle")
+                elif name.startswith("photo"):
                     if int(name[-1]) < len(self.research.images):
                         self.research.inspect(self, "photos", int(name[-1]))
                 else:
                     self.research.inspect(self, name)
-        elif key == "reader-pan":
+        elif key == "reader-pan" or ("width" in d and d["moved"]):
             pass
         elif key == "board":
             self.board.finish()
@@ -878,10 +905,35 @@ class HoloWindow(HoloView, QWidget):
             self.command("next" if pose == "left" else "previous")
             return
         photo = self.popup == "reader" and self.research.focus == "photos"
-        can_zoom = photo or (
-            not self.popup and self.mode not in ("Computer", "Whiteboard", "Mission", "Research")
+        videos = (
+            self.mode == "Research"
+            and not self.popup
+            and self.research.show_videos
+            and bool(self.research.videos)
+        )
+        can_zoom = (
+            photo
+            or videos
+            or (not self.popup and self.mode not in ("Computer", "Whiteboard", "Mission", "Research"))
         )
         if len(hand.pinches) == 2 and can_zoom:
+            if videos and not self.pair:
+                # Keep the grabbed clip locked even when the two hands cross.
+                target = self.target(self.pos) if self.pos is not None else ""
+                if self.drag:
+                    target = self.drag["key"]
+                name = target.removeprefix("research-card:").split(":")[0]
+                if name not in self.research.videos:
+                    center = self.project(tuple((a + b) / 2 for a, b in zip(*hand.pinches)), hand.camera_aspect)
+                    name = next(
+                        (
+                            k
+                            for k in reversed(self.research.order)
+                            if k in self.research.videos and self.research.rects[k].contains(center)
+                        ),
+                        self.research.active_video,
+                    )
+                self.research.select_video(name)
             self.aim.clear()
             self.drag = None
             self.model.grab = self.model.grab_pose = None
@@ -891,10 +943,18 @@ class HoloWindow(HoloView, QWidget):
                 zoom, twist, x, y = pair_change(self.pair, hand.pinches, hand.camera_aspect)
                 if photo:
                     self.research.pinch(zoom, P(x * W, y * H))
+                elif videos:
+                    origin = self.project((0, 0), hand.camera_aspect)
+                    delta = (
+                        self.project((x, y), hand.camera_aspect) - origin
+                        if self.mirror
+                        else P(x * W / 0.8, y * H / 0.8)
+                    )
+                    self.research.resize_video(zoom, delta)
                 else:
                     self.canvas.move_view(twist * 1.6, 0, zoom, x * 800, y * 540)
             self.pair = hand.pinches
-            self.status = "TWO HANDS"
+            self.status = "RESIZE VIDEO" if videos else "TWO HANDS"
             return
         self.pair = None
         if not hand.pointer:
@@ -966,6 +1026,13 @@ class HoloWindow(HoloView, QWidget):
             self.mouse = False
 
     def wheelEvent(self, event):
+        if self.mode == "Research" and not self.popup:
+            name = self.target(self.local(event.position())).removeprefix("research-card:").split(":")[0]
+            if name in self.research.videos:
+                self.research.select_video(name)
+                self.research.resize_video(1.12 if event.angleDelta().y() > 0 else 1 / 1.12)
+                self.update()
+            return
         if not self.popup or (self.popup == "reader" and self.research.focus == "photos"):
             self.command("in" if event.angleDelta().y() > 0 else "out")
 
@@ -998,6 +1065,7 @@ class HoloWindow(HoloView, QWidget):
                 self.command(key)
 
     def closeEvent(self, event):
+        self.research.clear_videos()
         self.timer.stop()
         self.closing = True
         if self.companion:

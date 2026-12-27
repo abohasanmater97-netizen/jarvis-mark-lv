@@ -26,6 +26,8 @@ JARVIS opens a separate workspace with photos, an overview, further reading and 
 | Check a source | Point at a card and pinch, then select **Open source** | Click **Open source** to visit the page in your browser. |
 | Hear the summary | Pinch **Read aloud** | Say “Read the overview”. |
 
+**Watch videos inside Holo Screen.** Try “Jarvis, open Holo Screen and show me videos about Saturn.” Research adds up to two clips when available. Tap a video to play or pause, pinch and drag it to move, or spread two pinches to enlarge it. With one hand, tap **Bigger**. Clips start muted. [Video sources and controls](docs/holo-screen.md#video-cards)
+
 **Try another topic** while Holo Screen is open. Say “Research black holes”, “Show me pictures of Dubai” or “اعرض صور عن الفضاء”. Choose **Refresh** to repeat the search.
 
 **For football fans**, try “Show me photos of Cristiano Ronaldo”, then “When did he last play?” The board checks ESPN’s recent player log for a recorded appearance in a completed match. The log can lag behind live play. Open the match card to check the date, score and source.

@@ -19,10 +19,12 @@ from actions.device_hub import device_hub
 from core.holo_commands import phrase
 from core.holo_input import HoloFrame, HoloTracker, Stabilizer, pair_change
 from core.holo_models import engine, sketch_solid
-from core.holo_research import Card, appearances
+from core.holo_research import Card, _video_assets, appearances
 from core.holo_screen import HoloWindow
+from core.holo_video import VideoTile
 from core.text_assistant import direct_phrase
 from core.viewport import GestureCamera, HandInput
+from core.visual_brief import Asset
 
 
 class HoloTests(unittest.TestCase):
@@ -65,6 +67,136 @@ class HoloTests(unittest.TestCase):
         player = Mock()
         device_hub({"action": "holo_screen", "target": "explode"}, player)
         player.control_holo_screen.assert_called_once_with("explode")
+
+    def test_video_voice_and_metadata(self):
+        self.assertEqual(
+            direct_phrase("Jarvis, open Holo Screen and show me videos about Saturn."),
+            "/holoscreen videos saturn",
+        )
+        self.assertEqual(phrase("Play a video of Apollo 11", True), "play-video apollo 11")
+        self.assertEqual(phrase("show photos and videos of Dubai", True), "videos dubai")
+        self.assertEqual(phrase("pause the video", True), "video:pause")
+        self.assertEqual(phrase("play video two", True), "video1:play")
+        self.assertEqual(phrase("show me videos of him", True), "video:show")
+        self.assertEqual(phrase("كبر الفيديو", True), "video:bigger")
+        self.assertEqual(phrase("افتح شاشة الهولو وحط فيديو عن الفضاء"), "videos الفضاء")
+        self.assertIsNone(phrase("pause the video"))
+        variants = [
+            {
+                "type": "video/webm",
+                "src": f"https://upload.wikimedia.org/test-{h}.webm",
+                "width": 640,
+                "height": h,
+            }
+            for h in (240, 480, 720)
+        ]
+        variants.insert(0, dict(variants[1], src="https://example.org/clip.webm"))
+        info = {"extmetadata": {"LicenseShortName": {"value": "CC0"}}, "derivatives": variants}
+        page = {"title": "File:Demo.webm", "videoinfo": [info]}
+        self.assertTrue(_video_assets([page])[0][0].video.endswith("test-480.webm"))
+        info["derivatives"] = variants[:1]
+        self.assertFalse(_video_assets([page]))
+
+    def video_board(self):
+        w = self.w
+        w.command("research")
+        b = w.research
+        b.topic = "Test"
+        b.receive(
+            w,
+            "videos",
+            tuple(
+                Asset(
+                    "Film",
+                    "Example",
+                    "https://commons.wikimedia.org/",
+                    video=f"https://upload.wikimedia.org/{i}.webm",
+                )
+                for i in (1, 2)
+            ),
+        )
+        w.grab()
+        return b
+
+    def test_video_tap_hold_and_two_pinch_resize(self):
+        b = self.video_board()
+        w = self.w
+        v = b.videos["video0"]
+        r = b.rects["video0"]
+        area = w.camera_rect(4 / 3)
+
+        def tip(p):
+            return (p.x() - area.left()) / area.width(), (p.y() - area.top()) / area.height()
+
+        point = tip(r.center())
+        with patch.object(v, "play") as play:
+            self.sample(point)
+            self.sample(point, (point,))
+            self.sample(point)
+            play.assert_called_once()
+        v.playing = True
+        self.sample(point, (point,))
+        self.sample(point)
+        self.assertFalse(v.playing)
+        before = r.x()
+        with patch.object(v, "play") as play:
+            self.sample(point, (point,))
+            self.sample(point, ((point[0] + 0.12, point[1]),))
+            self.sample(point)
+            self.assertGreater(r.x(), before + 100)
+            w.grab()
+            self.sample(tip(r.center()))
+            self.sample(None, ((0.3, 0.3), (0.5, 0.3)))
+            self.sample(None, ((0.2, 0.3), (0.6, 0.3)))
+            self.assertGreater(r.width(), 450)
+            self.assertEqual(b.rects["video1"].width(), 410)
+            self.sample(None)
+            play.assert_not_called()
+        w.grab()
+        resize = next(rect.center() for rect, key in w.targets if key == "video0:size")
+        w.begin(resize)
+        w.pointer_move(resize + P(110, 0))
+        w.release()
+        self.assertGreater(r.width(), 600)
+        w.command("video:bigger")
+        w.command("video:bigger")
+        self.assertLessEqual(r.bottom(), 798)
+        self.assertLessEqual(r.right(), 1434)
+        self.assertFalse(w.grab().isNull())
+
+    def test_video_lifecycle_and_late_results(self):
+        w = self.w
+        b = self.video_board()
+        v = b.videos["video1"]
+        v.playing = True
+        with patch("core.desktop_screen.desktop_unlocked", return_value=False):
+            w.tick()
+        self.assertFalse(v.playing)
+        v.playing = True
+        w.command("video:hide")
+        self.assertFalse(v.playing)
+        self.assertNotIn("video1", b.order)
+        w.command("video:show")
+        self.assertIn("video1", b.order)
+        v.playing = True
+        w.command("earth")
+        self.assertFalse(v.playing)
+        with patch("core.holo_screen.threading.Thread"), patch.object(VideoTile, "play") as play:
+            w.command("play-video Moon")
+            self.assertTrue(v.disposed)
+            self.assertFalse(b.videos)
+            w.command("video:pause-all")
+            b.receive(w, "videos", (v.asset,))
+            play.assert_not_called()
+            w.command("play-video Test")
+            w.command("engineering")
+            b.receive(w, "videos", (v.asset,))
+            play.assert_not_called()
+            w.command("research Neptune")
+            b.receive(w, "profile", ())
+            b.receive(w, "videos", (Asset("Unsafe", "", "", video="file:///invalid"),))
+            self.assertFalse(b.videos)
+            self.assertIn("No playable", w.command("video:play"))
 
     def test_research_routes_and_private_topics(self):
         self.assertEqual(

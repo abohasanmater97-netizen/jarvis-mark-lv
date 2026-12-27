@@ -10,6 +10,7 @@ from PyQt6.QtCore import QRectF as R
 from PyQt6.QtGui import QDesktopServices, QFontMetrics, QImageReader
 
 from core import holo_research as net
+from core.holo_video import VideoTile, playable
 from core.holo_view import CENTER, DIM, GOLD, ICE, LEFT, RIGHT, WHITE, font, plate, text
 
 LAYOUT = {
@@ -78,11 +79,43 @@ class ResearchBoard:
         self.images = []
         self.focus = ""
         self.index = 0
+        self.videos = {}
+        self.show_videos = True
+        self.active_video = ""
+        self.play_when_ready = ""
         self.arrange()
+
+    def pause_videos(self):
+        self.play_when_ready = ""
+        for tile in self.videos.values():
+            if tile.playing:
+                tile.pause()
+
+    def clear_videos(self):
+        self.pause_videos()
+        for tile in self.videos.values():
+            tile.dispose()
+        self.videos.clear()
+        self.active_video = ""
 
     def arrange(self):
         self.rects = {k: R(*v) for k, v in LAYOUT.items()}
-        if len(self.images) == 2:
+        if self.videos and self.show_videos:
+            for name in ("photo0", "photo1", "photo2"):
+                del self.rects[name]
+            if len(self.videos) == 2:
+                self.rects.update(video0=R(23, 164, 410, 303), video1=R(23, 482, 410, 304))
+                if len(self.images) == 1:
+                    self.rects["photo0"] = R(448, 164, 322, 622)
+                elif self.images:
+                    self.rects.update(photo0=R(448, 164, 322, 303), photo1=R(448, 482, 322, 304))
+            else:
+                self.rects["video0"] = R(23, 164, 747, 400)
+                if self.images:
+                    self.rects["photo0"] = R(23, 579, 366, 207)
+                if len(self.images) > 1:
+                    self.rects["photo1"] = R(404, 579, 366, 207)
+        elif len(self.images) == 2:
             del self.rects["photo2"]
             self.rects["photo1"] = R(448, 164, 322, 622)
         elif len(self.images) == 1:
@@ -95,11 +128,14 @@ class ResearchBoard:
         self.order = list(self.rects)
         self.selected = ""
 
-    def start(self, w, query):
+    def start(self, w, query, play=False):
         subject = net.topic(query)
         if not subject:
             return w.notice("Choose a public topic without private details, links or file paths.")
         w.mode_to("Research")
+        self.clear_videos()
+        self.show_videos = True
+        self.play_when_ready = "video0" if play else ""
         for key in tuple(w.busy):
             if key.startswith("Research/"):
                 w.revisions[key] += 1
@@ -127,6 +163,7 @@ class ResearchBoard:
             if article:
                 self.topic = q = article.title
             self.request(w, "photos", lambda: net.photos(q, article))
+            self.request(w, "videos", lambda: net.videos(q, article))
             self.request(w, "news", lambda: net.headlines(q))
             self.request(w, "sources", lambda: net.references(q))
             if (not article and 2 <= len(q.split()) <= 3) or (
@@ -138,6 +175,30 @@ class ResearchBoard:
                 )
             ):
                 self.request(w, "matches", lambda: net.football(q))
+        elif key == "videos":
+            if w.mode == "Research" and w.drag and w.drag["key"].startswith("research-card:"):
+                w.cancel()
+            for asset in self.results[key][:2]:
+                if playable(asset.video):
+                    name = f"video{len(self.videos)}"
+                    self.videos[name] = VideoTile(w, asset, decode(asset.image) if asset.image else None)
+            self.active_video = next(iter(self.videos), "")
+            if self.videos and self.show_videos:
+                self.arrange()
+                if (
+                    self.play_when_ready in self.videos
+                    and w.mode == "Research"
+                    and w.isVisible()
+                    and not w.isMinimized()
+                    and not w.popup
+                    and not w.paused
+                ):
+                    from core.desktop_screen import desktop_unlocked
+
+                    if desktop_unlocked():
+                        self.select_video(self.play_when_ready)
+                        self.videos[self.active_video].play()
+            self.play_when_ready = ""
         elif key == "photos":
             good = []
             for card in self.results[key]:
@@ -146,7 +207,11 @@ class ResearchBoard:
                     self.images.append(image)
                     good.append(card)
             self.results[key] = tuple(good)
-            if not self.selected:
+            if self.videos and self.show_videos and not any(k.startswith("photo") for k in self.order):
+                saved = {k: r for k, r in self.rects.items() if k in self.videos}
+                self.arrange()
+                self.rects.update(saved)
+            elif not self.selected:
                 self.arrange()
         if not self.pending and w.mode == "Research":
             w.until = 0
@@ -178,6 +243,7 @@ class ResearchBoard:
         cards = self.items(key)
         if not cards:
             return w.notice("Still looking up this topic." if self.pending else "No result available.")
+        self.pause_videos()
         self.focus = key
         self.reading = cards
         self.index = index % len(cards)
@@ -188,7 +254,74 @@ class ResearchBoard:
 
     def move(self, key, point):
         r = self.rects[key]
-        r.moveTo(max(6, min(point.x(), 1434 - r.width())), max(76, min(point.y(), 798 - r.height())))
+        r.moveTo(
+            max(6, min(point.x(), 1434 - r.width())),
+            max(156 if key in self.videos else 76, min(point.y(), 798 - r.height())),
+        )
+
+    def select_video(self, key):
+        self.active_video = self.selected = key
+        self.order.remove(key)
+        self.order.append(key)
+
+    def resize_video(self, scale, delta=None):
+        key = self.active_video
+        if key not in self.rects:
+            return
+        self.select_video(key)
+        rect = self.rects[key]
+        center = rect.center() + (delta or P())
+        width = max(386, min(976, rect.width() * scale))
+        rect.setWidth(width)
+        rect.setHeight((width - 12) * 9 / 16 + 91)
+        rect.moveCenter(center)
+        self.move(key, rect.topLeft())
+
+    def video_command(self, w, key):
+        name, action = key.split(":", 1)
+        if action == "pause-all":
+            self.pause_videos()
+            return "Videos paused."
+        if action in ("pause", "hide"):
+            self.play_when_ready = ""
+        if action == "pause" and not self.show_videos:
+            return "Videos paused."
+        if not self.videos:
+            if "videos" in self.pending or "profile" in self.pending:
+                if action == "play":
+                    self.play_when_ready = "video0" if name == "video" else name
+                if action in ("show", "hide"):
+                    self.show_videos = action == "show"
+                return w.notice("Still looking for videos.")
+            return w.notice("No playable clips found. Try another topic or Refresh.")
+        if action == "hide" or (action == "show-hide" and self.show_videos):
+            self.pause_videos()
+            self.show_videos = False
+            self.arrange()
+            return "Videos hidden."
+        if not self.show_videos:
+            self.show_videos = True
+            self.arrange()
+        if action in ("show-hide", "show"):
+            return "Videos visible."
+        if name == "video":
+            name = self.active_video
+        if name not in self.videos:
+            return w.notice("That video is unavailable.")
+        self.select_video(name)
+        if action in ("size", "bigger", "smaller"):
+            width = self.rects[name].width()
+            scale = 1.35 if action == "bigger" else 0.75
+            if action == "size":
+                scale = (410 if width > 615 else 970) / width
+            self.resize_video(scale)
+            return "Video resized."
+        tile = self.videos[name]
+        if action == "audio" and tile.audio and tile.audio.isMuted():
+            for other in self.videos.values():
+                if other.audio:
+                    other.audio.setMuted(True)
+        return tile.command(action)
 
     def pinch(self, scale, delta=None):
         if self.focus == "photos":
@@ -206,6 +339,10 @@ class ResearchBoard:
             )
 
     def command(self, w, key, old):
+        if key.startswith(("video:", "video0:", "video1:")):
+            return self.video_command(w, key)
+        if key in ("pause", "new-topic", "keyboard", "menu", "scan"):
+            self.pause_videos()
         if key == "new-topic":
             w.typed = ""
             w.popup = "keyboard"
@@ -250,18 +387,22 @@ class ResearchBoard:
     def draw(self, w, p):
         plate(p, R(23, 82, 1394, 66), "#417287", "#ee061a28")
         text(p, R(44, 84, 151, 62), "RESEARCH   /", 17, ICE, LEFT, True)
-        text(p, R(191, 85, 523, 59), self.topic or "Explore a public topic", 26)
+        text(p, R(191, 85, 418, 59), self.topic or "Explore a public topic", 26)
         state = "SEARCHING" if self.pending else ("READY" if any(self.results.values()) else "NO RESULTS")
-        text(p, R(703, 89, 118, 52), state if self.topic else "", 14, GOLD, RIGHT, True)
+        text(p, R(607, 89, 111, 52), state if self.topic else "", 14, GOLD, RIGHT, True)
+        video_label = "Hide videos" if self.videos and self.show_videos else "Show videos"
+        if not self.videos:
+            video_label = "No clips" if "videos" in self.results else "Videos"
         for n, (s, k) in enumerate(
             (
                 ("New topic", "new-topic"),
+                (video_label, "video:show-hide"),
                 ("Refresh", "refresh-research"),
                 ("Tidy cards", "restore"),
                 ("Read aloud", "read-overview"),
             )
         ):
-            w.button(p, R(841 + n * 141, 94, 132, 42), s, k, n == 0)
+            w.button(p, R(738 + n * 134, 94, 126, 42), s, k, n == 0)
         if not self.topic:
             plate(p, R(306, 284, 828, 304), ICE)
             text(p, R(336, 320, 768, 60), "What would you like to explore?", 31, WHITE, CENTER)
@@ -277,6 +418,9 @@ class ResearchBoard:
             return
         for key in self.order:
             r = self.rects[key]
+            if key in self.videos:
+                self.videos[key].draw(w, p, key, r, key == self.active_video)
+                continue
             photo = key.startswith("photo")
             index = int(key[-1]) if photo else 0
             cards = self.items(key)

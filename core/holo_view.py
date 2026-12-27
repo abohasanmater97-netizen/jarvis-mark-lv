@@ -576,6 +576,13 @@ class HoloView:
         )
         if self.mode == "Research" and self.until <= time.monotonic():
             line = "Pinch and drag a card to move it    /    Tap to inspect    /    Two pinches on an open photo to zoom"
+            if self.research.videos and self.research.show_videos and not self.popup:
+                line = "Tap video to play or pause    /    Pinch and drag to move    /    Spread two pinches to resize"
+                if self.pos is not None:
+                    target = self.target(self.pos).removeprefix("research-card:").split(":")[0]
+                    if target in self.research.videos:
+                        asset = self.research.videos[target].asset
+                        line = asset.credit + "    /    " + asset.title
         text(p, R(27, 864, 1190, 34), line, 15, GOLD if self.until > time.monotonic() else DIM)
         text(p, R(1210, 864, 203, 34), datetime.now().strftime("%H:%M:%S   LOCAL"), 15, ICE, RIGHT, True)
         if self.popup:

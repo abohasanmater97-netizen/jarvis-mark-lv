@@ -77,8 +77,56 @@ ALIASES = {
 }
 
 
+def video_command(text):
+    controls = {
+        "make the video bigger": "video:bigger",
+        "make video bigger": "video:bigger",
+        "make video smaller": "video:smaller",
+        "make the video smaller": "video:smaller",
+        "enlarge video": "video:bigger",
+        "shrink video": "video:smaller",
+        "pause videos": "video:pause-all",
+        "pause all videos": "video:pause-all",
+        "pause the videos": "video:pause-all",
+        "hide videos": "video:hide",
+        "show videos": "video:show",
+        "show me videos": "video:show",
+        "شغل الفيديو": "video:play",
+        "وقف الفيديو": "video:pause",
+        "كبر الفيديو": "video:bigger",
+        "صغر الفيديو": "video:smaller",
+    }
+    if text in controls:
+        return controls[text]
+    if re.fullmatch(
+        r"(?:show(?: me)?|put|add|bring up) (?:some |the )?(?:videos?|clips?)(?: (?:too|as well|of him|of her|about it|about him|about her))?",
+        text,
+    ):
+        return "video:show"
+    control = re.fullmatch(r"(play|pause|resume|stop) (?:the )?(?:video|clip)(?: (one|two|1|2))?", text)
+    if control:
+        slot = {"one": "0", "two": "1", "1": "0", "2": "1"}.get(control[2], "")
+        action = "play" if control[1] in ("play", "resume") else "pause"
+        return f"video{slot}:{action}"
+    search = re.fullmatch(
+        r"(?:(play|show(?: me)?|put|add|find|get(?: me)?|bring up|اعرض|حط|شغل|ورجيني) )?"
+        r"(?:a |some |the )?(?:(?:photos|pictures|images) and )?(?:videos?|clips?|فيديوهات|فيديو)"
+        r"(?: and (?:photos|pictures|images))? (?:of |about |on |for |عن )?(.+)",
+        text,
+    )
+    if search:
+        topic = re.sub(r" (?:inside|on|in) (?:it|here|the holo screen|holo screen)$", "", search[2])
+        prefix = "play-video " if search[1] in ("play", "شغل") else "videos "
+        if topic in ("him", "her", "it", "this", "them", "that"):
+            return "video:play" if prefix == "play-video " else "video:show"
+        return prefix + topic
+    return None
+
+
 def research_command(text):
     text = re.sub(r"^(?:and |then |please |can you |could you )+", "", text.strip().casefold())
+    if video := video_command(text):
+        return video
     followups = {
         "next photo": "photo-next",
         "previous photo": "photo-back",
@@ -115,7 +163,7 @@ def research_command(text):
         subject,
     )
     subject = re.sub(
-        r" (?:things|stuff|photos|pictures|images)$",
+        r" (?:things|stuff|photos|pictures|images|videos)$",
         "",
         subject,
     )
@@ -187,7 +235,7 @@ def phrase(text, active=False):
         if (
             match
             or re.search(
-                r"\b(?:photos?|pictures?|images?|news|research|inside it|things|last match|last play|last time|play last|overview|صور|معلومات|ابحث)\b",
+                r"\b(?:videos?|clips?|photos?|pictures?|images?|news|research|inside it|things|last match|last play|last time|play last|overview|صور|معلومات|ابحث|ال?فيديو|فيديوهات|فيديو)\b",
                 text,
             )
             or text.startswith(("tell me about ", "look up "))

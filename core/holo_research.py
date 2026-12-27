@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from urllib.parse import quote, urlsplit
@@ -14,8 +14,11 @@ import requests
 
 from core.visual_brief import (
     _HEADERS,
+    _SPACE,
+    Asset,
     _api,
     _attribution,
+    _nasa_clips,
     _plain,
     _public_topic,
     _thumbnail,
@@ -167,6 +170,87 @@ def references(query):
         and s.url.startswith("https://")
         and not urlsplit(s.url).hostname.endswith(".wikipedia.org")
     )
+
+
+def _video_assets(pages):
+    """Prefer a streamable WebM transcode to a full-resolution original."""
+    clips = []
+    for page in pages:
+        info = (page.get("videoinfo") or [{}])[0]
+        asset = _attribution(page, info)
+        if not asset:
+            continue
+        variants = [
+            v
+            for v in info.get("derivatives", ())
+            if str(v.get("type", "")).startswith("video/webm")
+            and _valid_link(v.get("src"), "upload.wikimedia.org")
+            and 144 <= v.get("height", 0) <= 720
+            and 0 < v.get("width", 0) <= 1280
+        ]
+        if variants:
+            url = min(variants, key=lambda v: abs(v["height"] - 480))["src"]
+        elif (
+            info.get("mime") in ("video/webm", "video/ogg", "video/mp4")
+            and 0 < info.get("size", 0) <= 24_000_000
+            and _valid_link(info.get("url"), "upload.wikimedia.org")
+        ):
+            url = info["url"]
+        else:
+            continue
+        if any(c.video == url for c, _ in clips):
+            continue
+        thumb = info.get("thumburl", "").replace(
+            "https://thumb.wikimedia.org/", "https://upload.wikimedia.org/", 1
+        )
+        clips.append((replace(asset, video=url), thumb))
+        if len(clips) == 2:
+            break
+    return clips
+
+
+def videos(query, article=None) -> tuple[Asset, ...]:
+    """Resolve public metadata and posters only. Playback opens the stream on demand."""
+    clips = []
+    if _SPACE.search(query) or re.search(r"\b(?:apollo|eclipse|black hole|milky way)\b", query, re.IGNORECASE):
+        try:
+            clips = [(a, a.video.rsplit("~", 1)[0] + "~thumb.jpg") for a in _nasa_clips(query)]
+        except (requests.RequestException, ValueError, TypeError):
+            pass
+    with _session() as s:
+        fields = {
+            "prop": "videoinfo",
+            "viprop": "url|size|mime|derivatives|extmetadata",
+            "viurlwidth": 500,
+            "viextmetadatafilter": "Artist|LicenseShortName",
+        }
+        if not clips:
+            try:
+                clips = _video_assets(
+                    _api(
+                        s,
+                        generator="search",
+                        gsrnamespace=6,
+                        gsrsearch=query + " filetype:video",
+                        gsrlimit=5,
+                        **fields,
+                    )
+                )
+            except ValueError:
+                pass
+        if not clips and article:
+            media = _json(s, article.source.replace("/wiki/", "/api/rest_v1/page/media-list/"))
+            titles = [v["title"] for v in media.get("items", []) if v.get("type") == "video" and v.get("title")]
+            if titles:
+                clips = _video_assets(_api(s, titles="|".join(titles[:5]), **fields))
+        assets = []
+        for clip, thumb in clips:
+            try:
+                clip = replace(clip, image=_thumbnail(s, thumb))
+            except requests.RequestException:
+                pass
+            assets.append(clip)
+    return tuple(assets)
 
 
 def headlines(query):

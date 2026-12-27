@@ -56,7 +56,21 @@ Say **“Jarvis, open Holo Screen and put Cristiano Ronaldo things inside it”*
 - Select an overview, article or match to inspect it. **Open source** launches the source in your browser. **Read aloud** speaks the start of the overview. **Refresh** repeats the lookup.
 - For a footballer, ask **“When did he last play?”** or **“When did she last play?”**. The board accepts a completed result with a recorded appearance for an exact player match. Coverage is limited to the provider’s recent player log and can lag behind matches. Dates use the source timestamp.
 
-Research uses the internet. Public topic searches go to Wikipedia, Wikimedia Commons, Google News and web search providers. The photo fallback can also use NASA. ESPN handles player lookups. No paid key is required. Use public topics only. Camera frames stay local. Results can be incomplete or refer to another subject with a similar name. Check the displayed title, date and source. Research cards stay in this window and are excluded from the companion presentation.
+Research uses the internet. Public topic searches go to Wikipedia, Wikimedia Commons, Google News and web search providers. NASA can supply photos and videos. ESPN handles player lookups. No paid key is required. Use public topics only. Camera frames stay local. Results can be incomplete or refer to another subject with a similar name. Check the displayed title, date and source. Research cards stay in this window and are excluded from the companion presentation.
+
+### Video cards
+
+Say **“Jarvis, open Holo Screen and show me videos about Saturn”** or enter `/holoscreen videos Saturn`. Research automatically looks for up to two playable clips from Wikimedia Commons or NASA. The board shows previews until you choose Play. To start the first clip directly, say **“Play a video about Saturn”** while Holo Screen is open.
+
+| Action | Hand control | Other controls |
+| --- | --- | --- |
+| Play or pause | Point at a video and pinch briefly | Click the video, say “Play video two” or “Pause the video” |
+| Move | Pinch and hold the picture, move your hand, then release | Drag the picture |
+| Resize | Hold the video and pinch with your other hand. Spread or bring your hands together. | Scroll over the video or say “Make the video bigger” |
+| Resize with one hand | Tap **Bigger** or **Smaller**. Drag the same button right or left for finer control. | Click or drag the size button |
+| Listen | After playback starts, pinch **Unmute** on one card | Select **Mute** to silence it |
+
+Videos start muted. **Source** opens the provider’s page in your browser. **Tidy cards** resets the layout. **Hide videos** pauses the clips and makes room for the photo gallery. Changing topics or closing Holo Screen releases the players. Some topics have no clips, and playback depends on network access and codec support. Use **Refresh** to try again.
 
 For presentations, set Windows to Extend and choose **Menu → Dual display**. The second screen shows the model or ink. It pauses on Mission, Computer and Galaxy. Display moves the whole interface. Review any model and whiteboard contents before presenting.
 
