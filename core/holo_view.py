@@ -274,6 +274,9 @@ class HoloView:
         p.restore()
 
     def render_stage(self, p):
+        if self.mode == "Research":
+            self.research.draw(self, p)
+            return
         if self.mode == "Whiteboard":
             pixmap = self.board.grab()
             p.drawPixmap(BOARD, pixmap, R(pixmap.rect()))
@@ -440,9 +443,16 @@ class HoloView:
             text(p, R(440, 550, 560, 41), "CTRL + ALT + F10    /    STOP CAMERA", 17, GOLD, CENTER, True)
 
     def overlays(self, p):
-        if self.popup == "keyboard":
+        if self.popup == "reader":
+            self.research.reader(self, p)
+        elif self.popup == "keyboard":
             plate(p, R(290, 331, 860, 438), "#51b6c7", "#fc071822")
-            text(p, R(325, 349, 785, 40), "LOCAL CONSOLE   /   MODEL, CITY OR WORKSPACE", 16, ICE, LEFT, True)
+            label = (
+                "PUBLIC WEB SEARCH   /   ENTER A TOPIC"
+                if self.mode == "Research"
+                else "LOCAL CONSOLE   /   MODEL, CITY OR WORKSPACE"
+            )
+            text(p, R(325, 349, 785, 40), label, 16, ICE, LEFT, True)
             plate(p, R(325, 400, 790, 55))
             text(p, R(345, 400, 745, 55), self.typed[-48:] + "▏", 20)
             for i, row in enumerate(("1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")):
@@ -555,14 +565,17 @@ class HoloView:
             )
         ):
             self.button(p, R(595 + i * 93, 14, 87, 40), s, k, on, k == "close", 14)
+        pitch = (W - 39) / len(MODES)
         for i, mode in enumerate(MODES):
-            r = R(23 + i * 175, 812, 168, 49)
+            r = R(23 + i * pitch, 812, pitch - 7, 49)
             self.button(p, r, MODE_LABELS[i], mode.lower(), mode == self.mode, px=16)
         line = (
             self.hint
             if self.until > time.monotonic()
             else "Pinch to grab    /    Two pinches to zoom + twist    /    M for menu    /    Fist to pause"
         )
+        if self.mode == "Research" and self.until <= time.monotonic():
+            line = "Pinch and drag a card to move it    /    Tap to inspect    /    Two pinches on an open photo to zoom"
         text(p, R(27, 864, 1190, 34), line, 15, GOLD if self.until > time.monotonic() else DIM)
         text(p, R(1210, 864, 203, 34), datetime.now().strftime("%H:%M:%S   LOCAL"), 15, ICE, RIGHT, True)
         if self.popup:

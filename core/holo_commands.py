@@ -2,8 +2,18 @@
 
 import re
 
-MODES = ("Engineering", "Education", "Workshop", "Mission", "Earth", "Computer", "Whiteboard", "Memory")
-MODE_LABELS = (*MODES[:-1], "Galaxy")
+MODES = (
+    "Engineering",
+    "Education",
+    "Workshop",
+    "Mission",
+    "Earth",
+    "Computer",
+    "Whiteboard",
+    "Memory",
+    "Research",
+)
+MODE_LABELS = (*MODES[:-2], "Galaxy", "Research")
 DECKS = {
     "Engineering": (("Engine", "engine"), ("CPU", "cpu"), ("GPU", "gpu"), ("Mainboard", "motherboard")),
     "Education": (
@@ -67,12 +77,60 @@ ALIASES = {
 }
 
 
+def research_command(text):
+    text = re.sub(r"^(?:and |then |please |can you |could you )+", "", text.strip().casefold())
+    followups = {
+        "next photo": "photo-next",
+        "previous photo": "photo-back",
+        "close photo": "cancel",
+        "refresh research": "refresh-research",
+        "read the overview": "read-overview",
+        "when did he last play": "last-match",
+        "when did she last play": "last-match",
+        "when did he play last": "last-match",
+        "when was the last time he played": "last-match",
+        "when was the last time she played": "last-match",
+        "when was the last time he play": "last-match",
+        "when was his last match": "last-match",
+        "when was her last match": "last-match",
+        "show the last match": "last-match",
+        "show his last match": "last-match",
+    }
+    if text in followups:
+        return followups[text]
+    match = re.fullmatch(
+        r"(?:(?:show(?: me)?|put|bring up|display|find|get(?: me)?|add|give me) (?:some |the |all |a |an )?"
+        r"(?:(?:pictures?|photos?|images?|information|research|everything|things|news|details)"
+        r"(?: and (?:research|information|news|photos))? (?:of |about |on |for )?)?"
+        r"|research (?:on |about )?|look up |tell me about |(?:photos|pictures|images) (?:of |about )"
+        r"|(?:اعرض|حط|ورجيني|جيب) (?:لي )?(?:صور |معلومات )?(?:عن |لـ)?|ابحث عن )(.+)",
+        text,
+    )
+    if not match:
+        return None
+    subject = re.sub(r" (?:inside|in|on|into) (?:it|here|there|the holo screen|holo screen)$", "", match[1])
+    subject = re.sub(
+        r" and (?:tell me |show me )?(?:when (?:he|she) (?:last played|played last)|(?:his |her )?(?:last match|last game|latest news|research))$",
+        "",
+        subject,
+    )
+    subject = re.sub(
+        r" (?:things|stuff|photos|pictures|images)$",
+        "",
+        subject,
+    )
+    return "research " + subject.strip()
+
+
 def phrase(text, active=False):
     text = re.sub(r"^(?:jarvis|(?:يا )?جارفيس)[، ,]+", "", text.strip().casefold().rstrip(".!?؟"))
     if text in ("افتح الهولو", "افتح شاشة الهولو", "شغل شاشة الهولو", "شغل الهولو"):
         return "open"
     if text in ("سكر شاشة الهولو", "أغلق شاشة الهولو", "سكر الهولو"):
         return "close"
+    arabic = re.fullmatch(r"(?:افتح|شغل) (?:شاشة )?الهولو[، ,]+و?(.+)", text)
+    if arabic:
+        return research_command(arabic[1])
     match = re.fullmatch(
         r"(?:(open|start|show|activate|launch|close|stop|exit|turn on|turn off) )?"
         r"(?:the )?(?:holo ?screen|holographic (?:workspace|screen)|holo workspace)"
@@ -84,9 +142,12 @@ def phrase(text, active=False):
             return "close"
         if match[2]:
             return "display " + {"one": "1", "two": "2"}.get(match[2], match[2])
-        return match[3] or "open"
+        if not match[3]:
+            return "open"
+        text = re.sub(r"^and ", "", match[3])
+        active = True
     if active:
-        if text in ALIASES and ALIASES[text] in {"mirror_on", "studio"}:
+        if text in ALIASES:
             return ALIASES[text]
         key = re.sub(r"^(?:open |switch to |show me |show |activate )(?:a |the )?", "", text)
         if (
@@ -123,4 +184,13 @@ def phrase(text, active=False):
             }
         ):
             return ALIASES.get(key, key)
+        if (
+            match
+            or re.search(
+                r"\b(?:photos?|pictures?|images?|news|research|inside it|things|last match|last play|last time|play last|overview|صور|معلومات|ابحث)\b",
+                text,
+            )
+            or text.startswith(("tell me about ", "look up "))
+        ):
+            return research_command(text) or (text if match else None)
     return None

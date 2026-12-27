@@ -32,6 +32,7 @@ Maintained by [@abohasanmater97-netizen](https://github.com/abohasanmater97-neti
 Say **“Jarvis, open Holo Screen”** or **“افتح شاشة الهولو”**, or enter `/holoscreen`. A separate window shows a mirrored live camera background with tracked hand joints and a fingertip pointer. **Mirror** hides the video while keeping gestures active. **Camera** stops the webcam. The familiar dashboard stays available and the older Holo Desk remains at `/holo`.
 
 - **First demo** — Select Simulate. Pinch and move to orbit the engine. Open your fingers, point at a part and say “Explain this”. Try “Separate the components” and “X-ray mode”.
+- **Research** — Say “Open Holo Screen and show me photos of Cristiano Ronaldo” or “Research black holes” while Holo Screen is open. Drag photos, summaries and news by hand. Tap a card for details and the source. Football profiles can include recent appearances from ESPN.
 - **Draw to build** — Choose Whiteboard, draw one closed outline and select **To 3D**. Rotate the solid or choose Workshop to edit a circuit diagram.
 - **Present** — Choose **Menu → Dual display** for a second monitor or extended projector. The presentation view shows models and whiteboard ink. Camera frames, Mission and Galaxy stay on the controls display.
 - **Stop** — Esc dismisses an overlay first, then closes the workspace. Camera stops the webcam while leaving the mouse available.

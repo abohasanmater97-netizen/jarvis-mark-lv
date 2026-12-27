@@ -571,7 +571,7 @@ class TextAssistant:
                     "/hearing [status|fast|accurate|auto|english|arabic|add <term>|remove <term>], "
                     "/3d <subject|preset|undo|redo|clear>, /3d-real <subject>, /3d-photo, /3d-sketch <subject>, "
                     "/3d-detail <subject>, /3d-photo-detail, "
-                    "/scene <JSON>, /holo, /holoscreen [open|earth|workshop|whiteboard|explain|close], /strings, /desk, /freeze, "
+                    "/scene <JSON>, /holo, /holoscreen [open|research <topic>|earth|workshop|whiteboard|explain|close], /strings, /desk, /freeze, "
                     "/inventory [scan|save|list], /cad <JSON>, /schematic <esp32|PDF>, /clap [enable|disable], "
                     "/draft callback, /map <JSON>, /routine [name|JSON], /jobs, /job <id|JSON>, /projects, "
                     "/profile, /schedule-ai <JSON>, /move-window <JSON>, "

@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import QWidget
 from core import holo_models as models
 from core.air_board import AirBoard, Ink
 from core.globe import GlobeCanvas, geography, place_key
+from core.holo_board import ResearchBoard
 from core.holo_commands import ALIASES, DECKS, MODES
 from core.holo_input import pair_change
 from core.holo_view import BOARD, STAGE, H, HoloView, W, background, font
@@ -115,6 +116,7 @@ class HoloWindow(HoloView, QWidget):
         self.mouse = False
         self.bg = background()
         self.mode = "Engineering"
+        self.research = ResearchBoard()
         self.subject = "engine"
         self.phase = 0.97
         self.playing = False
@@ -355,8 +357,11 @@ class HoloWindow(HoloView, QWidget):
         threading.Thread(target=work, daemon=True).start()
 
     def loaded(self, key, rev, value):
-        self.busy.discard(key)
         if self.closing or self.revisions.get(key) != rev:
+            return
+        self.busy.discard(key)
+        if key.startswith("Research/"):
+            self.research.receive(self, key.split("/", 1)[1], value)
             return
         if isinstance(value, str):
             self.scan_status = "UNAVAILABLE"
@@ -409,6 +414,8 @@ class HoloWindow(HoloView, QWidget):
 
     def mode_to(self, mode):
         self.cancel()
+        if self.mode == "Research" or mode == "Research":
+            self.typed = ""
         self.cache_key = None
         self.popup = ""
         self.graph = self.playing = False
@@ -466,6 +473,12 @@ class HoloWindow(HoloView, QWidget):
             self.snapshot = None
         if key in ("", "open"):
             return "Holo Screen ready."
+        if key.startswith("research "):
+            return self.research.start(self, value.strip().split(maxsplit=1)[1])
+        if self.mode == "Research":
+            message = self.research.command(self, key, old)
+            if message is not None:
+                return message
         if key == "close":
             self.close()
             return "Closed Holo Screen."
@@ -564,6 +577,8 @@ class HoloWindow(HoloView, QWidget):
             self.popup = "keyboard"
         elif key == "run":
             typed, self.typed = self.typed.strip(), ""
+            if self.mode == "Research" and typed:
+                return self.research.start(self, typed)
             if typed.casefold() in ("desktop", "practice"):
                 return self.command("computer")
             if typed and typed.casefold() != "run":
@@ -665,7 +680,11 @@ class HoloWindow(HoloView, QWidget):
             return "cancel"
         if self.mode == "Whiteboard" and BOARD.contains(p):
             return "board"
-        if self.mode not in ("Mission", "Computer", "Whiteboard") and not self.graph and STAGE.contains(p):
+        if (
+            self.mode not in ("Mission", "Computer", "Whiteboard", "Research")
+            and not self.graph
+            and STAGE.contains(p)
+        ):
             return "stage"
         return "block"
 
@@ -686,6 +705,16 @@ class HoloWindow(HoloView, QWidget):
             "pan": pan,
             "part": ident,
         }
+        if key.startswith("research-card:"):
+            board = self.research
+            name = key.split(":")[1]
+            if name not in board.order:
+                self.drag = None
+                return
+            board.selected = name
+            board.order.remove(name)
+            board.order.append(name)
+            self.drag["origin"] = board.rects[name].topLeft()
         if key == "board":
             bp = self.board_point(p)
             if self.board.tools["Exit"].contains(bp):
@@ -719,7 +748,11 @@ class HoloWindow(HoloView, QWidget):
             d["moved"] = True
         if not d["moved"]:
             return
-        if key.startswith("drag:"):
+        if key.startswith("research-card:"):
+            self.research.move(key.split(":")[1], d["origin"] + total)
+        elif key == "reader-pan":
+            self.research.pinch(1, delta)
+        elif key.startswith("drag:"):
             name = key[5:]
             v = d["origin"] + total
             self.layout_pos[name] = (
@@ -749,7 +782,17 @@ class HoloWindow(HoloView, QWidget):
             return
         key = d["key"]
         distance = (d["last"] - d["start"]).manhattanLength()
-        if key == "board":
+        if key.startswith("research-card:"):
+            if not d["moved"]:
+                name = key.split(":")[1]
+                if name.startswith("photo"):
+                    if int(name[-1]) < len(self.research.images):
+                        self.research.inspect(self, "photos", int(name[-1]))
+                else:
+                    self.research.inspect(self, name)
+        elif key == "reader-pan":
+            pass
+        elif key == "board":
             self.board.finish()
         elif key.startswith("drag:"):
             name = key[5:]
@@ -776,7 +819,7 @@ class HoloWindow(HoloView, QWidget):
                 elif d["part"]:
                     self.select(d["part"])
         elif distance < 46 and key != "block":
-            if key == "explain":
+            if key in ("explain", "read-overview"):
                 self.say.emit(self.command(key))
             else:
                 self.command(key)
@@ -811,7 +854,10 @@ class HoloWindow(HoloView, QWidget):
         if self.tracking and not self.paused:
             change = ((P(*packet.head) * 110 if packet.head else P()) - self.shift) * 0.16
             self.shift += change
-            if self.mode not in {"Mission", "Computer", "Whiteboard"} and change.manhattanLength() > 0.13:
+            if (
+                self.mode not in {"Mission", "Computer", "Whiteboard", "Research"}
+                and change.manhattanLength() > 0.13
+            ):
                 self.canvas.move_view(-change.x() * 0.16, change.y() * 0.14)
         pose = packet.pose
         if pose != self.pose:
@@ -825,10 +871,16 @@ class HoloWindow(HoloView, QWidget):
         if pose == "fist" and now - self.pose_at > 0.32:
             self.command("pause")
             return
+        if pose in ("left", "right") and self.popup == "reader" and not self.drag:
+            self.command("reader-next" if pose == "left" else "reader-previous")
+            return
         if pose in ("left", "right") and not self.popup and not self.drag:
             self.command("next" if pose == "left" else "previous")
             return
-        can_zoom = not self.popup and self.mode not in ("Computer", "Whiteboard", "Mission")
+        photo = self.popup == "reader" and self.research.focus == "photos"
+        can_zoom = photo or (
+            not self.popup and self.mode not in ("Computer", "Whiteboard", "Mission", "Research")
+        )
         if len(hand.pinches) == 2 and can_zoom:
             self.aim.clear()
             self.drag = None
@@ -837,7 +889,10 @@ class HoloWindow(HoloView, QWidget):
             self.pos = None
             if self.pair:
                 zoom, twist, x, y = pair_change(self.pair, hand.pinches, hand.camera_aspect)
-                self.canvas.move_view(twist * 1.6, 0, zoom, x * 800, y * 540)
+                if photo:
+                    self.research.pinch(zoom, P(x * W, y * H))
+                else:
+                    self.canvas.move_view(twist * 1.6, 0, zoom, x * 800, y * 540)
             self.pair = hand.pinches
             self.status = "TWO HANDS"
             return
@@ -911,7 +966,7 @@ class HoloWindow(HoloView, QWidget):
             self.mouse = False
 
     def wheelEvent(self, event):
-        if not self.popup:
+        if not self.popup or (self.popup == "reader" and self.research.focus == "photos"):
             self.command("in" if event.angleDelta().y() > 0 else "out")
 
     def keyPressEvent(self, event):

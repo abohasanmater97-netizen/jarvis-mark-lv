@@ -307,7 +307,8 @@ TOOL = {
         "Use air_board to draw on the camera whiteboard and air_stop to close it. "
         "For Holo Screen use action=holo_screen with target=open, close, engineering, engine, simulate, "
         "education, graph, workshop, mission, earth, computer, whiteboard, memory, explain, explode, assemble, "
-        "xray, isolate, reset, track, mirror, extrude, scan, pause or resume. Explain reads the indicated part."
+        "xray, isolate, reset, track, mirror, extrude, scan, pause or resume. Explain reads the indicated part. "
+        "Use target='research <public topic>' for photos, research, recent news and football appearances inside Holo Screen."
     ),
     "parameters": {"type": "OBJECT", "properties": {
         "action": {"type": "STRING", "enum": ["discover", "pair", "playstation", "phone_link", "hud", "ar_hud", "hud_close", "air_mouse", "touchpad",

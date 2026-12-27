@@ -4,6 +4,7 @@ import math
 import os
 import time
 import unittest
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -18,6 +19,7 @@ from actions.device_hub import device_hub
 from core.holo_commands import phrase
 from core.holo_input import HoloFrame, HoloTracker, Stabilizer, pair_change
 from core.holo_models import engine, sketch_solid
+from core.holo_research import Card, appearances
 from core.holo_screen import HoloWindow
 from core.text_assistant import direct_phrase
 from core.viewport import GestureCamera, HandInput
@@ -63,6 +65,125 @@ class HoloTests(unittest.TestCase):
         player = Mock()
         device_hub({"action": "holo_screen", "target": "explode"}, player)
         player.control_holo_screen.assert_called_once_with("explode")
+
+    def test_research_routes_and_private_topics(self):
+        self.assertEqual(
+            direct_phrase("Jarvis, open Holo Screen and put cristeano ronaldo things inside it."),
+            "/holoscreen research cristeano ronaldo",
+        )
+        self.assertEqual(phrase("show me photos of Saturn", True), "research saturn")
+        self.assertEqual(phrase("افتح شاشة الهولو وحط صور عن الفضاء"), "research الفضاء")
+        self.assertEqual(phrase("when did he last play?", True), "last-match")
+        self.assertEqual(phrase("Open Holo Screen and show me the CPU"), "cpu")
+        self.assertIsNone(phrase("Open Gmail", True))
+        self.assertIsNone(phrase("tell me about Saturn"))
+        with patch.object(self.w, "async_job") as job:
+            for topic in ("my private photos", "https://example.org", "my password", "test@example.org"):
+                self.w.command("research " + topic)
+            job.assert_not_called()
+            self.w.command("research")
+            self.w.command("new-topic")
+            QTest.keyClicks(self.w, "Sahara")
+            self.w.command("run")
+            self.assertEqual(self.w.research.topic.casefold(), "sahara")
+            job.assert_called_once()
+
+    def test_research_cards_hand_drag_zoom_and_swipe(self):
+        from PyQt6.QtCore import QBuffer, QIODevice
+
+        w = self.w
+        board = w.research
+        w.command("research")
+        board.topic = "Saturn"
+        buffer = QBuffer()
+        buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+        image = QImage(44, 60, QImage.Format.Format_RGB888)
+        image.fill(QColor("blue"))
+        image.save(buffer, "PNG")
+        photo = Card(
+            "Planet", "Orbit", "https://commons.wikimedia.org/wiki/Test", "Example", bytes(buffer.data())
+        )
+        board.receive(w, "photos", (photo, photo, photo, Card("Bad", "", "", "", b"malformed")))
+        self.assertEqual(len(board.images), 3)
+        board.receive(w, "news", (photo,))
+        w.grab()
+        pos = board.rects["photo0"].center()
+        rect = w.camera_rect(4 / 3)
+        tip = ((pos.x() - rect.x()) / rect.width(), (pos.y() - rect.y()) / rect.height())
+        self.sample(tip)
+        self.sample(tip, ((0.25, 0.52),))
+        self.sample(tip, ((0.35, 0.52),))
+        self.sample(tip)
+        self.assertFalse(w.popup)
+        self.assertGreater(board.rects["photo0"].center().x(), pos.x() + 100)
+        w.command("restore")
+        w.grab()
+        self.sample(tip)
+        self.sample(tip, ((0.25, 0.52),))
+        self.sample(tip)
+        self.assertEqual(w.popup, "reader")
+        self.sample(None, ((0.3, 0.5), (0.7, 0.5)))
+        self.sample(None, ((0.23, 0.5), (0.77, 0.5)))
+        self.assertGreater(board.zoom, 1)
+        self.assertFalse(w.grab().isNull())
+        self.sample(pose="left")
+        self.assertEqual(board.index, 1)
+        self.assertEqual(w.mode, "Research")
+        with patch("core.holo_board.QDesktopServices.openUrl", return_value=True) as opened:
+            w.command("reader-source")
+            opened.assert_called_once()
+        w.command("cancel")
+        w.grab()
+        news = board.rects["news"].center()
+        w.begin(news)
+        w.release()
+        self.assertEqual(board.focus, "news")
+        self.assertFalse(w.grab().isNull())
+
+    def test_switch_topic_ignores_old_results_and_handles_outage(self):
+        w = self.w
+        with patch("core.holo_screen.threading.Thread"):
+            w.command("research Astronomy")
+            key = "Research/profile"
+            rev = w.revisions[key]
+            w.command("research Volcanoes")
+            w.loaded(key, rev, (Card("Stars", "Details", "https://example.org", "Example"),))
+            self.assertIn(key, w.busy)
+            self.assertEqual(w.research.topic, "Volcanoes")
+            w.loaded(key, w.revisions[key], "Timeout")
+            for task in tuple(w.busy):
+                w.loaded(task, w.revisions[task], "Timeout")
+            self.assertFalse(w.research.pending)
+            self.assertFalse(w.grab().isNull())
+            self.assertIn("No verified", w.command("last-match"))
+            w.command("engine")
+            self.assertEqual(w.mode, "Engineering")
+
+    def test_last_match_requires_real_appearance_and_score(self):
+        events = {}
+        stats = []
+        for i, role in enumerate(["Started", "Subbed In", "Unused", "Started", "Started"], start=1):
+            events[str(i)] = {
+                "gameDate": f"2026-01-0{i}T12:00:00Z",
+                "gameResult": "W" if i != 4 else "",
+                "team": {"id": 2, "abbreviation": "B"},
+                "opponent": {"id": 1, "displayName": "Alpha"},
+                "homeTeamId": "1",
+                "homeTeamScore": "1",
+                "awayTeamScore": "2",
+                "links": [{"href": "https://www.espn.com/football/match"}],
+            }
+            stats.append({"eventId": str(i), "stats": [role, "1"]})
+        cards = appearances(
+            {"events": events, "statistics": [{"names": ["appearances", "totalGoals"], "events": stats}]},
+            datetime(2026, 1, 5, tzinfo=UTC),
+        )
+        self.assertEqual(len(cards), 2)
+        self.assertEqual(cards[0].title, "Alpha  1 – 2  B")
+        self.assertIn("02 Jan 2026", cards[0].body)
+        self.w.command("research")
+        self.w.research.receive(self.w, "matches", cards)
+        self.assertIn("02 Jan 2026", self.w.command("last-match"))
 
     def test_mechanics_and_model_controls(self):
         for t in range(15):

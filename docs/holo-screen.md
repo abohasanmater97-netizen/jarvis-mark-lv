@@ -45,6 +45,18 @@ Try `/air calibrate` outside Holo Screen if pinches feel unreliable, then reopen
 | Computer | Choose Practice first or Start Air Mouse. This closes Holo Screen and hands the camera to Windows desktop control. Stop Air Mouse with Ctrl+Alt+F10. |
 | Whiteboard | Change ink, erase, undo or export a PNG. The board is shared with Air Whiteboard during the JARVIS session. Save before quitting. |
 | Galaxy | Browse local projects, notes, indexed documents and jobs. Select a node to inspect it. |
+| Research | Explore a public topic with movable photos, a summary, source links, dated headlines and recent football appearances where available. |
+
+## Research by voice or hand
+
+Say **“Jarvis, open Holo Screen and put Cristiano Ronaldo things inside it”** or enter `/holoscreen research Cristiano Ronaldo`. With Holo Screen open, try **“Show me pictures of Saturn”**, **“Research the Eiffel Tower”** or **“اعرض صور عن الفضاء”**. You can also select **Research → New topic**, type a topic and press Enter.
+
+- Pinch anywhere on a card and move your hand to drag it. Release to drop. **Tidy cards** restores the layout.
+- Tap a photo to open it. Spread two pinches or use the wheel to zoom. Drag to pan while zoomed. Swipe, use **Next** or say **“Next photo”**. Press Esc or say **“Close photo”** to return.
+- Select an overview, article or match to inspect it. **Open source** launches the source in your browser. **Read aloud** speaks the start of the overview. **Refresh** repeats the lookup.
+- For a footballer, ask **“When did he last play?”** or **“When did she last play?”**. The board accepts a completed result with a recorded appearance for an exact player match. Coverage is limited to the provider’s recent player log and can lag behind matches. Dates use the source timestamp.
+
+Research uses the internet. Public topic searches go to Wikipedia, Wikimedia Commons, Google News and web search providers. The photo fallback can also use NASA. ESPN handles player lookups. No paid key is required. Use public topics only. Camera frames stay local. Results can be incomplete or refer to another subject with a similar name. Check the displayed title, date and source. Research cards stay in this window and are excluded from the companion presentation.
 
 For presentations, set Windows to Extend and choose **Menu → Dual display**. The second screen shows the model or ink. It pauses on Mission, Computer and Galaxy. Display moves the whole interface. Review any model and whiteboard contents before presenting.
 
