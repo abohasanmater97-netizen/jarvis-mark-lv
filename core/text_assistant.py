@@ -10,6 +10,7 @@ from actions.self_upgrade import command_args as upgrade_args, upgrade_command
 from actions.visual_briefing import BRIEFING_CONTROLS, briefing_control
 from actions.windows_radio import radio_command
 from core.browser_shortcuts import parse_site, shortcut_command
+from core.input_commands import input_request
 from core import conversation_recall, llm_client, personal_memory, speech_input, speech_profiles
 from core.scheduled_requests import prompt_request
 from core.task_requests import task_request
@@ -184,6 +185,8 @@ def _model_phrase(request):
 def direct_phrase(text):
     if text.startswith("/"):
         return None
+    if input_request(text):
+        return "/input " + text.strip()
     from core.holo_commands import phrase
     if holo := phrase(text):
         return "/holoscreen " + holo
@@ -556,6 +559,11 @@ class TextAssistant:
             return self.registry.run("project_job", data, {"player": self.player})
         if command == "/move-window":
             return self.registry.run("desktop_control", json.loads(value), {"player": self.player})
+        if command == "/input":
+            request = input_request(value)
+            if not request:
+                return "Try 'move the mouse to display 2', 'point at Save' or 'press Control Shift S'."
+            return self.registry.run("computer_control", request, {"player": self.player})
         if command == "/help":
             return ("Commands: /globe [place], /open <app>, /brief, "
                     "/chrome [profile], /site <page> [query] [in profile <name>], /radio [wifi|bluetooth] [on|off], "
@@ -804,7 +812,7 @@ class TextAssistant:
         command = direct_phrase(text) or text
         result = self._reply(command, spoken=spoken)
         if (command.partition(" ")[0] not in {"/reset", "/profile", "/recall", "/job", "/jobs", "/send",
-                                             "/schedule-ai", "/learning-profile", "/upgrade", "/widget", "/hearing"} and result
+                                             "/schedule-ai", "/input", "/learning-profile", "/upgrade", "/widget", "/hearing"} and result
                 and not personal_memory.sensitive(text) and not personal_memory.sensitive(result)):
             try:
                 conversation_recall.save(text, result)

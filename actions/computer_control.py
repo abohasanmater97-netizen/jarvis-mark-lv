@@ -16,7 +16,8 @@ import time
 import random
 from pathlib import Path
 
-from core.desktop_screen import desktop_displays, desktop_point, desktop_unlocked, foreground_window, signal_screen_capture
+from core import desktop_input
+from core.desktop_screen import desktop_displays, desktop_unlocked, foreground_window, signal_screen_capture
 
 try:
     import pyautogui
@@ -162,14 +163,6 @@ def _type(text: str, interval: float = 0.03) -> str:
     if _PYPERCLIP and ("\n" in text or "\r" in text):
         return _clipboard_paste(text)
     if not text.isascii():
-        if sys.platform == "win32":
-            from core.windows_input import type_unicode
-
-            pyautogui.failSafeCheck()
-            if not desktop_unlocked():
-                return "Unlock Windows before typing."
-            type_unicode(text)
-            return f"Typed: {text[:60]}{'…' if len(text) > 60 else ''}"
         if not _PYPERCLIP:
             return "Unicode typing requires the clipboard integration."
         return _clipboard_paste(text)
@@ -327,10 +320,6 @@ def _focus_window(title: str) -> str:
 
     return f"focus_window: unknown OS '{os_name}'"
 
-def _normalize_label(label):
-    return " ".join(label.split()).strip("'\"“”").casefold()
-
-
 def _read_screen_label(description, display_number=None):
     import mss
     import numpy as np
@@ -338,7 +327,6 @@ def _read_screen_label(description, display_number=None):
 
     from core.windows_ocr import WindowsOCR
 
-    label = _normalize_label(description)
     if not desktop_unlocked():
         raise ValueError("Unlock Windows before using on-screen controls.")
     async def search():
@@ -358,11 +346,7 @@ def _read_screen_label(description, display_number=None):
                     except ScreenShotError:
                         continue
             for n, display, pixels in frames:
-                items = await reader.read(pixels)
-                boxes = [item for item in items if _normalize_label(item.text) == label]
-                if not boxes and " " not in label:
-                    boxes = [item for item in await reader.read(pixels, words=True)
-                             if _normalize_label(item.text) == label]
+                boxes = await reader.read(pixels, label=description)
                 matches.extend((n, display, box) for box in boxes)
         return matches
 
@@ -462,13 +446,42 @@ def _find_visible_control(description, display_number):
                                "Return only x,y as integers from 0 to 1000 relative to the image width and height. "
                                "Return NOT_FOUND if the exact control is absent, ambiguous, or uncertain.")
         match = re.fullmatch(r"\s*(\d{1,4})\s*,\s*(\d{1,4})\s*", answer or "")
-        if match and all(0 <= int(value) < 1000 for value in match.groups()):
+        if match and all(0 <= int(value) <= 1000 for value in match.groups()):
             left, top, right, bottom = display.bounds
             x, y = (int(value) / 1000 for value in match.groups())
-            found.append((left + int(x * (right-left)), top + int(y * (bottom-top))))
+            found.append((left + round(x * (right-left-1)), top + round(y * (bottom-top-1))))
     if len(found) > 1:
         raise ValueError("That control was found on multiple displays. Specify a display number.")
     return found[0] if found else None
+
+def _windows_control(params):
+    import win32api
+
+    action = params["action"]
+    if action in {"type", "smart_type", "paste", "hotkey", "press", "clear_field"}:
+        _require_pyautogui()
+        return desktop_input.keyboard(params, win32api, pyautogui, pyperclip if _PYPERCLIP else None)
+    if action == "screen_find":
+        coords = _screen_find(params.get("description", ""), params.get("display"))
+        return f"{coords[0]},{coords[1]}" if coords else "NOT_FOUND"
+    _require_pyautogui()
+    pointer = desktop_input.Pointer(win32api, pyautogui)
+    if action in {"screen_click", "screen_move"}:
+        desc = params.get("description", "").strip()
+        if not desc:
+            raise ValueError("Specify a visible control.")
+        pointer.check()
+        window = foreground_window()
+        search = _read_screen_label if params.get("exact_only") else _screen_find
+        coords = search(desc, params.get("display"))
+        if not coords:
+            return f"Element not found on screen: '{desc}'"
+        if not window[0] or window != foreground_window():
+            return "The active window changed during the search. Try again when it is in view."
+        mode = "move" if action == "screen_move" else "click"
+        return pointer.run({"action": mode, "x": coords[0], "y": coords[1]}, window=window)
+    return pointer.run(params)
+
 
 def computer_control(
     parameters: dict,
@@ -527,13 +540,12 @@ def computer_control(
     if player:
         player.write_log(f"[Computer] {action}")
 
-    print(f"[ComputerControl] ▶ {action}  {params}")
+    print(f"[ComputerControl] ▶ {action}")
 
     try:
-        if (sys.platform == "win32" and action in {"move", "click", "left_click", "right_click", "double_click"}
-                and params.get("display") is not None and params.get("x") is not None and params.get("y") is not None):
-            x, y = desktop_point(int(params["display"]), int(params["x"]), int(params["y"]))
-            params = {**params, "x": x, "y": y}
+        if sys.platform == "win32" and action in desktop_input.ACTIONS:
+            with desktop_input.input_session():
+                return _windows_control({**params, "action": action})
 
         if action == "type":
             return _type(params.get("text", ""))
@@ -589,13 +601,15 @@ def computer_control(
             coords = _screen_find(params.get("description", ""), params.get("display"))
             return f"{coords[0]},{coords[1]}" if coords else "NOT_FOUND"
 
-        if action == "screen_click":
+        if action in {"screen_click", "screen_move"}:
             desc   = params.get("description", "")
             window = foreground_window()
             coords = _screen_find(desc, params.get("display"))
             if coords:
                 if window != foreground_window() or not desktop_unlocked():
                     return "The active window changed before I could click. Try again when it is in view."
+                if action == "screen_move":
+                    return _move(*coords)
                 _click(x=coords[0], y=coords[1])
                 return f"Clicked '{desc}' at {coords}"
             return f"Element not found on screen: '{desc}'"
@@ -639,13 +653,14 @@ TOOL = {
     "name": "computer_control",
     "description": ("Direct computer control: type text including Unicode, click, hotkeys, scroll, move mouse, "
                     "and screenshots. For a visible button or menu label on any active monitor, use screen_click "
-                    "with its exact label and specify the display number when the user gives one."),
+                    "with its exact label or screen_move to point without clicking. Use display for the source "
+                    "monitor and end_display for a drag to another monitor. Never guess missing coordinates."),
     "parameters": {
         "type": "OBJECT",
         "properties": {
             "action": {
                 "type": "STRING",
-                "description": "type | smart_type | click | double_click | right_click | hotkey | press | scroll | move | copy | paste | screenshot | wait | clear_field | focus_window | screen_find | screen_click | random_data | user_data"
+                "description": "type | smart_type | click | double_click | right_click | hotkey | press | scroll | move | drag | copy | paste | screenshot | wait | clear_field | focus_window | screen_find | screen_move | screen_click | random_data | user_data"
             },
             "text": {
                 "type": "STRING",
@@ -659,6 +674,15 @@ TOOL = {
                 "type": "INTEGER",
                 "description": "Y coordinate"
             },
+            "dx": {"type": "INTEGER", "description": "Relative horizontal movement in pixels, positive right"},
+            "dy": {"type": "INTEGER", "description": "Relative vertical movement in pixels, positive down"},
+            "x1": {"type": "INTEGER", "description": "Drag start X"},
+            "y1": {"type": "INTEGER", "description": "Drag start Y"},
+            "x2": {"type": "INTEGER", "description": "Drag end X"},
+            "y2": {"type": "INTEGER", "description": "Drag end Y"},
+            "end_display": {"type": "INTEGER", "description": "Drag destination monitor. Defaults to display."},
+            "center": {"type": "BOOLEAN", "description": "Move to the center of the specified monitor."},
+            "exact_only": {"type": "BOOLEAN", "description": "Use only local OCR for label clicks and moves."},
             "keys": {
                 "type": "STRING",
                 "description": "Key combination e.g. 'ctrl+c'"

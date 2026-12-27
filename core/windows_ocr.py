@@ -12,6 +12,31 @@ class TextLine:
     width: float = 0
 
 
+def _label_groups(line, label):
+    """Find a line or consecutive words in the same recognition result."""
+    def normalize(text):
+        return " ".join(text.split()).strip("'\"“”").casefold()
+
+    label = normalize(label)
+    words = list(line.words)
+    if normalize(line.text) == label:
+        yield line.text, [word.bounding_rect for word in words]
+        return
+    count = len(label.split())
+    if not count:
+        return
+    for i in range(len(words) - count + 1):
+        span = words[i:i + count]
+        content = " ".join(word.text for word in span)
+        if normalize(content) == label:
+            boxes = [word.bounding_rect for word in span]
+            # Don't bridge widely separated toolbar buttons.
+            ordered = sorted(boxes, key=lambda b: b.x)
+            if all(b.x - (a.x + a.width) <= max(a.height, b.height)
+                   for a, b in zip(ordered, ordered[1:])):
+                yield content, boxes
+
+
 class WindowsOCR:
     def __init__(self, *, english=False):
         from winrt.windows.globalization import Language
@@ -24,7 +49,7 @@ class WindowsOCR:
         if self._engine is None:
             raise RuntimeError("Windows OCR language unavailable")
 
-    async def read(self, pixels, *, words=False):
+    async def read(self, pixels, *, words=False, label=None):
         from winrt.windows.graphics.imaging import BitmapAlphaMode, BitmapPixelFormat, SoftwareBitmap
         from winrt.windows.storage.streams import DataWriter
 
@@ -47,7 +72,8 @@ class WindowsOCR:
                 found = []
                 for line in result.lines:
                     if line.words:
-                        groups = ([(word.text, [word.bounding_rect]) for word in line.words] if words
+                        groups = (_label_groups(line, label) if label is not None
+                                  else [(word.text, [word.bounding_rect]) for word in line.words] if words
                                   else [(line.text, [word.bounding_rect for word in line.words])])
                         for content, boxes in groups:
                             left, top = min(b.x for b in boxes), min(b.y for b in boxes)

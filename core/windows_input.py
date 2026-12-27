@@ -22,15 +22,18 @@ class _Input(ctypes.Structure):
     _fields_ = [("kind", wintypes.DWORD), ("data", _InputData)]
 
 
-def left_button(down):
-    """Keep the native cursor position, including negative monitor coordinates."""
-    flag = 0x0002 if down else 0x0004  # MOUSEEVENTF_LEFTDOWN / LEFTUP
-    event = _Input(0, _InputData(mouse=_Mouse(0, 0, 0, flag, 0, 0)))
+def mouse_input(flags, x=0, y=0, data=0):
+    event = _Input(0, _InputData(mouse=_Mouse(x, y, data, flags, 0, 0)))
     send = ctypes.WinDLL("user32", use_last_error=True).SendInput
     send.argtypes = [wintypes.UINT, ctypes.POINTER(_Input), ctypes.c_int]
     send.restype = wintypes.UINT
     if send(1, ctypes.byref(event), ctypes.sizeof(event)) != 1:
         raise OSError("Windows rejected the mouse input.")
+
+
+def left_button(down):
+    """Keep the native cursor position, including negative monitor coordinates."""
+    mouse_input(0x0002 if down else 0x0004)  # MOUSEEVENTF_LEFTDOWN / LEFTUP
 
 
 def type_unicode(text):
@@ -47,5 +50,8 @@ def type_unicode(text):
         send.argtypes = [wintypes.UINT, ctypes.POINTER(_Input), ctypes.c_int]
         send.restype = wintypes.UINT
         batch = (_Input * len(inputs))(*inputs)
-        if send(len(inputs), batch, ctypes.sizeof(_Input)) != len(inputs):
+        accepted = send(len(inputs), batch, ctypes.sizeof(_Input))
+        if accepted != len(inputs):
+            if accepted % 2:  # Release the last UTF-16 unit without retyping the accepted prefix.
+                send(1, ctypes.byref(inputs[accepted]), ctypes.sizeof(_Input))
             raise OSError("Windows did not accept all keyboard input. Check the focused window.")

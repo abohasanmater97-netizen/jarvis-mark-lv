@@ -163,6 +163,21 @@ Use `/whatsapp-answer` for one incoming voice call or `/whatsapp-away` for repea
 
 For a new PC, put a Windows build of [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) with its DLLs and [Qwen2.5 1.5B Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) in `%LOCALAPPDATA%\MARK LV\llama`. The attendant looks for `llama-server.exe` and `qwen2.5-1.5b-instruct-q4_k_m.gguf`. If these are missing, it uses the existing message-taking prompts.
 
+## Precision mouse and keyboard control
+
+Try **“Jarvis, move the mouse to screen two”**, then **“Move the mouse left 15 pixels.”** These and the other phrases below run directly from local voice or text. Display 1 is the primary monitor. Coordinates on a named display start at its top-left corner.
+
+| Say | Result |
+| --- | --- |
+| “Point at Save As on display two” | Find visible text and hover without clicking. Try this first to check the target. |
+| “Click on Edit on display one” | Click a unique text match. A missing or repeated label stops the command. |
+| “Double click at 400, 250 on display two” | Move to that pixel, verify the cursor position and double-click. |
+| “Drag from 400, 200 on screen one to 700, 300 on screen two” | Pick up at the first point, move across the desktop and release at the second. |
+| “Scroll down 3” · “Press Control Shift S” | Scroll under the pointer or send a shortcut to the focused app. |
+| “Type exactly Hello” · “اكتب بالضبط صباح الخير” | Type into the focused field without pressing Enter. For a first test, focus a blank Notepad document and use voice. |
+
+**Control and privacy.** Hold Escape to interrupt movement or long typing. Moving the mouse during a glide stops the action. Changing focus stops further typing. Direct label commands use Windows OCR on the requested display, or all displays if unspecified, with the red capture indicator. They never fall back to a visual model. Coordinate moves need no screen capture. For multi-line text or tabs, JARVIS uses the Windows clipboard.
+
 ## Windows shortcuts
 
 These phrases run directly from text or local voice without an extra model call. For Windows media and radio access, install the optional packages in `requirements-personal.txt`.
@@ -213,6 +228,8 @@ The first local speech session downloads the Whisper voice recognition model. Wh
 - **Phone and account features** require pairing or authorization on each computer. The [Windows guide](docs/windows-guide.md) covers Android, the phone dashboard, messaging, calls, and email.
 
 ## License and credits
+
+The Windows input controller adapts the drag sequence from [FreeSky](https://github.com/xdlkc/freesky/blob/32801c3505ac7d345e63317a41aff6c7e010402e/Sources/Input.swift) by Evan Zhang ([MIT notice](docs/third-party/FreeSky-MIT.txt)) and the virtual desktop coordinate conversion and modifier checks from [FreeSkydive](https://github.com/krishnashahane/freeskydive/blob/e4fa517e024d7dfa736e47755168c4734ef587c7/clients/windows/src/keys.rs) by Krishna Shahane and contributors ([MIT notice](docs/third-party/FreeSkydive-MIT.txt)).
 
 Chrome profile discovery and web shortcuts adapt [ULTRON's web productivity code](https://github.com/ayush-cyber2007/ULTRON-AI-OS-Agent/blob/c7b3ed64e48dbe93658c90769cffa5e37e00e3c6/ultron/tools/web_productivity.py) by Ayush Agarwal under the [MIT license](docs/third-party/ULTRON-MIT.txt). Its Windows radio and media tools inspired the native Python WinRT integrations.
 

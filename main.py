@@ -1044,6 +1044,12 @@ class JarvisLive:
                 raise
             return
         if self._text_lock.locked():
+            if text.startswith("/input "):
+                result = "I'm busy. Repeat that desktop command when I'm ready so it targets the right window."
+                self.ui.write_log(f"SYS: {result}")
+                if remote and self._dashboard:
+                    await self._dashboard.broadcast({"type": "sys", "text": result})
+                return
             if text.startswith("/schedule-ai "):
                 # Saving the actual job must not wait behind model generation or speech.
                 result = await asyncio.to_thread(self._text_assistant.command, text)
