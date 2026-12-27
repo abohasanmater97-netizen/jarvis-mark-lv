@@ -1,12 +1,36 @@
 # JARVIS for Windows
 
-A Windows desktop assistant you can talk to. Ask a question, inspect an interactive 3D model, or control apps and authorized Android phones from the same dashboard.
+Talk to JARVIS in English or Arabic, explore a topic on a board of movable photos and sources, or take apart a 3D model with hand gestures. The Windows dashboard also handles reminders, app controls and paired Android devices.
 
 Maintained by [@abohasanmater97-netizen](https://github.com/abohasanmater97-netizen).
 
-[Quick start](#quick-start) · [Windows guide](docs/windows-guide.md) · [License](LICENSE)
+**[Quick start](#quick-start)** · [Holo Research](#holo-research) · [Holo Screen](#holo-screen) · [Air Mouse](#hands-free-windows) · [Voice](#laptop-voice) · [3D models](#interactive-3d) · [Windows guide](docs/windows-guide.md) · [License](LICENSE)
 
 ![JARVIS Windows dashboard with a green 3D avatar, system monitor, activity log, and command input](docs/images/dashboard.png)
+
+## Holo Research
+
+> **“Jarvis, open Holo Screen and show me photos of Apollo 11.”**
+
+JARVIS opens a separate workspace with photos, an overview, further reading and dated headlines. Ask about a person, place, event or idea. You can also type `/holoscreen research Apollo 11` or choose **Research → New topic**.
+
+![Holo Research with three movable Apollo 11 photos beside an overview, further reading and a dated news card](docs/images/holo-research-apollo.jpg)
+
+*Apollo 11 demo in the Windows app, with the camera off and sample cards from [NASA’s mission history](https://www.nasa.gov/history/55-years-ago-apollo-11s-one-small-step-one-giant-leap/). Live results vary.*
+
+| What you want to do | With your hands | With a mouse or voice |
+| --- | --- | --- |
+| Arrange the board | Pinch a card, move it and release | Drag a card. Select **Tidy cards** to reset the layout. |
+| Inspect a photo | Tap a pinch, then spread two pinches to zoom | Click to open, scroll to zoom and drag to pan. |
+| Browse the gallery | Swipe sideways with a photo open | Say “Next photo”, “Previous photo” or “Close photo”. |
+| Check a source | Point at a card and pinch, then select **Open source** | Click **Open source** to visit the page in your browser. |
+| Hear the summary | Pinch **Read aloud** | Say “Read the overview”. |
+
+**Try another topic** while Holo Screen is open. Say “Research black holes”, “Show me pictures of Dubai” or “اعرض صور عن الفضاء”. Choose **Refresh** to repeat the search.
+
+**For football fans**, try “Show me photos of Cristiano Ronaldo”, then “When did he last play?” The board checks ESPN’s recent player log for a recorded appearance in a completed match. The log can lag behind live play. Open the match card to check the date, score and source.
+
+Holo Research works over the internet without a paid API key. Search terms go to external providers, so use public topics only. The camera feed stays on your PC. [Research sources and controls](docs/holo-screen.md#research-by-voice-or-hand)
 
 ## What JARVIS can do
 
@@ -29,15 +53,24 @@ Maintained by [@abohasanmater97-netizen](https://github.com/abohasanmater97-neti
 
 ## Holo Screen
 
-Say **“Jarvis, open Holo Screen”** or **“افتح شاشة الهولو”**, or enter `/holoscreen`. A separate window shows a mirrored live camera background with tracked hand joints and a fingertip pointer. **Mirror** hides the video while keeping gestures active. **Camera** stops the webcam. The familiar dashboard stays available and the older Holo Desk remains at `/holo`.
+Say **“Jarvis, open Holo Screen”** or **“افتح شاشة الهولو”**, or enter `/holoscreen`. The dashboard stays open while Holo Screen starts a mirrored camera view. Cyan lines follow your fingers and a gold ring marks a grab. You can also use a mouse.
+
+| Control | What it does |
+| --- | --- |
+| **Mirror** | Hide or restore the background video while hand tracking continues. |
+| **Camera** | Stop or restart the webcam. |
+| **Menu** or **M** | Open quick controls. Holding your palm open leaves the menu closed. |
+| Closed fist, then open palm | Hold a fist to pause gestures. Hold your palm open for about 0.6 seconds to resume. The camera stays on while paused. |
+| **Esc** | Dismiss the current overlay or close Holo Screen. |
+
+### Explore the workspaces
 
 - **First demo** — Select Simulate. Pinch and move to orbit the engine. Open your fingers, point at a part and say “Explain this”. Try “Separate the components” and “X-ray mode”.
-- **Research** — Say “Open Holo Screen and show me photos of Cristiano Ronaldo” or “Research black holes” while Holo Screen is open. Drag photos, summaries and news by hand. Tap a card for details and the source. Football profiles can include recent appearances from ESPN.
+- **Study** — Select **Education** to explore the solar system, inspect a hand or change the frequency of a sine wave. Use **Earth** to find a city on the globe.
 - **Draw to build** — Choose Whiteboard, draw one closed outline and select **To 3D**. Rotate the solid or choose Workshop to edit a circuit diagram.
-- **Present** — Choose **Menu → Dual display** for a second monitor or extended projector. The presentation view shows models and whiteboard ink. Camera frames, Mission and Galaxy stay on the controls display.
-- **Stop** — Esc dismisses an overlay first, then closes the workspace. Camera stops the webcam while leaving the mouse available.
+- **Present** — Choose **Menu → Dual display** for a second monitor or extended projector. The presentation view shows models and whiteboard ink. Camera frames, research cards and personal updates stay on the controls display.
 
-See the [Holo Screen guide](docs/holo-screen.md) for gesture controls, voice commands and local model setup.
+If pinches feel unreliable, close Holo Screen, run `/air calibrate` and reopen it. The older Holo Desk still opens with `/holo`. [All nine workspaces and controls](docs/holo-screen.md)
 
 ## Air Whiteboard
 
@@ -183,4 +216,7 @@ Chrome profile discovery and web shortcuts adapt [ULTRON's web productivity code
 
 This Windows build adapts [MARK LV by FatihMakes](https://github.com/FatihMakes/Mark-LV). It is shared for non-commercial use under [CC BY-NC 4.0](LICENSE). See the [third-party asset notices](docs/windows-guide.md#asset-credits) for additional licenses.
 
-Screenshots show the running Windows UI with demo content. Aurora photography is from NASA Earth Observatory. [Aurora over Europe](https://science.nasa.gov/earth/earth-observatory/cruising-past-the-aurora-borealis-147984/) · [Aurora over Canada](https://science.nasa.gov/earth/earth-observatory/a-dazzling-aurora-borealis-151043/)
+Screenshots show the Windows app with demo content.
+
+- **Apollo 11** — Public-domain NASA photographs via Wikimedia Commons. [Buzz Aldrin on the Moon by Neil Armstrong](https://commons.wikimedia.org/wiki/File:Aldrin_Apollo_11_original.jpg) · [Saturn V launch](https://commons.wikimedia.org/wiki/File:Apollo_11_Launch_-_GPN-2000-000630.jpg) · [Lunar bootprint by Buzz Aldrin](https://commons.wikimedia.org/wiki/File:Apollo_11_bootprint.jpg)
+- **Northern lights** — NASA Earth Observatory. [Aurora over Europe](https://science.nasa.gov/earth/earth-observatory/cruising-past-the-aurora-borealis-147984/) · [Aurora over Canada](https://science.nasa.gov/earth/earth-observatory/a-dazzling-aurora-borealis-151043/)
