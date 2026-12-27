@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <!-- Only the laptop's public dashboard certificate is packaged. -->
+            <certificates src="@raw/deck_server" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

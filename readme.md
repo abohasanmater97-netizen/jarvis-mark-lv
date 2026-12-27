@@ -165,6 +165,8 @@ For a new PC, put a Windows build of [llama.cpp](https://github.com/ggml-org/lla
 
 ## JARVIS Deck on your phone
 
+**Android app** · [Build a signed JARVIS Deck installer for your laptop](android/deck/README.md). Launch it from the app drawer to open the deck in full screen. The Android app pairs separately from Chrome and loads the latest buttons from the laptop.
+
 Connect the phone and laptop to the same Wi-Fi. Say **“Pair my phone”** on the laptop. Scan the QR code or open the address shown under it in your phone browser and enter the one-time key. Already paired? Refresh the same browser tab. No USB debugging is needed.
 
 Rotate the phone sideways for four columns of buttons or use three columns in portrait. Swipe across the buttons or tap **Home**, **Laptop**, **Media**, **Work** or **Devices**. Try **Laptop → Calculator** first. Open the chat bubble to see JARVIS's replies. “Sent” means the laptop accepted the request. Linked apps and devices still need to be available on the laptop.
