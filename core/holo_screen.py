@@ -107,7 +107,6 @@ class HoloWindow(HoloView, QWidget):
         self.started = self.last_tick = time.monotonic()
         self.until = 0.0
         self.hint = self.typed = self.popup = ""
-        self.menu_at = (507, 261)
         self.targets = []
         self.pos = self.drag = self.pair = None
         self.from_hand = self.armed = False
@@ -817,20 +816,11 @@ class HoloWindow(HoloView, QWidget):
         pose = packet.pose
         if pose != self.pose:
             self.pose, self.pose_at = pose, now
-        if pose == "palm" and now - self.pose_at > 0.6:
-            self.pose_at = math.inf
-            if self.paused:
-                self.command("resume")
-                self.pose, self.pose_at = pose, math.inf
-            elif not self.popup:
-                wrist = self.project(packet.wrist, hand.camera_aspect)
-                self.menu_at = (bound(wrist.x() - 213, 12, W - 440), bound(wrist.y() - 315, 80, H - 310))
-                self.popup = "menu"
-                self.drag = None
-                self.model.grab = self.model.grab_pose = None
-                self.board.finish()
         if self.paused:
-            self.status = "PALM TO RESUME"
+            if pose == "palm" and now - self.pose_at > 0.6:
+                self.command("resume")
+            else:
+                self.status = "PALM TO RESUME"
             return
         if pose == "fist" and now - self.pose_at > 0.32:
             self.command("pause")

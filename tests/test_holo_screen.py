@@ -106,17 +106,28 @@ class HoloTests(unittest.TestCase):
         self.sample(None)
         self.assertIsNone(w.pair)
 
-    def test_palm_pause_swipe_stale_and_lock(self):
+    def test_open_palm_leaves_menu_closed_and_manual_menu_works(self):
         self.sample(pose="palm")
         self.sample(pose="palm", delay=0.68)
+        self.sample(pose="palm", delay=2)
+        self.assertFalse(self.w.popup)
+        QTest.keyClick(self.w, Qt.Key.Key_M)
         self.assertEqual(self.w.popup, "menu")
         self.w.command("cancel")
+        menu = next(rect for rect, key in self.w.targets if key == "menu")
+        QTest.mouseClick(self.w, Qt.MouseButton.LeftButton, pos=menu.center().toPoint())
+        self.assertEqual(self.w.popup, "menu")
+
+    def test_palm_pause_swipe_stale_and_lock(self):
         self.sample(pose="fist")
         self.sample(pose="fist", delay=0.42)
         self.assertTrue(self.w.paused)
         self.sample(pose="palm")
         self.sample(pose="palm", delay=0.7)
         self.assertFalse(self.w.paused)
+        self.sample(pose="palm", delay=0.7)
+        self.sample(pose="palm", delay=0.7)
+        self.assertFalse(self.w.popup)
         self.sample(pose="left")
         self.assertEqual(self.w.mode, "Education")
         self.sample()

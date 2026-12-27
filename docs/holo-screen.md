@@ -7,7 +7,7 @@ Say **“Jarvis, open Holo Screen”** or **“جارفيس، افتح شاشة 
 1. Hold one hand in view, with thumb and index finger apart. Point at **Simulate** and pinch once. Watch the piston and crank move together.
 2. Pinch in the centre and move to orbit. Release, point at the piston and say **“Explain this”** or choose the component in the index and press **Explain this**.
 3. Choose **Explode**, then **X-ray**. These controls separate layers and fade the parts around your selection. They work best with multipart models.
-4. Hold an open palm steady to bring up the wrist menu. Choose **Whiteboard**, draw a closed outline and select **To 3D**. The largest outer silhouette becomes a solid with a fixed depth. Holes are filled and crossed or very small outlines can fail.
+4. Choose **Whiteboard**, draw a closed outline and select **To 3D**. The largest outer silhouette becomes a solid with a fixed depth. Holes are filled and crossed or very small outlines can fail.
 5. Choose **Exit** or say **“Close Holo Screen”**. The camera is released when the worker finishes.
 
 ## Controls
@@ -19,14 +19,15 @@ Say **“Jarvis, open Holo Screen”** or **“جارفيس، افتح شاشة 
 | Choose Move, then drag | Pan the view. In Workshop, drag a part to reposition it | Right drag to pan |
 | Pinch with both hands, then spread, close or twist | Zoom, pan and turn | Wheel and drag |
 | Swipe an open hand sideways | Previous or next workspace | Left or right arrow |
-| Hold a palm open for about 0.6 seconds | Open the wrist menu or resume tracking | M or Resume |
+| Point at **Menu** and pinch | Open quick controls | Click **Menu** or press M |
+| Hold a palm open for about 0.6 seconds while paused | Resume tracking | Resume |
 | Hold a fist | Pause gestures. The camera stays on to detect a palm | Space |
 | Throw a panel by its header | Dismiss it until restored | Drag quickly and release |
 | Select Restore in the menu | Reset panel positions | Restore panels |
 | Select Console | Enter a model, workspace or city and select Run | K, type, Enter |
 | Select Display | Move to the next monitor | F |
 
-The mirrored webcam is the default background. The image fills the window with a centre crop. Keep your fingertip inside the controls. The cyan lines show the detected joints. A gold ring marks a grab, and an arc around the wrist counts down a palm or fist gesture. If tracking drops, open your fingers before pinching again.
+The mirrored webcam is the default background. The image fills the window with a centre crop. Keep your fingertip inside the controls. The cyan lines show the detected joints. A gold ring marks a grab, and an arc around the wrist counts down a fist gesture. If tracking drops, open your fingers before pinching again.
 
 **Mirror** hides or restores the background while tracking continues. You can also say **“Hide camera background”** or **“Show camera background”**. **Camera** stops or restarts the webcam. **Parallax** uses local face detection to shift the viewpoint as you move. The second presentation display and whiteboard PNG exports exclude the camera feed and hand markers.
 

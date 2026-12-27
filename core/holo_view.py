@@ -196,8 +196,8 @@ class HoloView:
             for i, pt in enumerate(points):
                 r = 4 if i in (0, 4, 8, 12, 16, 20) else 2
                 p.drawEllipse(pt, r, r)
-            if self.pose in ("palm", "fist") and math.isfinite(self.pose_at):
-                fraction = (time.monotonic() - self.pose_at) / (0.6 if self.pose == "palm" else 0.32)
+            if self.pose == "fist":
+                fraction = (time.monotonic() - self.pose_at) / 0.32
                 p.setPen(QPen(C(GOLD), 3))
                 p.drawArc(
                     R(points[0].x() - 18, points[0].y() - 18, 36, 36),
@@ -453,9 +453,9 @@ class HoloView:
             ):
                 self.button(p, R(334 + i * 196, 696, 188, 53), s, k, k == "run")
         elif self.popup == "menu":
-            x, y = self.menu_at
+            x, y = 507, 261
             plate(p, R(x, y, 426, 296), ICE, "#fa081e2b")
-            text(p, R(x + 18, y + 6, 396, 37), "WRIST   /   QUICK CONTROLS", 16, GOLD, LEFT, True)
+            text(p, R(x + 18, y + 6, 396, 37), "QUICK CONTROLS", 16, GOLD, LEFT, True)
             for i, (s, k) in enumerate(
                 (
                     ("Keyboard", "keyboard"),
@@ -561,7 +561,7 @@ class HoloView:
         line = (
             self.hint
             if self.until > time.monotonic()
-            else "Pinch to grab    /    Two pinches to zoom + twist    /    Hold palm for menu    /    Fist to pause"
+            else "Pinch to grab    /    Two pinches to zoom + twist    /    M for menu    /    Fist to pause"
         )
         text(p, R(27, 864, 1190, 34), line, 15, GOLD if self.until > time.monotonic() else DIM)
         text(p, R(1210, 864, 203, 34), datetime.now().strftime("%H:%M:%S   LOCAL"), 15, ICE, RIGHT, True)
