@@ -26,7 +26,11 @@ Say **“Jarvis, open Holo Screen”** or **“جارفيس، افتح شاشة 
 | Select Console | Enter a model, workspace or city and select Run | K, type, Enter |
 | Select Display | Move to the next monitor | F |
 
-Start with `/air calibrate` outside Holo Screen if pinches feel unreliable. Panel positions and pinch sensitivity are stored locally. **Camera** turns the webcam on or off. **Mirror** shows the camera background. **Parallax** uses local face detection to shift the viewpoint as you move. Tracking works best with a single person in good light.
+The mirrored webcam is the default background. The image fills the window with a centre crop. Keep your fingertip inside the controls. The cyan lines show the detected joints. A gold ring marks a grab, and an arc around the wrist counts down a palm or fist gesture. If tracking drops, open your fingers before pinching again.
+
+**Mirror** hides or restores the background while tracking continues. You can also say **“Hide camera background”** or **“Show camera background”**. **Camera** stops or restarts the webcam. **Parallax** uses local face detection to shift the viewpoint as you move. The second presentation display and whiteboard PNG exports exclude the camera feed and hand markers.
+
+Try `/air calibrate` outside Holo Screen if pinches feel unreliable, then reopen Holo Screen. Panel positions and pinch sensitivity are stored locally. Tracking works best with a single person in good light.
 
 ## Workspaces
 

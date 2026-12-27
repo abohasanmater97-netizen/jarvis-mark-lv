@@ -29,7 +29,7 @@ Maintained by [@abohasanmater97-netizen](https://github.com/abohasanmater97-neti
 
 ## Holo Screen
 
-Say **“Jarvis, open Holo Screen”** or **“افتح شاشة الهولو”**, or enter `/holoscreen`. A separate window starts hand tracking and leaves the familiar dashboard available. The older Holo Desk remains at `/holo`.
+Say **“Jarvis, open Holo Screen”** or **“افتح شاشة الهولو”**, or enter `/holoscreen`. A separate window shows a mirrored live camera background with tracked hand joints and a fingertip pointer. **Mirror** hides the video while keeping gestures active. **Camera** stops the webcam. The familiar dashboard stays available and the older Holo Desk remains at `/holo`.
 
 - **First demo** — Select Simulate. Pinch and move to orbit the engine. Open your fingers, point at a part and say “Explain this”. Try “Separate the components” and “X-ray mode”.
 - **Draw to build** — Choose Whiteboard, draw one closed outline and select **To 3D**. Rotate the solid or choose Workshop to edit a circuit diagram.

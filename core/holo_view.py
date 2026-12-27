@@ -156,11 +156,61 @@ class HoloView:
     def local(self, point):
         return (point - P(self.width() / 2, self.height() / 2)) / self.factor() + P(W / 2, H / 2)
 
+    def camera_rect(self, aspect):
+        """Fill the window, including the margins outside the fixed HUD."""
+        scale = max(self.width() / aspect, self.height()) / self.factor()
+        w, h = scale * aspect, scale
+        return R((W - w) / 2, (H - h) / 2, w, h)
+
+    def project(self, point, aspect):
+        x, y = point
+        if self.mirror:
+            area = self.camera_rect(aspect)
+            return area.topLeft() + P(x * area.width(), y * area.height())
+        return P(max(0, min(1, (x - 0.1) / 0.8)) * W, max(0, min(1, (y - 0.1) / 0.8)) * H)
+
+    def draw_hands(self, p):
+        """Draw only the current frame's joints, even over an opaque model."""
+        p.save()
+        color = C(GOLD if self.drag or self.pair else ICE)
+        for hand in self.landmarks:
+            points = [self.project(pt, self.frame.width() / self.frame.height()) for pt in hand]
+            skeleton = QPainterPath()
+            for chain in (
+                (0, 1, 2, 3, 4),
+                (0, 5, 9, 13, 17, 0),
+                (5, 6, 7, 8),
+                (9, 10, 11, 12),
+                (13, 14, 15, 16),
+                (17, 18, 19, 20),
+            ):
+                skeleton.moveTo(points[chain[0]])
+                for i in chain[1:]:
+                    skeleton.lineTo(points[i])
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(C("#90052030"), 4))
+            p.drawPath(skeleton)
+            p.setPen(QPen(color, 1.4))
+            p.drawPath(skeleton)
+            p.setBrush(C("#071c2a"))
+            for i, pt in enumerate(points):
+                r = 4 if i in (0, 4, 8, 12, 16, 20) else 2
+                p.drawEllipse(pt, r, r)
+            if self.pose in ("palm", "fist") and math.isfinite(self.pose_at):
+                fraction = (time.monotonic() - self.pose_at) / (0.6 if self.pose == "palm" else 0.32)
+                p.setPen(QPen(C(GOLD), 3))
+                p.drawArc(
+                    R(points[0].x() - 18, points[0].y() - 18, 36, 36),
+                    1440,
+                    -round(5760 * min(1, max(0, fraction))),
+                )
+        p.restore()
+
     def button(self, p, r, name, key, active=False, accent=False, px=15):
         self.targets.append((r, key))
         hover = self.pos is not None and r.contains(self.pos)
         glow = GOLD if accent else ICE
-        plate(p, r, glow if active or hover else "#2a5c71", "#5a146076" if active or hover else "#df091d2c", 7)
+        plate(p, r, glow if active or hover else "#2a5c71", "#de124759" if active or hover else "#df091d2c", 7)
         if active:
             p.fillRect(R(r.x() + 7, r.bottom() - 2, r.width() - 14, 2), C(glow))
         text(p, r, name, px, glow if active or accent or hover else WHITE, CENTER)
@@ -246,6 +296,9 @@ class HoloView:
         if self.mode == "Education" and self.graph:
             self.plot(p)
         title = self.title
+        if self.mirror and self.frame is not None:
+            plate(p, R(354, 74, 732, 80), "#70408191", "#bd051420")
+            plate(p, R(466, 716, 508, 32), "#70408191", "#bd051420")
         text(p, R(352, 79, 736, 48), title, 27, WHITE, CENTER)
         if self.mode != "Earth":
             text(
@@ -465,12 +518,19 @@ class HoloView:
         p.translate(self.width() / 2, self.height() / 2)
         p.scale(self.factor(), self.factor())
         p.translate(-W / 2, -H / 2)
-        p.setClipRect(R(0, 0, W, H))
         p.drawPixmap(0, 0, self.bg)
-        if self.mirror and self.frame is not None and not self.paused:
-            p.setOpacity(0.44)
-            p.drawImage(R(0, 0, W, H), self.frame)
+        mirror = self.mirror and self.frame is not None and not self.paused
+        if mirror:
+            area = self.camera_rect(self.frame.width() / self.frame.height())
+            p.setOpacity(0.94)
+            p.drawImage(area, self.frame)
             p.setOpacity(1)
+            shade = QRadialGradient(P(W / 2, H / 2), 920)
+            shade.setColorAt(0, C("#07051b2b"))
+            shade.setColorAt(1, C("#ab021323"))
+            p.fillRect(area, shade)
+            p.fillRect(R(0, 804, W, 96), C("#d9051420"))
+        p.setClipRect(R(0, 0, W, H))
         self.targets = []
         self.render_stage(p)
         p.fillRect(R(0, 0, W, 68), C("#ef051420"))
@@ -509,8 +569,12 @@ class HoloView:
             self.targets = []
             p.fillRect(R(0, 0, W, H), C("#a0000a13"))
             self.overlays(p)
+        if mirror and self.landmarks:
+            self.draw_hands(p)
         if self.pos is not None and self.from_hand:
             p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(C("#b2061522"), 6))
+            p.drawEllipse(self.pos, 14, 14)
             p.setPen(QPen(C(GOLD if self.drag else ICE), 2.5))
             p.drawEllipse(self.pos, 14, 14)
             p.drawEllipse(self.pos, 3, 3)

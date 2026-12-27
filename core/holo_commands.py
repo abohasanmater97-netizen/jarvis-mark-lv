@@ -48,7 +48,11 @@ ALIASES = {
     "pause gestures": "pause",
     "resume gestures": "resume",
     "show menu": "menu",
-    "show camera": "mirror",
+    "show camera": "mirror_on",
+    "show my hands": "mirror_on",
+    "camera background": "mirror_on",
+    "show camera background": "mirror_on",
+    "hide camera background": "studio",
     "hide camera": "studio",
     "enable head tracking": "track",
     "disable head tracking": "untrack",
@@ -82,6 +86,8 @@ def phrase(text, active=False):
             return "display " + {"one": "1", "two": "2"}.get(match[2], match[2])
         return match[3] or "open"
     if active:
+        if text in ALIASES and ALIASES[text] in {"mirror_on", "studio"}:
+            return ALIASES[text]
         key = re.sub(r"^(?:open |switch to |show me |show |activate )(?:a |the )?", "", text)
         if (
             key in ALIASES

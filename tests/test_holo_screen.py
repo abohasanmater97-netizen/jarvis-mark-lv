@@ -4,17 +4,19 @@ import math
 import os
 import time
 import unittest
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PyQt6.QtCore import QPointF as P
 from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QColor, QImage
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication
 
 from actions.device_hub import device_hub
 from core.holo_commands import phrase
-from core.holo_input import HoloFrame, pair_change
+from core.holo_input import HoloFrame, HoloTracker, Stabilizer, pair_change
 from core.holo_models import engine, sketch_solid
 from core.holo_screen import HoloWindow
 from core.text_assistant import direct_phrase
@@ -130,7 +132,8 @@ class HoloTests(unittest.TestCase):
         w = self.w
 
         def pinch(x, y):
-            self.sample((0.1 + 0.8 * x / 1440, 0.1 + 0.8 * y / 900))
+            area = w.camera_rect(4 / 3)
+            self.sample(((x - area.x()) / area.width(), (y - area.y()) / area.height()))
             self.sample(pinches=((0.32, 0.52),))
             self.sample()
 
@@ -194,6 +197,87 @@ class HoloTests(unittest.TestCase):
                 self.assertFalse(w.grab().isNull())
             self.assertEqual(bg.call_count, 2)
         self.assertEqual(w.command("scan"), "Enable the camera and wait for a live frame.")
+
+    def test_live_background_geometry_and_privacy(self):
+        w = self.w
+        self.assertTrue(w.mirror)
+        w.live = True
+        for width, height, aspect in ((1440, 900, 4 / 3), (1600, 900, 16 / 9), (1080, 810, 16 / 9)):
+            w.resize(width, height)
+            image = QImage(round(360 * aspect), 360, QImage.Format.Format_RGB888)
+            image.fill(QColor("red"))
+            area = w.camera_rect(aspect)
+            self.assertAlmostEqual(area.width() / area.height(), aspect)
+            self.assertGreaterEqual(area.width() * w.factor(), width - 1e-6)
+            self.assertGreaterEqual(area.height() * w.factor(), height - 1e-6)
+            tip = (0.31, 0.42)
+            hand = HandInput(pointer=tip, camera_aspect=aspect, captured_at=time.monotonic())
+            w.motion(HoloFrame(hand, landmarks=((tip,) * 21,), preview=image))
+            expected = area.topLeft() + P(area.width() * tip[0], area.height() * tip[1])
+            self.assertLess((w.pos - expected).manhattanLength(), 0.01)
+            self.assertFalse(w.grab().isNull())
+            self.assertEqual(image.pixelColor(0, 0), QColor("red"))
+            w.command("whiteboard")
+            w.motion(HoloFrame(hand, preview=image))
+            self.assertIs(w.board.frame, image)
+            self.assertEqual(w.board.camera_rect(aspect).topLeft(), w.board_point(area.topLeft()))
+            self.assertFalse(w.grab().isNull())
+        for command in ("show camera", "show camera background", "show my hands"):
+            w.command(phrase(command, active=True))
+            self.assertTrue(w.mirror)
+        w.command(phrase("hide camera", active=True))
+        self.assertFalse(w.mirror)
+        self.assertIsNone(w.board.frame)
+        self.assertTrue(w.live)
+        self.assertEqual(w.project((0.1, 0.1), 4 / 3), P())
+        w.command("mirror")
+        w.motion(HoloFrame(HandInput(captured_at=time.monotonic() - 2), preview=image))
+        self.assertIsNone(w.frame)
+        self.assertFalse(w.landmarks)
+
+    def test_aim_before_bending_and_tracking_loss(self):
+        w = self.w
+        button = next(r for r, k in w.targets if k == "explode")
+        area = w.camera_rect(4 / 3)
+        offset = button.center() - area.topLeft()
+        tip = offset.x() / area.width(), offset.y() / area.height()
+        self.sample(tip)
+        self.sample((tip[0], tip[1] + 0.04))
+        self.sample(tip, ((0.45, 0.4),))
+        self.assertEqual(w.drag["key"], "explode")
+        self.sample(None)
+        self.sample(tip)
+        self.assertEqual(w.explode_to, 0)
+        self.sample(tip, ((0.45, 0.4),))
+        self.sample(tip)
+        self.assertGreater(w.explode_to, 0)
+
+    def test_jitter_fast_motion_and_two_hand_order(self):
+        smooth = Stabilizer()
+        self.assertEqual(smooth.update((0.5, 0.5), 1), (0.5, 0.5))
+        self.assertEqual(smooth.update((0.501, 0.501), 1.03), (0.5, 0.5))
+        self.assertGreater(smooth.update((0.7, 0.5), 1.06)[0], 0.69)
+        self.assertIsNone(smooth.update(None, 1.09))
+        self.assertEqual(smooth.update((0.1, 0.2), 1.12), (0.1, 0.2))
+
+        def marks(x, gap):
+            h = [SimpleNamespace(x=x, y=0.6) for _ in range(21)]
+            h[0].y = 0.8
+            h[8].y = h[4].y = 0.4
+            h[4].x += gap * 0.2 / (16 / 9)
+            return h
+
+        tracker = HoloTracker()
+        a, b = marks(0.2, 0.34), marks(0.8, 0.34)
+        packet = tracker.sample([a, b], 0.4, 16 / 9, None, False, 1)
+        self.assertEqual(len(packet.landmarks), 2)
+        self.assertEqual(len(packet.hand.pinches), 2)
+        self.assertEqual(packet.hand.camera_aspect, 16 / 9)
+        swapped = tracker.sample([marks(0.8, 0.49), a], 0.4, 16 / 9, None, False, 1.04)
+        self.assertEqual(swapped.hand.pinches, packet.hand.pinches[::-1])
+        released = tracker.sample([a, marks(0.8, 0.65)], 0.4, 16 / 9, None, False, 1.08)
+        self.assertFalse(released.hand.pinches)
+        self.assertFalse(tracker.sample([a], 0.4, 16 / 9, None, False, 1.12).hand.pinches)
 
     def test_shutdown_before_explicit_desktop_handoff(self):
         w = self.w

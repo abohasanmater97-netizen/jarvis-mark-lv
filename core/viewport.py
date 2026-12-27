@@ -287,7 +287,17 @@ class GestureCamera(QThread):
                             break
                         continue
                     misses = 0
+                    captured_at = time.monotonic()
                     aspect = frame.shape[1] / frame.shape[0]
+                    preview = None
+                    if self.holo_screen and self.preview_enabled:
+                        # Keep the native camera detail while bounding the cost of tracking.
+                        video = frame
+                        if frame.shape[1] > 1280:
+                            video = cv2.resize(frame, (1280, round(1280 / aspect)))
+                        video = cv2.flip(video, 1)
+                        preview = QImage(video.data, video.shape[1], video.shape[0], video.strides[0],
+                                         QImage.Format.Format_BGR888).copy()
                     if self.air_threshold is not None:
                         # Preserve fingertip geometry on widescreen webcams.
                         width = min(640, frame.shape[1])
@@ -300,13 +310,13 @@ class GestureCamera(QThread):
                     result = detector.detect_for_video(image, time.monotonic_ns() // 1_000_000)
                     if self.holo_screen:
                         movement = tracker.sample(result.hand_landmarks, self.air_threshold, aspect,
-                                                  pixels, self.head_tracking)
+                                                  pixels, self.head_tracking, captured_at, preview)
                     elif self.air_threshold is not None:
                         movement = tracker.air_input(result.hand_landmarks, self.air_threshold, aspect)
                     else:
                         movement = tracker.update(result.hand_landmarks)
-                    if self.preview_enabled:
-                        for hand in (() if self.holo_screen else result.hand_landmarks):
+                    if self.preview_enabled and not self.holo_screen:
+                        for hand in result.hand_landmarks:
                             for point in hand:
                                 cv2.circle(pixels, (round(point.x * pixels.shape[1]), round(point.y * pixels.shape[0])),
                                            3, (112, 255, 203), -1)

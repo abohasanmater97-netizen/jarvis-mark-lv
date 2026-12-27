@@ -3,9 +3,11 @@
 import math
 import threading
 import time
+from collections import deque
 from dataclasses import replace
 
 from PyQt6.QtCore import QPointF as P
+from PyQt6.QtCore import QRectF as R
 from PyQt6.QtCore import QSettings, Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QWidget
 
@@ -54,6 +56,14 @@ class AssemblyCanvas(SceneCanvas):
         self._studio_dirty = True
 
 
+class HoloBoard(AirBoard):
+    def camera_rect(self, aspect):
+        # The embedded board is a window onto the same image as the surrounding HUD.
+        area = self.parentWidget().camera_rect(aspect)
+        scale = 1280 / BOARD.width()
+        return R((area.topLeft() - BOARD.topLeft()) * scale, area.size() * scale)
+
+
 class HoloWindow(HoloView, QWidget):
     result = pyqtSignal(str, int, object)
     handoff = pyqtSignal(str)
@@ -85,7 +95,10 @@ class HoloWindow(HoloView, QWidget):
         self.next_action = None
         self.companion = None
         self.status = "MOUSE READY"
-        self.live = self.tracking = self.mirror = self.paused = False
+        self.live = self.tracking = self.paused = False
+        self.mirror = True
+        self.landmarks = ()
+        self.aim = deque(maxlen=12)
         self.frame = self.snapshot = None
         self.scan_status = ""
         self.detections = []
@@ -120,11 +133,10 @@ class HoloWindow(HoloView, QWidget):
             canvas.resize(int(STAGE.width()), int(STAGE.height()))
             canvas.setFont(font(14))
             canvas.hide()
-        self.board = AirBoard(ink or Ink())
+        self.board = HoloBoard(ink or Ink())
         self.board.setParent(self)
         self.board.resize(1280, 720)
         self.board.hide()
-        self.board.view = "Night"
         self.board.closed.connect(lambda: self.mode_to("Engineering"))
         self.model.show_labels = False
         self.model.select("piston")
@@ -257,7 +269,7 @@ class HoloWindow(HoloView, QWidget):
             self.worker.stop_event.set()
             self.live = False
             self.cancel()
-            self.frame = None
+            self.clear_preview()
             return
         if self.parentWidget() and not self.parentWidget()._gesture_camera_ready(self):
             self.notice("The camera is busy. Finish the other camera tool first.")
@@ -275,7 +287,6 @@ class HoloWindow(HoloView, QWidget):
             sensitivity = 40
         worker.air_threshold = bound(sensitivity, 20, 66) / 100
         worker.movement.connect(self.motion)
-        worker.preview.connect(self.preview)
         worker.finished.connect(self.camera_finished)
         worker.status.connect(self.camera_message)
         self.worker = worker
@@ -287,17 +298,15 @@ class HoloWindow(HoloView, QWidget):
         if "Pinch and drag" not in msg:
             self.notice(msg + " Mouse controls are available.")
 
-    def preview(self, image):
-        if self.live and not self.paused and not self.isMinimized():
-            self.frame = image
-            if self.mode == "Whiteboard" and self.board.view == "Mirror":
-                self.board.frame = image
+    def clear_preview(self):
+        self.frame = self.board.frame = None
+        self.landmarks = ()
 
     def camera_finished(self):
         if not self.worker:
             return
         self.status = "MOUSE READY"
-        self.frame = self.board.frame = None
+        self.clear_preview()
         self.live = False
         self.worker.deleteLater()
         self.worker = None
@@ -312,7 +321,7 @@ class HoloWindow(HoloView, QWidget):
         if self.last_frame and now - self.last_frame > 0.45:
             self.cancel()
             self.last_frame = 0.0
-            self.frame = self.board.frame = None
+            self.clear_preview()
             if self.live:
                 self.status = "TRACKING LOST"
         if self.isMinimized():
@@ -514,11 +523,13 @@ class HoloWindow(HoloView, QWidget):
         if key in ("nextpage", "prevpage"):
             count, size = (len(self.updates), 6) if self.mode == "Mission" else (len(self.rows()), 7)
             self.page = (self.page + (1 if key == "nextpage" else -1)) % max(1, math.ceil(count / size))
-        elif key in ("camera", "mirror", "studio", "track", "untrack"):
+        elif key in ("camera", "mirror", "mirror_on", "studio", "track", "untrack"):
             if key == "camera":
                 self.camera()
-            elif key in ("mirror", "studio"):
-                self.mirror = key != "studio" and not self.mirror
+            elif key in ("mirror", "mirror_on", "studio"):
+                self.mirror = not self.mirror if key == "mirror" else key == "mirror_on"
+                self.board.frame = None
+                self.cancel()
             else:
                 self.tracking = key != "untrack" and not self.tracking
                 self.shift = P()
@@ -543,7 +554,7 @@ class HoloWindow(HoloView, QWidget):
         elif key in {"pause", "resume"}:
             self.paused = key != "resume" and not self.paused
             self.cancel()
-            self.frame = self.board.frame = None
+            self.clear_preview()
             self.status = "PAUSED" if self.paused else ("READY" if self.live else "MOUSE READY")
         elif key == "menu":
             self.popup = "" if old == "menu" else "menu"
@@ -639,6 +650,7 @@ class HoloWindow(HoloView, QWidget):
         return self.mode + " • " + key
 
     def cancel(self):
+        self.aim.clear()
         self.board.finish()
         self.model.grab = self.model.grab_pose = None
         self.drag = self.pair = self.pos = None
@@ -784,9 +796,16 @@ class HoloWindow(HoloView, QWidget):
             or not desktop_unlocked()
         ):
             self.cancel()
-            self.frame = self.board.frame = None
+            self.clear_preview()
             return
+        if self.drag and self.from_hand and now - self.last_frame > 0.24:
+            self.cancel()
         self.last_frame = now
+        if not self.paused:
+            self.frame = packet.preview
+            self.landmarks = packet.landmarks
+            if self.mode == "Whiteboard":
+                self.board.frame = self.frame if self.mirror and self.board.view == "Mirror" else None
         if self.mouse:
             return
         self.from_hand = True
@@ -804,8 +823,8 @@ class HoloWindow(HoloView, QWidget):
                 self.command("resume")
                 self.pose, self.pose_at = pose, math.inf
             elif not self.popup:
-                x, y = packet.wrist
-                self.menu_at = (bound(x * W - 213, 12, W - 440), bound(y * H - 315, 80, H - 310))
+                wrist = self.project(packet.wrist, hand.camera_aspect)
+                self.menu_at = (bound(wrist.x() - 213, 12, W - 440), bound(wrist.y() - 315, 80, H - 310))
                 self.popup = "menu"
                 self.drag = None
                 self.model.grab = self.model.grab_pose = None
@@ -819,50 +838,67 @@ class HoloWindow(HoloView, QWidget):
         if pose in ("left", "right") and not self.popup and not self.drag:
             self.command("next" if pose == "left" else "previous")
             return
-        if len(hand.pinches) == 2 and not self.popup and self.mode not in ("Computer", "Whiteboard", "Mission"):
+        can_zoom = not self.popup and self.mode not in ("Computer", "Whiteboard", "Mission")
+        if len(hand.pinches) == 2 and can_zoom:
+            self.aim.clear()
             self.drag = None
             self.model.grab = self.model.grab_pose = None
             self.armed = False
             self.pos = None
             if self.pair:
-                zoom, twist, x, y = pair_change(self.pair, hand.pinches)
+                zoom, twist, x, y = pair_change(self.pair, hand.pinches, hand.camera_aspect)
                 self.canvas.move_view(twist * 1.6, 0, zoom, x * 800, y * 540)
             self.pair = hand.pinches
             self.status = "TWO HANDS"
             return
         self.pair = None
         if not hand.pointer:
-            if self.armed or self.drag or self.pair or self.pos is not None:
+            if self.armed or self.drag or self.pos is not None:
                 self.cancel()
-            self.status = "SHOW ONE HAND"
+            self.status = "PINCH BOTH HANDS" if len(packet.landmarks) == 2 and can_zoom else "SHOW ONE HAND"
             return
-        self.status = "PINCH" if hand.pinches else "TRACKING"
-
-        def project(x, y):
-            if self.mirror:
-                return P(x * W, y * H)
-            return P(bound((x - 0.10) / 0.80, 0, 1) * W, bound((y - 0.10) / 0.80, 0, 1) * H)
+        self.status = "PINCH" if hand.pinches else ("OPEN FINGERS" if hand.pinch_hint else "TRACKING")
 
         if not hand.pinches:
             self.armed = True
             self.release()
-            if not self.closing and not self.paused:
-                self.pointer_move(project(*hand.pointer))
+            if self.live and not self.closing and not self.paused:
+                point = self.project(hand.pointer, hand.camera_aspect)
+                self.pointer_move(point)
+                self.aim.append((now, point))
+                if not (0 <= point.x() <= W and 0 <= point.y() <= H):
+                    self.armed = False
+                    self.aim.clear()
+                    self.status = "MOVE TOWARD CENTRE"
         elif self.armed and hand.ink_tip:
-            center = P(*hand.pinches[0])
+            center = self.project(hand.pinches[0], hand.camera_aspect)
+            contact = self.project(hand.ink_tip, hand.camera_aspect)
             if not self.drag:
-                p = self.pos or project(*hand.ink_tip)
+                p = self.pos if self.pos is not None else contact
+                # Use the aim just before the index bent, only for nearby controls.
+                for t, pt in reversed(self.aim):
+                    if 0.075 <= now - t <= 0.18:
+                        if (pt - p).manhattanLength() < 75 and self.target(pt) not in (
+                            "block",
+                            "cancel",
+                            "stage",
+                            "board",
+                            "close",
+                            "desktop",
+                        ):
+                            p = pt
+                        break
+                self.aim.clear()
                 if self.target(p) == "board" and self.board_point(p).y() > 130:
-                    p = project(*hand.ink_tip)
+                    p = contact
                 self.begin(p)
                 if self.drag:
                     self.drag["palm"] = center
             elif self.drag["key"] == "board":
-                point = project(*hand.ink_tip)
-                self.pointer_move(self.pos + (point - self.pos) * 0.78)
+                self.pointer_move(self.pos + (contact - self.pos) * 0.78)
             elif "palm" in self.drag:
                 delta = center - self.drag["palm"]
-                self.pointer_move(self.drag["start"] + P(delta.x() * W, delta.y() * H) * 1.25)
+                self.pointer_move(self.drag["start"] + delta)
 
     def mousePressEvent(self, event):
         if event.button() not in (Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton):
@@ -923,7 +959,8 @@ class HoloWindow(HoloView, QWidget):
             self.companion.close()
         self.live = False
         self.cancel()
-        self.snapshot = self.board.frame = self.frame = None
+        self.snapshot = None
+        self.clear_preview()
         if self.worker and self.worker.isRunning():
             self.worker.stop_event.set()
             self.hide()
