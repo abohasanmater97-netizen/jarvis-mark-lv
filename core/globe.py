@@ -147,7 +147,8 @@ class GlobeCanvas(OrbitCanvas):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setFont(self.font())
-        painter.fillRect(self.rect(), QColor("#09121e"))
+        if not getattr(self, "floating", False):
+            painter.fillRect(self.rect(), QColor("#09121e"))
         center = self.center_pixel()
         radius = min(self.width(), self.height()) * 0.43 * self.zoom
         rect = QRectF(center.x() - radius, center.y() - radius, radius * 2, radius * 2)

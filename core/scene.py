@@ -624,7 +624,8 @@ class SceneCanvas(OrbitCanvas):
         studio.setColorAt(0, QColor("#192c3c"))
         studio.setColorAt(0.53, QColor("#101e2d"))
         studio.setColorAt(1, QColor("#0a121e"))
-        painter.fillRect(self.rect(), studio)
+        if not getattr(self, "floating", False):
+            painter.fillRect(self.rect(), studio)
         if not self.backdrop.isNull():
             painter.setOpacity(0.33)
             painter.drawImage(self.rect(), self.backdrop)
@@ -640,7 +641,7 @@ class SceneCanvas(OrbitCanvas):
             return center + QPointF(point[0] * scale, -point[1] * scale)
 
         commands, label_anchors, link_labels = [], {}, []
-        if self.scene.parts and self.lat > 1:
+        if self.scene.parts and self.lat > 1 and not getattr(self, "floating", False):
             lower_z = min(part.z + part.layer * self.exploded - part.height / 2 for part in self.scene.parts) - 0.06 * self.extent
             span = self.extent * 0.71
             x, y, _ = self.target
@@ -706,7 +707,10 @@ class SceneCanvas(OrbitCanvas):
                 continue
             if part.shape == "sphere":
                 projected = project(part.position + offsets[part.id])
-                commands.append((float(projected[2]), "sphere", projected, QColor(part.color), part.id))
+                color = QColor(part.color)
+                if self.display_mode == "ghosted" and self.selection and self.selection != part.id:
+                    color.setAlpha(55)
+                commands.append((float(projected[2]), "sphere", projected, color, part.id))
             top = part.width if part.shape == "sphere" else part.height
             x, y = part.x, part.y
             if part.shape in {"board", "area"}:

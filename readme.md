@@ -27,6 +27,17 @@ Maintained by [@abohasanmater97-netizen](https://github.com/abohasanmater97-neti
 | **Personal memory** | Say “Remember that I learn best with diagrams” or “What do you remember about me?” Review and correct saved details in English or Arabic. |
 | **Tasks and reminders** | Say “Remember to revise physics”, then “Remind me about that tomorrow at 6 pm”. Ask “What did I ask you to do yesterday?” to check saved work and its status. |
 
+## Holo Screen
+
+Say **“Jarvis, open Holo Screen”** or **“افتح شاشة الهولو”**, or enter `/holoscreen`. A separate window starts hand tracking and leaves the familiar dashboard available. The older Holo Desk remains at `/holo`.
+
+- **First demo** — Select Simulate. Pinch and move to orbit the engine. Open your fingers, point at a part and say “Explain this”. Try “Separate the components” and “X-ray mode”.
+- **Draw to build** — Choose Whiteboard, draw one closed outline and select **To 3D**. Rotate the solid or choose Workshop to edit a circuit diagram.
+- **Present** — Choose **Menu → Dual display** for a second monitor or extended projector. The presentation view shows models and whiteboard ink. Camera frames, Mission and Galaxy stay on the controls display.
+- **Stop** — Esc dismisses an overlay first, then closes the workspace. Camera stops the webcam while leaving the mouse available.
+
+See the [Holo Screen guide](docs/holo-screen.md) for gesture controls, voice commands and local model setup.
+
 ## Air Whiteboard
 
 Say **“Jarvis, open the whiteboard”** or **“افتح السبورة”**, select **Whiteboard** in Air Mouse, or enter `/air board`. Use `/air board 2` for the second monitor.

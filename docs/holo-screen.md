@@ -1,0 +1,52 @@
+# JARVIS Holo Screen
+
+Say **“Jarvis, open Holo Screen”** or **“جارفيس، افتح شاشة الهولو”**. You can type `/holoscreen` or `/holoscreen display 2`. JARVIS opens a separate 3D window and starts the webcam for hand tracking. If the camera is unavailable, use the mouse. Esc dismisses an overlay or closes the workspace.
+
+## First minute
+
+1. Hold one hand in view, with thumb and index finger apart. Point at **Simulate** and pinch once. Watch the piston and crank move together.
+2. Pinch in the centre and move to orbit. Release, point at the piston and say **“Explain this”** or choose the component in the index and press **Explain this**.
+3. Choose **Explode**, then **X-ray**. These controls separate layers and fade the parts around your selection. They work best with multipart models.
+4. Hold an open palm steady to bring up the wrist menu. Choose **Whiteboard**, draw a closed outline and select **To 3D**. The largest outer silhouette becomes a solid with a fixed depth. Holes are filled and crossed or very small outlines can fail.
+5. Choose **Exit** or say **“Close Holo Screen”**. The camera is released when the worker finishes.
+
+## Controls
+
+| Gesture | Result | Mouse or keyboard |
+| --- | --- | --- |
+| Point, pinch and release | Activate a control or select a part | Click |
+| Pinch and move | Orbit a model or drag a panel by its header | Left drag |
+| Choose Move, then drag | Pan the view. In Workshop, drag a part to reposition it | Right drag to pan |
+| Pinch with both hands, then spread, close or twist | Zoom, pan and turn | Wheel and drag |
+| Swipe an open hand sideways | Previous or next workspace | Left or right arrow |
+| Hold a palm open for about 0.6 seconds | Open the wrist menu or resume tracking | M or Resume |
+| Hold a fist | Pause gestures. The camera stays on to detect a palm | Space |
+| Throw a panel by its header | Dismiss it until restored | Drag quickly and release |
+| Select Restore in the menu | Reset panel positions | Restore panels |
+| Select Console | Enter a model, workspace or city and select Run | K, type, Enter |
+| Select Display | Move to the next monitor | F |
+
+Start with `/air calibrate` outside Holo Screen if pinches feel unreliable. Panel positions and pinch sensitivity are stored locally. **Camera** turns the webcam on or off. **Mirror** shows the camera background. **Parallax** uses local face detection to shift the viewpoint as you move. Tracking works best with a single person in good light.
+
+## Workspaces
+
+| Workspace | What to try |
+| --- | --- |
+| Engineering | Engine, CPU, GPU and motherboard presets. New 3D scenes requested through JARVIS appear here while the window is open. The engine illustrates motion without calculating combustion or performance. |
+| Education | Orbit the solar system, inspect the atom, pyramid or hand, or vary the frequency of a sine wave in Graph. Study replies from `/study` appear as pages. The tutor needs the configured language model. |
+| Workshop | Select a PCB, ESP32, system or layout. Choose Connect and select two different parts. Links are conceptual. Undo reverses moves and links. Switching models discards local edits. |
+| Mission | Refresh tasks, projects, school, email and project news through the existing briefing sources. Some sources need a signed-in view or network access. |
+| Earth | Enter a city or country in Console or ask JARVIS for a map. Satellites shows two simulated paths over a local atlas. |
+| Computer | Choose Practice first or Start Air Mouse. This closes Holo Screen and hands the camera to Windows desktop control. Stop Air Mouse with Ctrl+Alt+F10. |
+| Whiteboard | Change ink, erase, undo or export a PNG. The board is shared with Air Whiteboard during the JARVIS session. Save before quitting. |
+| Galaxy | Browse local projects, notes, indexed documents and jobs. Select a node to inspect it. |
+
+For presentations, set Windows to Extend and choose **Menu → Dual display**. The second screen shows the model or ink. It pauses on Mission, Computer and Galaxy. Display moves the whole interface. Review any model and whiteboard contents before presenting.
+
+## Local vision
+
+**Scan** analyzes one camera frame on this PC. On first use JARVIS downloads the [MediaPipe EfficientDet Lite0 float32 model](https://ai.google.dev/edge/mediapipe/solutions/vision/object_detector) from Google, checks its SHA-256 and caches it under the local application data folder. No API key is required for this detector. Labels and confidence estimates are approximate and cover common objects. It cannot identify arbitrary component models. Holo Screen does not save or upload frames. Separate voice, chat, study and briefing services retain their own settings.
+
+## Commands
+
+Use `/holoscreen` followed by `engine`, `simulate`, `explain`, `explode`, `assemble`, `xray`, `graph`, `workshop`, `earth`, a place name, `whiteboard`, `extrude`, `memory`, `mission`, `dual` or `close`. Use the main JARVIS input for ordinary questions and new 3D requests. The original Holo Desk still opens with `/holo`.

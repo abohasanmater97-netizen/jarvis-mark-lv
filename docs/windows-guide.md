@@ -105,6 +105,7 @@ The paired phone dashboard has **Jobs** for approving or declining pending steps
 
 | Command | What it opens |
 | --- | --- |
+| `/holoscreen` | Open the separate [Holo Screen workspace](holo-screen.md). Use `/holoscreen display 2` for the second screen, `/holoscreen dual` for presentation mode or `/holoscreen close` to exit. |
 | `/air board`, `/whiteboard` or `/air board 2` | Open Air Whiteboard on the primary or second display. Pinch and move to write, open to lift. Pinch a tool or click it. Mirror cycles the background. Guide shows tracing exercises. Ctrl+S exports only the drawing to Pictures / JARVIS Whiteboards. Esc stops the camera. |
 | `/air calibrate` | Say “Calibrate air mouse”. Spread thumb and index, touch their tips, then spread again. Hold each pose until the bar fills. Saves one local sensitivity value per camera and opens Practice. |
 | `/air practice` | Practise clicks and drags on a map with Windows input paused. A gold dot means the button is held. Choose Go live or say “Start air mouse” to control Windows. |

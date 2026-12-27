@@ -246,6 +246,8 @@ class GestureCamera(QThread):
         self.split_selection = False
         self.continuous = False
         self.air_threshold = None
+        self.holo_screen = False
+        self.head_tracking = False
         self._raw = None
 
     def frame(self):
@@ -271,6 +273,9 @@ class GestureCamera(QThread):
             with vision.HandLandmarker.create_from_options(options) as detector:
                 self.status.emit(CAMERA_CONTROLS)
                 tracker = GestureTracker(navigation=self.navigation_enabled, split_selection=self.split_selection)
+                if self.holo_screen:
+                    from core.holo_input import HoloTracker
+                    tracker = HoloTracker()
                 last = None
                 misses = 0
                 while not self.stop_event.wait(.005 if self.air_threshold is not None else .035):
@@ -293,18 +298,21 @@ class GestureCamera(QThread):
                     pixels = cv2.cvtColor(cv2.flip(frame, 1), cv2.COLOR_BGR2RGB)
                     image = mp.Image(image_format=mp.ImageFormat.SRGB, data=pixels)
                     result = detector.detect_for_video(image, time.monotonic_ns() // 1_000_000)
-                    if self.air_threshold is not None:
+                    if self.holo_screen:
+                        movement = tracker.sample(result.hand_landmarks, self.air_threshold, aspect,
+                                                  pixels, self.head_tracking)
+                    elif self.air_threshold is not None:
                         movement = tracker.air_input(result.hand_landmarks, self.air_threshold, aspect)
                     else:
                         movement = tracker.update(result.hand_landmarks)
                     if self.preview_enabled:
-                        for hand in result.hand_landmarks:
+                        for hand in (() if self.holo_screen else result.hand_landmarks):
                             for point in hand:
                                 cv2.circle(pixels, (round(point.x * pixels.shape[1]), round(point.y * pixels.shape[0])),
                                            3, (112, 255, 203), -1)
                         self.preview.emit(QImage(pixels.data, pixels.shape[1], pixels.shape[0], pixels.strides[0],
                                                 QImage.Format.Format_RGB888).copy())
-                    if (self.continuous or movement != last or movement.rotate != (0, 0)
+                    if (self.holo_screen or self.continuous or movement != last or movement.rotate != (0, 0)
                             or movement.pan != (0, 0) or movement.zoom != 1):
                         self.movement.emit(movement)
                     last = movement

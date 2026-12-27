@@ -77,7 +77,7 @@ INTENTS = {
     "routine": r"\b(routines?|study setup|electronics bench)\b|روتين",
     "action_activity": r"\b(recent activity|action history|which tools|what did you do)\b",
     "project_job": r"\b(overnight|job report|project job|morning report|approval|meeting|remind me|schedule|tomorrow|midnight|at \d|stay awake|my tasks)\b",
-    "device_hub": r"\b(projector|cast device|home assistant|air mouse|whiteboard|touchpad|lighting|acoustics|hud)\b",
+    "device_hub": r"\b(projector|cast device|home assistant|air mouse|whiteboard|touchpad|lighting|acoustics|hud|holo ?screen)\b",
     "intelligence": r"\b(memory galaxy|predict|fact.check|synthesi[sz]e|uncertainty|hypothes[ie]s|index|parts list)\b",
     "live_traffic": r"\b(traffic|driving directions|congestion)\b",
     "assistant_health": r"\b(service health|repair|diagnostic|restart audio)\b",
@@ -184,6 +184,9 @@ def _model_phrase(request):
 def direct_phrase(text):
     if text.startswith("/"):
         return None
+    from core.holo_commands import phrase
+    if holo := phrase(text):
+        return "/holoscreen " + holo
     followup = re.fullmatch(r"(?:message|prompt) for job #?(\d+)\s*[:;,]\s*(.+)", text.strip(), re.I | re.S)
     if followup:
         return "/schedule-ai " + json.dumps({"action": "fill_prompt", "id": int(followup[1]), "prompt": followup[2]}, ensure_ascii=False)
@@ -568,7 +571,7 @@ class TextAssistant:
                     "/hearing [status|fast|accurate|auto|english|arabic|add <term>|remove <term>], "
                     "/3d <subject|preset|undo|redo|clear>, /3d-real <subject>, /3d-photo, /3d-sketch <subject>, "
                     "/3d-detail <subject>, /3d-photo-detail, "
-                    "/scene <JSON>, /holo, /strings, /desk, /freeze, "
+                    "/scene <JSON>, /holo, /holoscreen [open|earth|workshop|whiteboard|explain|close], /strings, /desk, /freeze, "
                     "/inventory [scan|save|list], /cad <JSON>, /schematic <esp32|PDF>, /clap [enable|disable], "
                     "/draft callback, /map <JSON>, /routine [name|JSON], /jobs, /job <id|JSON>, /projects, "
                     "/profile, /schedule-ai <JSON>, /move-window <JSON>, "
@@ -701,6 +704,9 @@ class TextAssistant:
         if command == "/clap" and value.startswith("workspace "):
             return self.registry.run("clap_wake", {"action": "workspace", "workspace": value[10:].strip()},
                                      {"player": self.player})
+        if command == "/holoscreen":
+            return self.registry.run("device_hub", {"action": "holo_screen", "target": value or "open"},
+                                     {"player": self.player})
         if command == "/whiteboard":
             command, value = "/air", "board " + value
         if command == "/air":
@@ -791,6 +797,10 @@ class TextAssistant:
         return "Unknown command. Type /help for the available commands."
 
     def reply(self, text: str, *, spoken: bool = False) -> str:
+        if getattr(self.player, "holo_active", False) is True:
+            from core.holo_commands import phrase
+            if holo := phrase(text, active=True):
+                return self.command("/holoscreen " + holo)
         command = direct_phrase(text) or text
         result = self._reply(command, spoken=spoken)
         if (command.partition(" ")[0] not in {"/reset", "/profile", "/recall", "/job", "/jobs", "/send",

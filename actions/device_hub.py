@@ -208,6 +208,13 @@ def _acoustics():
 def device_hub(parameters, player=None):
     action = parameters.get("action", "discover")
     try:
+        if action == "holo_screen":
+            if not player:
+                return "Open the JARVIS dashboard to use Holo Screen."
+            target = str(parameters.get("target") or "open").strip()[:120]
+            if target == "open" and parameters.get("display"):
+                target = f"display {int(parameters['display'])}"
+            return player.control_holo_screen(target)
         if action == "pair":
             if not player:
                 return "Open the desktop dashboard to pair a phone."
@@ -297,11 +304,14 @@ TOOL = {
         "use hud with display=2 or the specified display number. Air Mouse spans all extended displays by "
         "default. Omit display or use 0 for both screens. Supply a positive number only for one screen. "
         "For requests to calibrate Air Mouse use air_calibrate, to test gestures safely use air_practice. "
-        "Use air_board to draw on the camera whiteboard and air_stop to close it."
+        "Use air_board to draw on the camera whiteboard and air_stop to close it. "
+        "For Holo Screen use action=holo_screen with target=open, close, engineering, engine, simulate, "
+        "education, graph, workshop, mission, earth, computer, whiteboard, memory, explain, explode, assemble, "
+        "xray, isolate, reset, track, mirror, extrude, scan, pause or resume. Explain reads the indicated part."
     ),
     "parameters": {"type": "OBJECT", "properties": {
         "action": {"type": "STRING", "enum": ["discover", "pair", "playstation", "phone_link", "hud", "ar_hud", "hud_close", "air_mouse", "touchpad",
-                                               "air_stop", "air_practice", "air_calibrate", "air_board", "boot", "home", "projector", "cast", "environment", "lighting", "acoustics"]},
+                                               "air_stop", "air_practice", "air_calibrate", "air_board", "holo_screen", "boot", "home", "projector", "cast", "environment", "lighting", "acoustics"]},
         "display": {"type": "INTEGER"},
         "target": {"type": "STRING", "description": "Exact device/entity name or a PJLink input such as digital 1."},
         "mode": {"type": "STRING", "enum": ["list", "status", "on", "off", "input", "volume", "preview", "apply", "light"]},

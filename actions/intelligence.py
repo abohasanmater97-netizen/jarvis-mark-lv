@@ -9,7 +9,7 @@ from core import knowledge, local_organizer, project_jobs
 from memory.memory_manager import load_memory, remember, search_memory
 
 
-def _memory_galaxy(player):
+def memory_graph():
     entries = [
         ("projects", "#75d6f5", [(p.name, str(p)) for p in project_jobs.available_projects()[:8]]),
         ("notes", "#6ee5ba", [(title, detail) for _, title, detail, _, _ in local_organizer.list_entries("note", limit=8)]),
@@ -34,8 +34,14 @@ def _memory_galaxy(player):
                           "height": .3, "x": 4.6*x - offset*z, "z": 4.6*z + offset*x, "y": (i % 3) * .48,
                           "color": color, "detail": str(detail)[:580]})
             links.append({"id": "edge-" + key, "start": kind, "end": key})
+    return {"title": "Memory Galaxy", "parts": nodes, "links": links}
+
+
+def _memory_galaxy(player):
+    graph = memory_graph()
+    nodes = graph["parts"]
     if player:
-        scene, reset = player.scene_state.apply({"title": "Memory Galaxy", "parts": nodes, "links": links})
+        scene, reset = player.scene_state.apply(graph)
         player.show_scene(scene, reset=reset)
     return f"Memory Galaxy · {len(nodes) - 5} local items across projects, notes, documents, and jobs."
 

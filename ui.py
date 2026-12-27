@@ -2974,6 +2974,7 @@ class MainWindow(QMainWindow):
     _local_mic_sig  = pyqtSignal(bool)
     _screen_watch_sig = pyqtSignal(str)
     _desktop_tool_sig = pyqtSignal(str, int)
+    _holo_screen_sig = pyqtSignal(str, object)
     _widget_sig = pyqtSignal(object, object)
     _presence_sig = pyqtSignal(str)
     _visual_brief_sig = pyqtSignal(object)
@@ -3036,6 +3037,7 @@ class MainWindow(QMainWindow):
         self.on_interrupt      = None   # callable: () -> None — stop JARVIS mid-speech
         self.on_stop_screen_watch = None
         self._air_control = None
+        self._holo_screen = None
         self._projected_hud = None
         self._brief_panel = None
         self._widget_panel = None
@@ -3312,6 +3314,7 @@ class MainWindow(QMainWindow):
         self._screen_watch_sig.connect(self._show_screen_watch_state)
         self.screen_border = ScreenBorder(self)
         self._desktop_tool_sig.connect(self._desktop_tool)
+        self._holo_screen_sig.connect(self._control_holo_screen)
         self._widget_sig.connect(self._widget_request)
         self._presence_sig.connect(self._update_presence)
         self._visual_brief_sig.connect(self._open_visual_brief)
@@ -3374,6 +3377,9 @@ class MainWindow(QMainWindow):
         self._cam_preview.show_frame(img_bytes)
 
     def _open_globe(self, place, markers, remove, replace):
+        if self._holo_screen and not self._holo_screen.closing:
+            self._holo_screen.show_map(place, markers, remove, replace)
+            return
         from core.globe import GlobePanel
 
         if self._globe is None:
@@ -3384,6 +3390,9 @@ class MainWindow(QMainWindow):
         self._show_model(self._globe, "3D GLOBE")
 
     def _open_scene(self, scene, reset):
+        if self._holo_screen and not self._holo_screen.closing:
+            self._holo_screen.load(scene, "chat", "Engineering", reset)
+            return
         from core.scene import ScenePanel
 
         if self._scene is None:
@@ -3521,6 +3530,9 @@ class MainWindow(QMainWindow):
         self.activateWindow()
 
     def _open_holo(self):
+        if self._holo_screen:
+            self._holo_screen.mirror = True
+            return
         scene = self.scene_state.current()
         if scene is None:
             scene, _ = self.scene_state.apply({"preset": "cpu"})
@@ -3528,6 +3540,10 @@ class MainWindow(QMainWindow):
         self._scene.desk_button.setChecked(True)
 
     def _open_strings(self):
+        if self._holo_screen:
+            self._holo_screen.stopped.connect(self._open_strings)
+            self._holo_screen.close()
+            return
         scene = self.scene_state.current()
         if scene is None:
             scene, _ = self.scene_state.apply({"preset": "cpu"})
@@ -3622,15 +3638,65 @@ class MainWindow(QMainWindow):
         else:
             self._close_model()
 
+    def _control_holo_screen(self, target, reply):
+        if not reply.set_running_or_notify_cancel():
+            return
+        try:
+            from core.holo_screen import HoloWindow
+            from core.air_board import Ink
+
+            if target.casefold() in {"desktop", "practice"}:
+                reply.set_result("Choose Computer in Holo Screen to hand control to Windows.")
+                return
+            if self._holo_screen and self._holo_screen.closing:
+                reply.set_result("Holo Screen is releasing the camera.")
+                return
+            if self._holo_screen is None:
+                if target.casefold() in {"close", "exit", "stop", "explain", "pause", "resume"}:
+                    reply.set_result("Holo Screen is closed.")
+                    return
+                if self._air_control:
+                    self._air_control.close()
+                if getattr(self, "_whiteboard_ink", None) is None:
+                    self._whiteboard_ink = Ink()
+                window = HoloWindow(int(_read_full_config().get("camera_index", 0)), self._whiteboard_ink, self)
+                self._holo_screen = window
+                window.stopped.connect(lambda: setattr(self, "_holo_screen", None))
+                window.handoff.connect(lambda mode: self._desktop_tool(mode, 0))
+                window.say.connect(lambda text: self.on_text_command and self.on_text_command("/say " + text))
+                window.setScreen(self.screen())
+                window.setGeometry(self.screen().availableGeometry())
+                window.showMaximized()
+                window.start_when_ready()
+            window = self._holo_screen
+            if target == "open":
+                window.showMaximized()
+                window.raise_()
+                window.activateWindow()
+            reply.set_result(window.command(target))
+        except Exception as exc:
+            reply.set_result(f"Holo Screen unavailable ({type(exc).__name__}).")
+
     def _gesture_camera_ready(self, panel):
         self.stop_camera_stream()
         return (not (self._cam_thread and self._cam_thread.is_alive())
+                and not (self._holo_screen and self._holo_screen is not panel and self._holo_screen.worker)
                 and not (self._air_control and self._air_control.worker.isRunning())
                 and not any(other and other is not panel and other.worker and other.worker.isRunning()
                             for other in (self._globe, self._scene, self._brief_panel, self._widget_panel)))
 
     def _desktop_tool(self, action, display):
         from core.hud_tools import BootStatus, DeskFeed, GesturePointer, projection, screens
+
+        if self._holo_screen and not self._holo_screen.closing:
+            if action == "air_board":
+                self._holo_screen.command("whiteboard")
+                return
+            if action in ("air_mouse", "air_practice", "air_calibrate", "touchpad", "air_stop"):
+                if action != "air_stop":
+                    self._holo_screen.stopped.connect(lambda: self._desktop_tool(action, display))
+                self._holo_screen.close()
+                return
 
         if action == "boot":
             if not self.findChild(BootStatus):
@@ -3717,6 +3783,11 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event):
         if self.on_stop_screen_watch:
             self.on_stop_screen_watch()
+        if self._holo_screen:
+            window = self._holo_screen
+            window.close()
+            if window.worker:
+                window.worker.wait(3000)
         self.screen_border.close()
         if self._visual_briefs:
             self._visual_briefs.shutdown()
@@ -5059,6 +5130,13 @@ class MainWindow(QMainWindow):
 
     def _show_content(self, title: str, text: str):
         """Slot — runs on Qt main thread. Updates and shows the content panel."""
+        if self._holo_screen and title.upper() == "STUDY SESSION":
+            import textwrap
+            lines = textwrap.wrap(text, 58)
+            self._holo_screen.lesson = ["\n".join(lines[i:i+10]) for i in range(0,len(lines),10)]
+            if lines:
+                self._holo_screen.lesson_page = 0
+                self._holo_screen.popup = "lesson"
         import time as _time
         # The panel opens below the head, so the head looks down at it. It is a
         # tiny thing that answers "did that land?" before you read a word.
@@ -6347,6 +6425,22 @@ class JarvisUI:
 
     def indicate_screen_capture(self, source, displays, *, hold_ms=0):
         return self._win.screen_border.request(source, displays, hold_ms=hold_ms)
+
+    @property
+    def holo_active(self):
+        return self._win._holo_screen is not None
+
+    def control_holo_screen(self, target):
+        reply = Future()
+        if QThread.currentThread() == self._win.thread():
+            self._win._control_holo_screen(target, reply)
+        else:
+            self._win._holo_screen_sig.emit(target, reply)
+        try:
+            return reply.result(timeout=6)
+        except TimeoutError:
+            reply.cancel()
+            return "The Holo Screen did not respond in time."
 
     def display_tool(self, action, display=1):
         self._win._desktop_tool_sig.emit(action, display)
