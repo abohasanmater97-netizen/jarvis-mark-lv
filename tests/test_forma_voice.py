@@ -3,7 +3,7 @@
 import asyncio
 import shutil
 import unittest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -16,6 +16,51 @@ STAMP = "2025-03-04T15:30:00+00:00"
 
 
 class Commands(unittest.TestCase):
+    def test_completion_phrases(self):
+        for text in (
+            "Jarvis, I finished studying",
+            "I've just finished studying. What's next?",
+            "Mark studying as done on Froma",
+            "I'm done studying",
+        ):
+            self.assertEqual(voice.parse(text), voice.Request("complete", "studying"))
+            self.assertTrue(direct_phrase(text).startswith("/forma voice "))
+        for text in (
+            "جارفيس، خلصت الدراسة",
+            "I completed my workout",
+            "I finished studying Physics",
+            "Mark my first study session as done",
+            "Tick off dinner",
+            "Mark reading as done in Forma",
+        ):
+            self.assertEqual(voice.parse(text).action, "complete", text)
+        for text in (
+            "Tell her I finished studying",
+            "I didn't finish studying",
+            "I finished studying?",
+            "When I finish studying",
+            "Did I finish studying?",
+            "I finished studying yesterday",
+            "I finished task 2",
+            "Mark task 3 as done",
+            "Remind me to finish studying",
+        ):
+            self.assertIsNone(voice.parse(text), text)
+
+    def test_study_selection_uses_time_not_first_unchecked(self):
+        now = datetime(2026, 1, 1, 15)
+        first = {"id": "day/study1/13:00", "at": "2026-01-01 13:00", "name": "Revision · Maths", "done": True}
+        second = {"id": "day/study2/16:00", "at": "2026-01-01 16:00", "name": "Revision · Physics"}
+        events = [first, second]
+        self.assertIs(voice._finished_event("studying", events, now), first)
+        self.assertIs(voice._finished_event("studying", events, now.replace(hour=18)), second)
+        self.assertIs(voice._finished_event("studying physics", events, now), second)
+        self.assertIs(voice._finished_event("second study session", events, now), second)
+        self.assertIn("Which study", voice._finished_event("studying", events, now.replace(hour=8)))
+        self.assertIn(
+            "Which study", voice._finished_event("studying", [first, dict(second, at=first["at"])], now)
+        )
+
     def test_spoken_agenda_is_separate_from_display_and_edits(self):
         for text, mode in [
             ("Jarvis, tell me my Forma schedule", "full"),
@@ -133,6 +178,7 @@ class AccountTests(unittest.TestCase):
         }
         self.profile = {"updated_at": STAMP, "settings": {"ar": False, "theme": "mint", "school": "School"}}
         self.logs = []
+        self.sessions = []
         self.enterContext(patch.dict(voice._recent, clear=True))
         self.enterContext(patch.dict(voice._last_water, clear=True))
         self.enterContext(patch.object(forma, "project", return_value=(self.session["server"], "mock")))
@@ -145,7 +191,11 @@ class AccountTests(unittest.TestCase):
         ).return_value.__enter__.return_value
 
         def load(url, **kwargs):
-            rows = {"user_profiles": [self.profile], "daily_logs": self.logs, "workout_sessions": []}
+            rows = {
+                "user_profiles": [self.profile],
+                "daily_logs": self.logs,
+                "workout_sessions": self.sessions,
+            }
             response = Mock()
             response.status_code = 200
             response.json.return_value = rows[url.rsplit("/", 1)[1]]
@@ -158,6 +208,90 @@ class AccountTests(unittest.TestCase):
         self.http.get.side_effect = load
         self.http.request.return_value.status_code = 200
         self.http.request.return_value.json.return_value = [{"updated_at": STAMP}]
+
+    def test_live_completed_study_and_next_activity(self):
+        self.logs.append(
+            {
+                "date": self.day,
+                "updated_at": STAMP,
+                "completed_blocks": {"breakfast": True},
+                "details": {"water": [250], "meals": [{"name": "Soup"}]},
+                "water_ml": 250,
+            }
+        )
+        events = [
+            {"id": self.day + "/study1/00:00", "at": self.day + " 00:00", "name": "Revision · Maths"},
+            {"id": self.day + "/dinner/23:59", "at": self.day + " 23:59", "name": "Dinner"},
+        ]
+        with patch.object(forma, "render", return_value=events):
+            live = self.live_turn(["Joves, I finished", " studying."], "Checking Forma.")
+        self.http.request.assert_called_once()
+        call = self.http.request.call_args
+        self.assertEqual(call.args[0], "PATCH")
+        self.assertEqual(call.kwargs["params"]["updated_at"], "eq." + STAMP)
+        self.assertEqual(call.kwargs["json"]["completed_blocks"], {"breakfast": True, "study1": True})
+        self.assertEqual(set(call.kwargs["json"]), {"updated_at", "completed_blocks"})
+        spoken = live._speak_local.call_args.args[0]
+        self.assertIn("Maths done", spoken)
+        self.assertIn("Dinner", spoken)
+        live.ui.control_holo_screen.assert_not_called()
+        live.ui.refresh_forma.assert_called_once()
+        events[0]["done"] = True
+        with patch.object(forma, "render", return_value=events):
+            self.assertIn("already done", voice.execute("I finished studying"))
+        self.http.request.assert_called_once()
+
+    @unittest.skipUnless(shutil.which("node"), "Node is required for the Forma timeline")
+    def test_real_plan_checks_custom_activity_and_preserves_water(self):
+        self.profile["settings"]["scheduleChanges"] = [
+            {
+                "from": self.day,
+                "repeat": "once",
+                "blocks": {"custom-abc": {"name": "Read a book", "time": "10:00"}},
+            }
+        ]
+        self.assertIn("Read a book done", voice.execute("Mark read a book as done on Forma"))
+        call = self.http.request.call_args
+        self.assertEqual(call.args[0], "POST")
+        body = call.kwargs["json"]
+        self.assertEqual(body["completed_blocks"], {"custom-abc": True})
+        self.assertEqual(body["details"]["water"], [])
+        self.logs.append(dict(body, updated_at=STAMP))
+        self.assertIn("already done", voice.execute("Mark read a book as done on Forma"))
+        self.http.request.assert_called_once()
+
+    def test_habit_completion_preserves_day_details(self):
+        self.profile["settings"]["habits"] = [{"id": "h1", "amount": 20, "unit": "pages"}]
+        details = {"water": [350], "habits": {"h2": True}, "amounts": {"h2": 10}}
+        self.logs.append({"date": self.day, "updated_at": STAMP, "details": details, "water_ml": 350})
+        event = {"id": self.day + "/habit-h1/11:00", "at": self.day + " 11:00", "name": "Reading"}
+        with patch.object(forma, "render", return_value=[event]):
+            self.assertIn("Reading done", voice.execute("Mark reading as done on Forma"))
+        changed = self.http.request.call_args.kwargs["json"]["details"]
+        self.assertEqual(
+            changed, {"water": [350], "habits": {"h1": True, "h2": True}, "amounts": {"h1": 20, "h2": 10}}
+        )
+
+    def test_gym_completion_and_conflict(self):
+        self.sessions.append(
+            {
+                "date": self.day,
+                "updated_at": STAMP,
+                "exercises_json": {"weights": {"lift": 20}, "timer": {"end": 1}, "active": True},
+            }
+        )
+        event = {"id": self.day + "/training/10:00", "at": self.day + " 10:00", "name": "Gym"}
+        with patch.object(forma, "render", return_value=[event]):
+            self.assertIn("Gym done", voice.execute("I finished my workout"))
+            workout, log = self.http.request.call_args_list
+            self.assertTrue(workout.args[1].endswith("workout_sessions"))
+            data = workout.kwargs["json"]
+            self.assertTrue(data["completed_at"])
+            self.assertNotIn("timer", data["exercises_json"])
+            self.assertEqual(data["exercises_json"]["weights"], {"lift": 20})
+            self.assertTrue(log.kwargs["json"]["workout_done"])
+            self.http.request.return_value.json.return_value = []
+            self.assertIn("couldn't confirm", voice.execute("I finished my workout"))
 
     def test_local_voice_insert_and_echo(self):
         assistant = TextAssistant.__new__(TextAssistant)

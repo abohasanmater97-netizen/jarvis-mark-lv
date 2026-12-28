@@ -127,7 +127,11 @@ class Editor:
         if day is not None:
             tables = {"user_profiles": "", "daily_logs": "date details water_ml"}
             if not water_only:
-                tables.update(user_profiles="settings", workout_sessions="date exercises_json")
+                tables.update(
+                    user_profiles="settings",
+                    daily_logs="date details water_ml completed_blocks workout_done",
+                    workout_sessions="date exercises_json completed_at",
+                )
         for table, columns in tables.items():
             fields = ",".join(["updated_at", *columns.split()])
             params = {
@@ -177,7 +181,17 @@ class Editor:
                 raise Conflict
             row = {k: raw[k] for k in TABLES[table].split() if k in raw}
             row["updated_at"] = raw["updated_at"]
-            if table == "daily_logs":
+            if (
+                table == "daily_logs"
+                and expected
+                and set(row) <= {"date", "updated_at", "completed_blocks", "workout_done"}
+            ):
+                # A checkbox patch must not rewrite the day's meals, drinks or notes.
+                if not isinstance(row.get("completed_blocks"), dict) or not all(
+                    type(value) is bool for value in row["completed_blocks"].values()
+                ):
+                    raise ValueError
+            elif table == "daily_logs":
                 drinks = row["details"]["water"]
                 if any(type(n) not in (float, int) or n < 0 for n in drinks) or row["water_ml"] != sum(
                     drinks

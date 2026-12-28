@@ -176,6 +176,10 @@ Once Forma is linked, speak directly to JARVIS with the microphone on. You can k
 | “What should I do next?” | Reads the next unfinished activity and its time, including tomorrow if today has ended. |
 | “What's left today?” or “Read my schedule for tomorrow.” | Reads the remaining activities today or the full plan for tomorrow. |
 | “Tell me my Forma schedule and what's next.” | Gives the next activity first, then reads today's plan. |
+| “Jarvis, I finished studying.” or “جارفيس، خلصت الدراسة” | Checks off today's study session in Forma and reads the next unfinished activity and its time. |
+| “I finished studying Physics.” or “I finished my second study session.” | Picks the subject or session you name. |
+| “I finished my workout.” or “Mark dinner as done.” | Checks off the activity and tells you what's next. |
+| “Mark reading as done on Forma.” | Matches the exact name of a custom activity or scheduled habit. |
 | “How much water did I drink today?” or “Water total.” | Reads today's synced total directly, without opening Holo or using the camera. |
 | “Open the water tracker.” | Opens Forma's Water page in Holo Screen and reads the total. |
 | “Undo my last water entry.” | Reverses the last drink recorded by this JARVIS session within ten minutes, if the log is unchanged. |
@@ -184,6 +188,8 @@ Once Forma is linked, speak directly to JARVIS with the microphone on. You can k
 | “Add Physics revision to my Forma schedule at 5 PM tomorrow.” | Adds a one-off activity. Use “Move Physics revision to 6 PM tomorrow on Forma” to change it. |
 
 Use AM/PM or an unambiguous 24-hour time. Without a day, edits apply to today on the laptop. Use Holo for repeating changes. If two activities match, repeat the full request with a more specific name. Identical drink reports within 20 seconds count once. Say “I drank another 500 ml of water” for a separate drink. Saves need a connection. If a save can't be confirmed, check Forma before repeating it.
+
+If you have several study sessions, “I finished studying” selects the most recent one that has started. When the time doesn't identify one session, JARVIS asks you to repeat the command with a subject or session number. Repeating a completion leaves the box checked. Completing a session doesn't add study minutes or invent exercise results. To correct a mistake, uncheck that activity in Forma.
 
 ### Holo Screen and setup
 

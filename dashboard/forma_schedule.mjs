@@ -41,13 +41,14 @@ function timeline(settings, day, date) {
     const nextDay = bed && bed < wake && time < "04:00" && time < wake;
     return [{id: [date, key, time].join("/"), at: (nextDay ? shift(date, 1) : date) + " " + time,
              ...(done ? {done: true} : {}),
+             ...(forCompletion && key === "training" && custom ? {workout: custom} : {}),
              name: name.replace(/[\x00-\x1f\x7f]/g, " ").trim().slice(0, 160)}];
   });
 }
 
 let input = "";
 for await (const chunk of process.stdin.setEncoding("utf8")) input += chunk;
-const {settings, logs, sessions, start, end, includeDone = false} = JSON.parse(input);
+const {settings, logs, sessions, start, end, includeDone = false, forCompletion = false} = JSON.parse(input);
 const result = [];
 for (let date = start; date <= end; date = shift(date, 1)) {
   const log = logs.find(r => r.date === date) ?? {};

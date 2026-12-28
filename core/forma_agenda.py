@@ -76,7 +76,7 @@ def _clock(stamp):
     return clock + (" AM" if moment.hour < 12 else " PM")
 
 
-def _next(events, now):
+def next_activity(events, now):
     # An announcement is not a completed activity. Include the current minute.
     if not events:
         return "No more upcoming activities in your synced Forma schedule."
@@ -99,9 +99,9 @@ def describe(state, now, mode):
     prefix = "Using your last synced plan. " if state.get("error") else ""
     upcoming = [e for e in state["events"] if e["at"] >= stamp]
     if mode == "next":
-        return prefix + _next(upcoming, now)
+        return prefix + next_activity(upcoming, now)
     if mode == "both":
-        prefix += _next(upcoming, now) + " "
+        prefix += next_activity(upcoming, now) + " "
     tomorrow = mode == "tomorrow"
     day = (now.date() + timedelta(days=int(tomorrow))).isoformat()
     label = "tomorrow" if tomorrow else "today"

@@ -1104,7 +1104,7 @@ class JarvisLive:
                 forma_request = forma_voice.parse(text.removeprefix("/forma voice ")) if (
                     text.startswith("/forma voice ") or voice
                 ) else None
-                if forma_request and forma_request.action in {"water", "undo", "add", "move"}:
+                if forma_request and forma_request.action in {"water", "undo", "add", "move", "complete"}:
                     self.ui.refresh_forma()
                 if text.startswith("/study "):
                     question = "Explain " + text[len("/study "):].strip()
@@ -1605,7 +1605,8 @@ class JarvisLive:
                      "For explicit requests to open the water tracker and read the total, use 'forma water' "
                      "directly. The desktop reads it from the linked account. Never use screen vision for that. "
                      "Opening a section does not edit anything. For direct reports of water consumed, water "
-                     "totals, and Forma schedule edits, the desktop handles the user's exact speech after "
+                     "totals, Forma schedule edits and activity completions like 'I finished studying' or "
+                     "'mark my workout as done', the desktop handles the user's exact speech after "
                      "the turn and speaks its own receipt. Say 'Checking Forma' briefly and end the turn. "
                      "If the request is unclear ask for clarification instead. Never invent a result, "
                      "open a panel, use memory, create a job or call tools for those requests. "
@@ -2130,7 +2131,7 @@ class JarvisLive:
         request = forma_voice.parse(text)
         result = await asyncio.to_thread(forma_voice.execute, text)
         self.ui.write_log(f"JARVIS: {result}")
-        if request and request.action in {"water", "undo", "add", "move"}:
+        if request and request.action in {"water", "undo", "add", "move", "complete"}:
             self.ui.refresh_forma()
         if self._dashboard:
             asyncio.create_task(self._dashboard.broadcast({"type": "log", "speaker": "jarvis", "text": result}))

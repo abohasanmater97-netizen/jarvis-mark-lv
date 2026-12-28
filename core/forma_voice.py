@@ -34,10 +34,32 @@ _ALIASES = {
     "lunch": "lunch|الغداء",
     "dinner": "dinner|العشاء",
     "free": "free time",
+    "shower": "shower|showering|الحمام",
+    "wind": "wind down|winding down",
+    "snack": "snack|pre workout meal",
     "school": "school|المدرسة",
 }
 _KEYS = {word: key for key, aliases in _ALIASES.items() for word in aliases.split("|")}
-_STUDY = {"study", "revision", "study session", "study block", "studying", "الدراسة", "دراسة"}
+_STUDY = {
+    "study",
+    "revision",
+    "study session",
+    "study block",
+    "studying",
+    "revising",
+    "الدراسة",
+    "دراسة",
+    "المذاكرة",
+    "مذاكرة",
+    "دراستي",
+    "دراسه",
+    "الدراسه",
+}
+_FINISH = re.compile(
+    r"(?:(?:i(?:'ve| have)? (?:just )?(?:finished|completed|done)|i(?:'m| am) (?:all )?done(?: with)?|"
+    r"خلصت|أنهيت|انهيت) (.+)|mark (.+?)(?: as)? (?:done|complete|completed)|"
+    r"(?:tick|check) (.+?) off|(?:tick|check) off (.+)|(?:حط|علم|علّم) (.+?) (?:تم|خلصت))"
+)
 _AMOUNT_HELP = "How much water? Say 'I drank 500 millilitres of water'."
 _TIME_HELP = "Which time? Say the full change with AM or PM, like 'move my workout to 6 PM tomorrow'."
 
@@ -133,13 +155,20 @@ def parse(text):
         return
     if agenda := forma_agenda.intent(text):
         return Request("agenda", agenda)
+    text = text.replace("’", "'").replace("٫", ".")
+    if re.search(r"\b(?:finished|completed|done|mark|خلصت|أنهيت|انهيت)\b", text, re.IGNORECASE):
+        text = re.sub(
+            r"[.,،! ]+(?:and )?(?:tell me )?(?:what(?:'s| is) next|what (?:should i|i should) do next|شو بعدين)[.?!؟ ]*$",
+            "",
+            text,
+            flags=re.IGNORECASE,
+        )
     if (
         text.rstrip().endswith(("?", "؟"))
-        and re.search(r"\b(?:i|i've|شربت)\b", text, re.IGNORECASE)
+        and re.search(r"\b(?:i|i've|شربت|خلصت|أنهيت|انهيت)\b", text, re.IGNORECASE)
         and not re.search(r"\b(?:how much|قديش)\b", text, re.IGNORECASE)
     ):
         return
-    text = text.replace("’", "'").replace("٫", ".")
     text = re.sub(r"(?<=\d),(?=\d{1,2} ?(?:l|litre|liter|لتر)\b)", ".", text, flags=re.IGNORECASE)
     text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
     text = re.sub(r"[\s،,]+", " ", text).strip(" .!؟?")
@@ -157,6 +186,17 @@ def parse(text):
     )
     if water := _water(text.casefold(), branded):
         return water
+    if finished := _FINISH.fullmatch(text.casefold()):
+        name = next(part for part in finished.groups() if part)
+        name = re.sub(rf"^(?:my |the )?(?:{_BRAND} )?", "", name).removesuffix(" today")
+        if re.search(r"\b(?:tomorrow|yesterday|not|never|last night|بكرا|مبارح|امبارح)\b", name):
+            return
+        if name == "working out":
+            name = "workout"
+        if name and (
+            branded or name in _KEYS or name in _STUDY or name.startswith(("studying ", "revising "))
+        ):
+            return Request("complete", name)
     verb = re.match(r"(move|change|reschedule|shift|set|add|انقل|غير|حرك|ضيف|أضف) ", text, re.IGNORECASE)
     if not verb:
         return
@@ -200,7 +240,7 @@ def parse(text):
     return Request("add" if adding else "move", name, clock, tomorrow)
 
 
-def _timeline(settings, day, rows):
+def _timeline(settings, day, rows, *, completion=False):
     log = next(iter(rows["daily_logs"]), {})
     session = next(iter(rows["workout_sessions"]), {})
     details = log.get("details", {})
@@ -209,9 +249,27 @@ def _timeline(settings, day, rows):
             "start": day,
             "end": day,
             "includeDone": True,
+            "forCompletion": completion,
             "settings": {k: settings[k] for k in forma.FIELDS if k in settings},
-            "logs": [{"date": day, "subjects": details.get("subjects"), "mode": details.get("mode")}],
-            "sessions": [{"date": day, "workout": session.get("exercises_json", {}).get("workout")}],
+            "logs": [
+                {
+                    "date": day,
+                    "subjects": details.get("subjects"),
+                    "mode": details.get("mode"),
+                    "habits": details.get("habits"),
+                    "completed_blocks": log.get("completed_blocks"),
+                    "workout_done": log.get("workout_done"),
+                }
+            ],
+            "sessions": [
+                {
+                    "date": day,
+                    "workout": session.get("exercises_json", {}).get("workout"),
+                    "completed_at": session.get("completed_at"),
+                }
+            ]
+            if session
+            else [],
         }
     )
 
@@ -291,6 +349,130 @@ def _drink(req, day, rows):
     )
 
 
+def _write(table, old, fields):
+    previous = old.get("updated_at")
+    now = datetime.now(UTC)
+    if previous:
+        now = max(now, datetime.fromisoformat(previous) + timedelta(milliseconds=1))
+    row = {**fields, "updated_at": now.isoformat(timespec="milliseconds"), "user_id": "holo"}
+    return {"table": table, "row": row, "expected": previous}
+
+
+def _finished_event(name, events, now):
+    """Use the latest started block even when checked, so repeats never advance to a future one."""
+    found = []
+    subject = re.sub(r"^(?:studying|revising) ", "", name).removesuffix(" revision")
+    for event in events:
+        key = event["id"].split("/")[1]
+        title = event["name"].casefold()
+        study = key in {"study1", "study2"} or key.startswith("exam-")
+        if (
+            key == _KEYS.get(name)
+            or title == name
+            or (study and (name in _STUDY or subject == title.split(" · ")[-1]))
+        ):
+            found.append(event)
+    if not found:
+        return "I couldn't match that activity in today's Forma schedule. Say 'mark' and the exact name, then 'as done on Forma'."
+    if len(found) > 1 and name in _STUDY:
+        started = [e for e in found if e["at"] <= now.strftime("%Y-%m-%d %H:%M")]
+        if started:
+            found = [e for e in started if e["at"] == started[-1]["at"]]
+        if len(found) > 1:
+            return "Which study session? Say 'I finished my first study session' or name the subject."
+    if len(found) > 1:
+        return "Several Forma activities match. Please use a more specific name."
+    return found[0]
+
+
+def _completion_writes(event, day, rows):
+    key = event["id"].split("/")[1]
+    log = next(iter(rows["daily_logs"]), {})
+    fields = {"date": day}
+    writes = []
+    if not log:
+        fields.update(
+            completed_blocks={},
+            workout_done=False,
+            calories=0,
+            protein_g=0,
+            study_minutes=0,
+            notes="",
+            details={"water": [], "meals": [], "subjects": {}},
+            water_ml=0,
+        )
+    if key.startswith("habit-"):
+        ident = key[6:]
+        habits = rows["user_profiles"][0]["settings"]["habits"]
+        habit = next(h for h in habits if h["id"] == ident)
+        details = dict(log["details"] if log else fields["details"])
+        details["habits"] = {**details.get("habits", {}), ident: True}
+        if habit.get("unit"):
+            details["amounts"] = {**details.get("amounts", {}), ident: habit.get("amount", 1)}
+        fields.update(details=details, water_ml=log.get("water_ml", 0))
+    else:
+        fields["completed_blocks"] = {**log.get("completed_blocks", {}), key: True}
+    if key == "training":
+        # The workout session is authoritative in Forma. Keep weights and exercise ticks.
+        prior = next(iter(rows["workout_sessions"]), {})
+        exercises = {"weights": {}, "exercises": {}, **prior.get("exercises_json", {}), "active": False}
+        exercises.pop("timer", None)
+        if event.get("workout"):
+            exercises.setdefault("workout", event["workout"])
+        session = _write("workout_sessions", prior, {"date": day, "exercises_json": exercises})
+        session["row"]["completed_at"] = session["row"]["updated_at"]
+        if not prior:
+            session["row"]["split_day"] = date.fromisoformat(day).isoweekday()
+        writes.append(session)
+        fields["workout_done"] = True
+    writes.append(_write("daily_logs", log, fields))
+    return writes
+
+
+def _complete(editor, req, rows, day):
+    events = _timeline(rows["user_profiles"][0]["settings"], day, rows, completion=True)
+    now = datetime.now()
+    if day != now.date().isoformat():
+        return "The date changed. Please repeat the activity for today."
+    event = _finished_event(req.name, events, now)
+    if isinstance(event, str):
+        return event
+    title = event["name"]
+    if event.get("done"):
+        receipt = f"{title} is already done in Forma."
+    else:
+        writes = _completion_writes(event, day, rows)
+        try:
+            result = editor.exchange({"action": "save", "writes": writes})
+            if len(result["changes"]) != len(writes):
+                raise forma_editor.Conflict
+        except (forma_editor.Conflict, OSError):
+            if len(writes) > 1:
+                return (
+                    "I couldn't confirm both workout records. Please check the workout and schedule in Forma."
+                )
+            raise
+        receipt = f"Marked {title} done in Forma."
+    remaining = [
+        e
+        for e in events
+        if e["id"] != event["id"] and not e.get("done") and e["at"] >= now.strftime("%Y-%m-%d %H:%M")
+    ]
+    if remaining:
+        return receipt + " " + forma_agenda.next_activity(remaining, now)
+    # No more items in this day's timeline. Only consult the same account for tomorrow.
+    try:
+        _, state = forma.read()
+        session = state.get("session") or {}
+        if (session.get("server"), session.get("uid")) == editor.account and not state.get("error"):
+            later = [e for e in state.get("events", []) if e["at"][:10] > day and e["id"].split("/")[0] > day]
+            if later and 0 <= time.time() - state.get("synced", 0) < 120:
+                return receipt + " " + forma_agenda.next_activity(later, now)
+    except (OSError, ValueError, KeyError):
+        pass
+    return receipt + " Nothing else is scheduled today."
+
+
 def execute(text):
     req = parse(text)
     if not req or req.action == "help":
@@ -312,6 +494,8 @@ def execute(text):
                 return "I just saved that in Forma. I skipped the repeat."
             hydration = req.action in ("water", "undo")
             rows = editor.exchange({"action": "load", "date": day, "water_only": hydration})
+            if req.action == "complete":
+                return _complete(editor, req, rows, day)
             if req.action == "undo":
                 # Undo only our own last confirmed write, never a later phone/Holo edit.
                 recent = _last_water.get((editor.account, day))
@@ -327,14 +511,7 @@ def execute(text):
             if isinstance(change, str):
                 return change
             table, old, fields, receipt = change
-            previous = old.get("updated_at")
-            now = datetime.now(UTC)
-            if previous:
-                now = max(now, datetime.fromisoformat(previous) + timedelta(milliseconds=1))
-            row = {**fields, "updated_at": now.isoformat(timespec="milliseconds"), "user_id": "holo"}
-            result = editor.exchange(
-                {"action": "save", "writes": [{"table": table, "row": row, "expected": previous}]}
-            )
+            result = editor.exchange({"action": "save", "writes": [_write(table, old, fields)]})
             if len(result["changes"]) != 1:
                 raise forma_editor.Conflict
             if req.action == "undo":
