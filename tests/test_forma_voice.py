@@ -1,0 +1,234 @@
+"""Exercise speech through the real editor and planner with an in-memory Forma server."""
+
+import asyncio
+import shutil
+import unittest
+from datetime import date, timedelta
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+from core import forma, forma_editor
+from core import forma_voice as voice
+from core.text_assistant import TextAssistant, direct_phrase
+
+EXAMPLE = "Jarvis, I drank 500 ml of water."
+STAMP = "2025-03-04T15:30:00+00:00"
+
+
+class Commands(unittest.TestCase):
+    def test_water_speech(self):
+        for text in [
+            EXAMPLE,
+            "I drank half a litre of water",
+            "Jarvis I drank 500 ml of water today",
+            "Log 0.5 liters of water on Froma",
+            "I've just drunk five hundred millilitres of water",
+            "add 500ml to Forma",
+            "جارفيس، شربت ٥٠٠ مل مي",
+            "شربت نص لتر مي",
+            "Jarvis. I drank 500 m l of water.",
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(voice.parse(text), voice.Request("water", ml=500))
+                self.assertTrue(direct_phrase(text).startswith("/forma voice "))
+        self.assertEqual(voice.parse("I drank two hundred and fifty ml of water").ml, 250)
+
+    def test_no_implicit_write(self):
+        for text in [
+            "I drank 500 ml of coffee",
+            "Tell Jim I drank 500 ml of water",
+            "I didn't drink 500 ml of water",
+            "If I drank 500 ml of water",
+            "Did I drink 500 ml of water?",
+            "I drank 500 ml of water?",
+            "Remind me to drink 500 ml of water",
+            "I drank 500 ml of water yesterday",
+            "Show me my Froma schedule",
+            "Move the window to screen two",
+            "Set my alarm for 7 am",
+            "add an email at 4 pm",
+            "don't move my gym to 4 pm",
+            "I drank 500ml of water and 300ml of water",
+        ]:
+            with self.subTest(text=text):
+                self.assertNotIn(getattr(voice.parse(text), "action", None), {"water", "move", "add"})
+        for text in [
+            "I drank water",
+            "I drank 500 water",
+            "I drank 6 litres of water",
+            "move my gym to six",
+            "move my gym to 25:15",
+            "I drank -200 ml of water",
+            "move my Forma workout to 5 pm daily",
+        ]:
+            self.assertEqual(voice.parse(text).action, "help", text)
+
+    def test_schedule_phrasing(self):
+        for text in [
+            "move my gym tomorrow to six thirty PM",
+            "move my gym to 18:30 tomorrow",
+            "Jarvis, change my Forma gym to 6:30 p. m. tomorrow",
+        ]:
+            self.assertEqual(voice.parse(text), voice.Request("move", "gym", "18:30", True))
+        self.assertEqual(voice.parse("غير الجيم بكرا الساعة ٦ مساء").clock, "18:00")
+        self.assertEqual(
+            voice.parse("add Physics at 7 am to my Forma schedule"), voice.Request("add", "Physics", "07:00")
+        )
+
+
+class AccountTests(unittest.TestCase):
+    def setUp(self):
+        self.day = date.today().isoformat()
+        self.session = {
+            "server": "https://example.invalid",
+            "uid": "owner",
+            "expires": 10**11,
+            "access": "mock",
+        }
+        self.profile = {"updated_at": STAMP, "settings": {"ar": False, "theme": "mint", "school": "School"}}
+        self.logs = []
+        self.enterContext(patch.dict(voice._recent, clear=True))
+        self.enterContext(patch.dict(voice._last_water, clear=True))
+        self.enterContext(patch.object(forma, "project", return_value=(self.session["server"], "mock")))
+        self.read = self.enterContext(
+            patch.object(forma, "read", return_value=(1, {"session": self.session}))
+        )
+        self.write = self.enterContext(patch.object(forma, "write"))
+        self.http = self.enterContext(
+            patch.object(forma_editor.requests, "Session")
+        ).return_value.__enter__.return_value
+
+        def load(url, **kwargs):
+            rows = {"user_profiles": [self.profile], "daily_logs": self.logs, "workout_sessions": []}
+            response = Mock()
+            response.json.return_value = rows[url.rsplit("/", 1)[1]]
+            return response
+
+        self.http.get.side_effect = load
+        self.http.request.return_value.status_code = 200
+        self.http.request.return_value.json.return_value = [{"updated_at": STAMP}]
+
+    def test_local_voice_insert_and_echo(self):
+        assistant = TextAssistant.__new__(TextAssistant)
+        assistant.player = Mock(holo_active=True)
+        self.assertIn("Logged 500", assistant.reply(EXAMPLE, spoken=True))
+        self.assertIn("skipped", voice.execute("log half a litre of water"))
+        self.assertEqual(self.http.request.call_count, 1)
+        call = self.http.request.call_args
+        self.assertEqual(call.args[0], "POST")
+        self.assertEqual(call.kwargs["json"]["date"], self.day)
+        self.assertEqual(call.kwargs["json"]["user_id"], "owner")
+        self.assertEqual(call.kwargs["json"]["details"], {"subjects": {}, "meals": [], "water": [500]})
+        self.assertEqual(self.write.call_args.args[0]["attempt"], 0)
+        self.assertEqual(self.http.get.call_args_list[1].kwargs["params"]["date"], "eq." + self.day)
+        self.assertEqual(self.http.get.call_count, 2)
+        self.assertEqual(self.http.get.call_args_list[0].kwargs["params"]["select"], "updated_at")
+
+    def test_undo_only_own_last_entry(self):
+        undo = "Jarvis, undo my last water entry."
+        self.assertIn("couldn't verify", voice.execute(undo))
+        self.assertIn("Logged", voice.execute(EXAMPLE))
+        self.logs.append(
+            {"updated_at": STAMP, "date": self.day, "details": {"water": [500]}, "water_ml": 500}
+        )
+        self.assertIn("Undid 500", voice.execute(undo))
+        self.assertEqual(self.http.request.call_args.kwargs["json"]["water_ml"], 0)
+        self.assertIn("couldn't verify", voice.execute(undo))
+        self.assertIn("Logged", voice.execute(EXAMPLE))
+        self.logs[0].update(updated_at="2026-05-04T00:00:00Z", details={"water": [500, 500]}, water_ml=1000)
+        self.assertIn("couldn't verify", voice.execute(undo))
+        self.assertEqual(self.http.request.call_count, 3)
+
+    def test_add_preserves_food_and_concurrent_fields(self):
+        details = {"water": [250], "meals": [{"name": "Toast"}], "custom": True}
+        self.logs.append({"updated_at": STAMP, "date": self.day, "details": details, "water_ml": 250})
+        self.assertIn("250", voice.execute("how much water have I drunk today?"))
+        self.http.request.assert_not_called()
+        self.assertIn("750", voice.execute(EXAMPLE))
+        call = self.http.request.call_args
+        self.assertEqual(call.args[0], "PATCH")
+        self.assertEqual(call.kwargs["params"]["updated_at"], "eq." + STAMP)
+        body = call.kwargs["json"]
+        self.assertEqual(body["details"], {**details, "water": [250, 500]})
+        self.assertEqual(body["water_ml"], 750)
+        self.assertEqual(set(body), {"water_ml", "details", "updated_at"})
+
+    @unittest.skipUnless(shutil.which("node"), "Node is required for the Forma timeline")
+    def test_moves_adds_and_disambiguates(self):
+        self.profile["settings"]["scheduleChanges"] = [
+            {
+                "repeat": "daily",
+                "from": "2020-01-01",
+                "blocks": {"training": {"time": "16:15", "name": "Weights"}},
+            }
+        ]
+        self.assertIn("Which study", voice.execute("move my study session to 7 pm"))
+        self.http.request.assert_not_called()
+        self.assertIn("Weights", voice.execute("move my gym to 6 pm tomorrow"))
+        body = self.http.request.call_args.kwargs["json"]
+        self.assertEqual(set(body), {"settings", "updated_at"})
+        settings = body["settings"]
+        tomorrow = (date.today() + timedelta(days=1)).isoformat()
+        self.assertEqual(settings["theme"], "mint")
+        self.assertEqual(
+            settings["scheduleChanges"][-1],
+            {"from": tomorrow, "repeat": "once", "blocks": {"training": {"time": "18:00"}}},
+        )
+        self.assertEqual(len(settings["scheduleChanges"]), 2)
+        self.assertIn("Saved", voice.execute("add Physics revision to my Forma schedule at 5:45 pm"))
+        settings = self.http.request.call_args.kwargs["json"]["settings"]
+        events = voice._timeline(settings, self.day, {"daily_logs": [], "workout_sessions": []})
+        self.assertTrue(any(e["name"] == "Physics revision" and e["at"].endswith("17:45") for e in events))
+
+    def test_conflicts_and_missing_link(self):
+        self.http.request.return_value.json.return_value = []
+        self.assertIn("didn't overwrite", voice.execute(EXAMPLE))
+        self.http.request.side_effect = TimeoutError("private info")
+        self.assertIn("couldn't confirm", voice.execute(EXAMPLE))
+        self.assertEqual(self.http.request.call_count, 2)
+        self.read.return_value = (2, {})
+        self.assertIn("/forma connect", voice.execute(EXAMPLE))
+        self.write.assert_not_called()
+
+    def test_live_complete_transcript_only(self):
+        from main import JarvisLive
+
+        live = Mock(
+            _dashboard=None,
+            _interrupted=False,
+            _vision_close_pending=False,
+            _turn_done_event=None,
+            _awake=True,
+            _is_speaking=False,
+            _phone_active=False,
+        )
+        live.ui.muted = False
+        live._text_lock = asyncio.Lock()
+        live._screen_watch.active.return_value = False
+        live._stop_screen_requested.return_value = False
+        live._tail_active.return_value = False
+        live._forma_voice_receipt = JarvisLive._forma_voice_receipt.__get__(live)
+
+        async def receive():
+            for chunk, last in [("Jarvis, I drank 5", False), ("00 ml of water.", True)]:
+                sc = SimpleNamespace(
+                    output_transcription=None,
+                    input_transcription=SimpleNamespace(text=chunk, finished=last),
+                    turn_complete=last,
+                )
+                yield SimpleNamespace(data=None, tool_call=None, server_content=sc)
+            await asyncio.gather(*(t for t in asyncio.all_tasks() if t != asyncio.current_task()))
+            raise asyncio.CancelledError
+
+        live.session.receive = receive
+        with (
+            patch("core.desktop_screen.desktop_unlocked", return_value=True),
+            patch("core.whatsapp_attendant.call_active", return_value=False),
+            self.assertRaises(asyncio.CancelledError),
+        ):
+            asyncio.run(JarvisLive._receive_audio(live))
+        self.assertEqual(self.http.request.call_count, 1)
+        self.assertIn("Logged 500", live._speak_local.call_args.args[0])
+        live.ui.refresh_forma.assert_called_once()
+        live.ui.control_holo_screen.assert_not_called()
+        live._session_log.append.assert_not_called()

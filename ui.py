@@ -2975,6 +2975,7 @@ class MainWindow(QMainWindow):
     _screen_watch_sig = pyqtSignal(str)
     _desktop_tool_sig = pyqtSignal(str, int)
     _holo_screen_sig = pyqtSignal(str, object)
+    _forma_refresh_sig = pyqtSignal()
     _widget_sig = pyqtSignal(object, object)
     _presence_sig = pyqtSignal(str)
     _visual_brief_sig = pyqtSignal(object)
@@ -3315,6 +3316,7 @@ class MainWindow(QMainWindow):
         self.screen_border = ScreenBorder(self)
         self._desktop_tool_sig.connect(self._desktop_tool)
         self._holo_screen_sig.connect(self._control_holo_screen)
+        self._forma_refresh_sig.connect(self._refresh_forma)
         self._widget_sig.connect(self._widget_request)
         self._presence_sig.connect(self._update_presence)
         self._visual_brief_sig.connect(self._open_visual_brief)
@@ -3637,6 +3639,11 @@ class MainWindow(QMainWindow):
             self._on_video_close()
         else:
             self._close_model()
+
+    def _refresh_forma(self):
+        view = self._holo_screen and self._holo_screen.forma_view
+        if view and view.isVisible():
+            view.page().runJavaScript("window.formaRefresh?.()")
 
     def _control_holo_screen(self, target, reply):
         if not reply.set_running_or_notify_cancel():
@@ -6448,6 +6455,9 @@ class JarvisUI:
     @property
     def holo_active(self):
         return self._win._holo_screen is not None
+
+    def refresh_forma(self):
+        self._win._forma_refresh_sig.emit()
 
     def control_holo_screen(self, target):
         reply = Future()

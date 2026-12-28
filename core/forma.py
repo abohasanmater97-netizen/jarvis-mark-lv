@@ -321,6 +321,9 @@ def spoken(events):
 
 
 def command(value):
+    if value.startswith("voice "):
+        from core.forma_voice import execute
+        return execute(value[6:])
     if sys.platform != "win32":
         return "Forma reminders require the Windows desktop app."
     action = value.lower().strip()

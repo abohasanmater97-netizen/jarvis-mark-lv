@@ -82,7 +82,7 @@ class Editor:
             http.headers.update({"apikey": key, "Authorization": "Bearer " + session["access"]})
             base = url + "/rest/v1/"
             if message.get("action") == "load":
-                return self.load(http, base)
+                return self.load(http, base, message.get("date"), message.get("water_only", False))
             if message.get("action") != "save":
                 raise ValueError
             changes = []
@@ -99,16 +99,23 @@ class Editor:
                             forma.write(state, revision)
             return {"changes": changes}
 
-    def load(self, http, base):
+    def load(self, http, base, day=None, water_only=False):
         result, original = {}, {}
-        for table, columns in TABLES.items():
-            fields = "updated_at," + columns.replace(" ", ",")
+        tables = TABLES
+        if day is not None:
+            tables = {"user_profiles": "", "daily_logs": "date details water_ml"}
+            if not water_only:
+                tables.update(user_profiles="settings", workout_sessions="date exercises_json")
+        for table, columns in tables.items():
+            fields = ",".join(["updated_at", *columns.split()])
             params = {
                 "select": fields,
                 "user_id": "eq." + self.account[1],
                 "limit": 500,
                 "order": "user_id" if table == "user_profiles" else "date",
             }
+            if day is not None and table != "user_profiles":
+                params["date"] = "eq." + date.fromisoformat(day).isoformat()
             rows = []
             while True:
                 response = http.get(

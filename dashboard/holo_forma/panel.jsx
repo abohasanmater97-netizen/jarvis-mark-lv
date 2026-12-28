@@ -153,6 +153,10 @@ export function connect(uid, get, apply, status) {
     report("syncing");
     schedule(0);
   };
+  window.formaRefresh = () => {
+    if (!busy && !conflict && saved === version &&
+        !document.querySelector("dialog[open],#holo-keys")) schedule(0);
+  };
   schedule(0);
   return {
     change() {
@@ -162,6 +166,7 @@ export function connect(uid, get, apply, status) {
     },
     refresh: discard,
     close() {
+      delete window.formaRefresh;
       closed = true;
       clearTimeout(timer);
     },

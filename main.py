@@ -84,6 +84,7 @@ from core                      import audio_devices
 from core.action_loader        import discover_actions
 from core.text_assistant       import TextAssistant, direct_phrase, is_return_phrase
 from core.visual_brief          import information_request, substantive_answer
+from core import forma_voice
 from core.screen_watch          import ScreenWatch
 from core                       import live_memory, personal_memory, project_jobs
 from core                     import speech_profiles
@@ -1100,6 +1101,8 @@ class JarvisLive:
                     result = "Install the voice dependencies in requirements-personal.txt to use local speech recognition."
             try:
                 self.ui.write_log(f"JARVIS: {result}")
+                if text.startswith("/forma voice ") or (voice and forma_voice.parse(text)):
+                    self.ui.refresh_forma()
                 if text.startswith("/study "):
                     question = "Explain " + text[len("/study "):].strip()
                 if (not text.startswith("/") or text.startswith("/study ")) and substantive_answer(result):
@@ -1592,7 +1595,10 @@ class JarvisLive:
                      "Do not search the web or invent schedule details. "
                      "Use targets 'forma schedule', 'forma water', 'forma training', 'forma nutrition', "
                      "'forma progress' or 'forma settings' to open the linked Forma editor in Holo Screen. "
-                     "Opening a section does not log or edit anything. The user makes changes in the panel. "
+                     "Opening a section does not edit anything. For direct reports of water consumed, water "
+                     "totals, and Forma schedule edits, the desktop handles the user's exact speech after "
+                     "the turn and speaks its own receipt. Just say 'Checking Forma'. Never invent a result, "
+                     "open a panel, use memory, create a job or call tools for those requests. "
                      "Inside Holo Screen, use target=explain for 'explain this', engine for a car engine, simulate "
                      "for piston motion, explode to separate parts, xray for transparent layers and close to exit. "
                      "Use show_3d for other models and the globe tool for maps. "
@@ -2106,9 +2112,38 @@ class JarvisLive:
             self._vision_busy = False
         return True
 
+    async def _forma_voice_receipt(self, text, heard_at):
+        """Keep receiving live audio during sync. Never speak over a caller or a newer turn."""
+        from core.desktop_screen import desktop_unlocked
+        from core.whatsapp_attendant import call_active
+
+        result = await asyncio.to_thread(forma_voice.execute, text)
+        self.ui.write_log(f"JARVIS: {result}")
+        self.ui.refresh_forma()
+        if self._dashboard:
+            await self._dashboard.broadcast({"type": "log", "speaker": "jarvis", "text": result})
+        for _ in range(80):
+            if (self._last_user_speech != heard_at or self.ui.muted or self._phone_active
+                    or not self._awake or self._interrupted):
+                return
+            if (not self._is_speaking and self.audio_in_queue.empty() and not self._tail_active()
+                    and not self._text_lock.locked()):
+                if not desktop_unlocked() or call_active():
+                    return
+                async with self._text_lock:
+                    self._local_speech_stop.clear()
+                    self.set_speaking(True)
+                    try:
+                        await asyncio.to_thread(self._speak_local, result)
+                    finally:
+                        self.set_speaking(False)
+                return
+            await asyncio.sleep(0.1)
+
     async def _receive_audio(self):
         print("[JARVIS] 👂 Recv started")
         out_buf, in_buf = [], []
+        raw_input = []
         screen_control_used = False
         briefing_control_used = False
         forma_used = ""
@@ -2183,6 +2218,7 @@ class JarvisLive:
                                 if not in_buf:
                                     voice_brief_revision = self.ui.visual_briefs.revision
                                 in_buf.append(txt)
+                                raw_input.append(sc.input_transcription.text)
                                 self._last_user_speech = time.monotonic()
                                 if getattr(sc.input_transcription, "finished", False) and self._stop_screen_requested(
                                     " ".join(in_buf)
@@ -2206,6 +2242,7 @@ class JarvisLive:
                                 briefing_control_used = False
                                 forma_used = ""
                                 in_buf  = []
+                                raw_input.clear()
                                 out_buf = []
                                 pending_brief = None
                                 self._typed_visual_turn = None
@@ -2218,23 +2255,31 @@ class JarvisLive:
 
                             full_in = " ".join(in_buf).strip()
                             from core.holo_commands import forma_target
-                            requested_panel = forma_target(full_in)
+                            # Live STT sometimes splits a word or number mid-token.
+                            exact = _clean_transcript("".join(raw_input))
+                            raw_input.clear()
+                            forma_edit = forma_voice.parse(exact)
+                            if forma_edit and forma_edit.action != "help":
+                                full_in = exact
+                            else:
+                                forma_edit = forma_voice.parse(full_in)
+                            requested_panel = None if forma_edit else forma_target(full_in)
                             if requested_panel and requested_panel != forma_used:
                                 result = await asyncio.to_thread(self.ui.control_holo_screen, requested_panel)
                                 self.ui.write_log(f"SYS: {result}")
                             forma_used = ""
                             if full_in:
-                                history_request = full_in
+                                history_request = "" if forma_edit else full_in
                             elif not history_request and self._typed_history:
                                 history_request = self._typed_history.popleft()
                             if full_in:
-                                control = None if requested_panel else briefing_control(full_in)
+                                control = None if requested_panel or forma_edit else briefing_control(full_in)
                                 if control and not briefing_control_used:
                                     result = await asyncio.to_thread(self.ui.control_visual_briefing, *control)
                                     self.ui.write_log(f"SYS: {result}")
                                 briefing_control_used = False
                                 pending_brief = ((full_in, voice_brief_revision)
-                                                 if not requested_panel and not control and information_request(full_in) else None)
+                                                 if not forma_edit and not requested_panel and not control and information_request(full_in) else None)
                                 voice_brief_revision = None
                                 self._typed_visual_turn = None
                                 if is_return_phrase(full_in):
@@ -2242,7 +2287,9 @@ class JarvisLive:
                                     stop()
                                 self._last_out_logged = ""   # new exchange
                                 self.ui.write_log(f"You: {full_in}")
-                                if not personal_memory.sensitive(full_in):
+                                if forma_edit:
+                                    asyncio.create_task(self._forma_voice_receipt(full_in, self._last_user_speech))
+                                elif not personal_memory.sensitive(full_in):
                                     self._session_log.append(f"User: {full_in}")
                                 if self._dashboard:
                                     asyncio.create_task(self._dashboard.broadcast({
@@ -2262,7 +2309,7 @@ class JarvisLive:
                             if full_out:
                                 self._last_out_logged = full_out
                                 self.ui.write_log(f"{self._asst_name}: {full_out}")
-                                if not personal_memory.sensitive(full_out):
+                                if not forma_edit and not personal_memory.sensitive(full_out):
                                     self._session_log.append(f"{self._asst_name}: {full_out}")
                                 if history_request:
                                     try:

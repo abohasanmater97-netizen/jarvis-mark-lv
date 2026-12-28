@@ -165,6 +165,23 @@ For a new PC, put a Windows build of [llama.cpp](https://github.com/ggml-org/lla
 
 ## Forma schedule reminders
 
+### Voice controls
+
+Once Forma is linked, speak directly to JARVIS with the microphone on. You can keep Holo Screen closed.
+
+| Say | What happens |
+| --- | --- |
+| “Jarvis, I drank 500 ml of water.” or “جارفيس، شربت نص لتر مي” | Adds a drink to today's log and reads back the new total after saving. |
+| “How much water have I drunk today?” | Reads today's synced total. |
+| “Undo my last water entry.” | Reverses the last drink recorded by this JARVIS session within ten minutes, if the log is unchanged. |
+| “Move my gym session to 6 PM tomorrow.” | Moves tomorrow's training block once. |
+| “Move my first study session to 7:30 PM.” | Changes today's first study block. |
+| “Add Physics revision to my Forma schedule at 5 PM tomorrow.” | Adds a one-off activity. Use “Move Physics revision to 6 PM tomorrow on Forma” to change it. |
+
+Use AM/PM or an unambiguous 24-hour time. Without a day, edits apply to today on the laptop. Use Holo for repeating changes. If two activities match, repeat the full request with a more specific name. Identical drink reports within 20 seconds count once. Say “I drank another 500 ml of water” for a separate drink. Saves need a connection. If a save can't be confirmed, check Forma before repeating it.
+
+### Holo Screen and setup
+
 **“Jarvis, show me my Forma schedule”** opens the linked planner in Holo Screen. Use **Schedule → Edit schedule** to change times or add activities. **Water** lets you log drinks, correct an amount, undo a change and edit your daily goal. Pinch and release to select, or pinch and drag to scroll. [Editing and sync guide](docs/holo-screen.md#forma)
 
 Type **`/forma connect`** on the Windows laptop. Use the same email and password as your synced Forma account in the separate sign-in window. A successful connection shows the next activity. Never send your password in chat.
@@ -173,7 +190,7 @@ Type **`/forma connect`** on the Windows laptop. Use the same email and password
 - Keep the laptop awake and JARVIS running. The dashboard shows reminders, Windows can display a notification, and an open paired phone dashboard receives an alert. Speech uses the local voice when the laptop is unlocked, unmuted and available.
 - Say **“What’s next on Forma?”** or **“شو عندي اليوم على فورما؟”**. Use **`/forma today`** for the remaining schedule, **`/forma sync`** to refresh immediately, **`/forma pause`** or **`/forma resume`** to control alerts, and **`/forma disconnect`** to remove the local link and cache.
 
-The reminder service reads the schedule. Edits in the Holo workspace write to the linked Forma account and trigger a reminder refresh. Windows protects the local session and cached reminders. The schedule refreshes about every 90 seconds and near due times. Offline alerts use the last saved week, so recent edits may be missing. After a short interruption, reminders can catch up for up to ten minutes.
+The reminder service reads the schedule. Voice and Holo edits write to the linked Forma account and trigger a reminder refresh. Windows protects the local session and cached reminders. The schedule refreshes about every 90 seconds and near due times. Offline alerts use the last saved week, so recent edits may be missing. After a short interruption, reminders can catch up for up to ten minutes.
 
 For a fresh checkout, install Node.js 24 or newer, run `npm ci` in [dashboard/forma](dashboard/forma), and configure that app’s local `.env.local` with `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. Use a project publishable key with account-level row security. Guest-only plans need to sync to Forma first.
 

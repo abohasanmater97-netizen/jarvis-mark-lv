@@ -1,0 +1,348 @@
+"""Direct, whole-utterance Forma edits. Never interpret a model's reply as a command."""
+
+import re
+import threading
+import time
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+
+from core import forma, forma_editor
+
+_LOCK = threading.Lock()
+_recent = {}
+_last_water = {}
+_BRAND = r"(?:forma|froma|for ma|form a|فورما)"
+_DAY = r"today|tomorrow|اليوم|بكرا|بكرة|غدا"
+_UNITS = r"m ?ls?|milli ?lit(?:er|re)s?|mills|l|lit(?:er|re)s?|مل|ملي(?: لتر)?|لتر"
+_WATER = r"water|مي|مية|ماء|المي|الميه|الماء"
+_WORDS = dict(
+    zip(
+        ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"],
+        range(1, 13),
+    )
+)
+_ALIASES = {
+    "training": "gym|gym session|training|workout|gym workout|exercise|training session|الجيم|التمرين|النادي|تمرين",
+    "study1": "first study|study one|study 1|first revision|first study session|first study block|الدراسة الأولى",
+    "study2": "second study|study two|study 2|second revision|second study session|second study block|الدراسة الثانية",
+    "bed": "bedtime|bed time|sleep|sleep time|النوم",
+    "wake": "wake up|wake up time|wake time|الاستيقاظ",
+    "breakfast": "breakfast|الفطور",
+    "lunch": "lunch|الغداء",
+    "dinner": "dinner|العشاء",
+    "free": "free time",
+    "school": "school|المدرسة",
+}
+_KEYS = {word: key for key, aliases in _ALIASES.items() for word in aliases.split("|")}
+_STUDY = {"study", "revision", "study session", "study block", "studying", "الدراسة", "دراسة"}
+_AMOUNT_HELP = "How much water? Say 'I drank 500 millilitres of water'."
+_TIME_HELP = "Which time? Say the full change with AM or PM, like 'move my workout to 6 PM tomorrow'."
+
+
+@dataclass(frozen=True)
+class Request:
+    action: str
+    name: str = ""
+    clock: str = ""
+    tomorrow: bool = False
+    ml: int = 0
+    another: bool = False
+
+
+def _amount(value):
+    if value.startswith("-"):
+        return Decimal(0)
+    value = value.replace("-", " ")
+    if value in ("half a", "half", "half of a", "نص", "نصف"):
+        return Decimal("0.5")
+    if value in ("a", "one", "واحد"):
+        return Decimal(1)
+    if re.fullmatch(r"(?:\d{0,5}\.)?\d{1,5}", value):
+        return Decimal(value)
+    words = value.split()
+    total = 0
+    if len(words) >= 2 and words[0] in _WORDS and words[1] == "hundred":
+        total = 100 * _WORDS[words[0]]
+        words = words[2:]
+        if len(words) > 1 and words[0] == "and":
+            words = words[1:]
+    tens = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
+    if words and words[0] in tens:
+        total += (2 + tens.index(words.pop(0))) * 10
+    if len(words) == 1 and words[0] in _WORDS:
+        total += _WORDS[words.pop()]
+    return Decimal(total if not words else 0)
+
+
+def _water(text, branded):
+    if re.fullmatch(r"undo (?:my |the )?last (?:water (?:entry|log)|drink)|تراجع عن آخر شربة", text):
+        return Request("undo")
+    if re.fullmatch(
+        r"(?:how much water (?:have i (?:drunk|had)|did i drink)|(?:my )?water total)(?: today)?|قديش شربت مي(?: اليوم)?",
+        text,
+    ):
+        return Request("total")
+    match = re.fullmatch(
+        r"(?:i(?:'ve| have)? (?:just )?(?:drank|drunk|had)|log|record|add|شربت|سجل|ضيف) (.+)", text
+    )
+    if not match:
+        return
+    drink = match[1].removesuffix(" today").removesuffix(" اليوم")
+    another = drink.startswith("another ")
+    drink = drink.removeprefix("another ")
+    water = re.fullmatch(rf"(.+?) ?({_UNITS})(?: (?:(?:of|من) )?({_WATER}))?", drink)
+    if water and (water[3] or (branded and text.startswith(("log ", "record ", "add ")))):
+        n = _amount(water[1]) * (1000 if water[2].startswith(("l", "لتر")) else 1)
+        if 1 <= n <= 5000 and n == int(n):
+            return Request("water", ml=int(n), another=another)
+        return Request("help", _AMOUNT_HELP)
+    if re.fullmatch(rf"(?:(?:some|\d+) (?:of )?)?(?:{_WATER})", drink) or re.fullmatch(
+        rf"\d+ ?(?:{_UNITS})", drink
+    ):
+        return Request("help", _AMOUNT_HELP)
+
+
+def _clock(value):
+    value = re.sub(r"\b([ap])\.? ?m\.?$", r"\1m", value.lower())
+    if value in {"noon", "midday", "midnight"}:
+        return "00:00" if value == "midnight" else "12:00"
+    match = re.fullmatch(
+        r"(\d{1,2}|[a-z]+)(?:[: ]([0-5]\d|thirty|fifteen|forty five))? ?(am|pm|صباحا?|الصبح|مساء|بالليل|ص|م)?",
+        value,
+    )
+    if not match:
+        return
+    h, m, period = match.groups()
+    hour = int(h) if h.isdigit() else _WORDS.get(h, 99)
+    minute = {"thirty": "30", "fifteen": "15", "forty five": "45"}.get(m, m or "00")
+    if period and 1 <= hour <= 12:
+        hour = hour % 12 + (12 if period in ("pm", "مساء", "بالليل", "م") else 0)
+    elif period or hour > 23 or (1 <= hour <= 12 and not (h.startswith("0") and m)):
+        return
+    return f"{hour:02}:{minute}"
+
+
+def parse(text):
+    if not text or len(text) > 260 or text.startswith("/"):
+        return
+    if (
+        text.rstrip().endswith(("?", "؟"))
+        and re.search(r"\b(?:i|i've|شربت)\b", text, re.IGNORECASE)
+        and not re.search(r"\b(?:how much|قديش)\b", text, re.IGNORECASE)
+    ):
+        return
+    text = text.replace("’", "'").replace("٫", ".")
+    text = re.sub(r"(?<=\d),(?=\d{1,2} ?(?:l|litre|liter|لتر)\b)", ".", text, flags=re.IGNORECASE)
+    text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
+    text = re.sub(r"[\s،,]+", " ", text).strip(" .!؟?")
+    text = re.sub(
+        r"^(?:(?:(?:hey |hi |ok |okay )?jarvis|(?:يا )?جار[فڤ]يس|please|can you|could you|لو سمحت)[.:!]? )+",
+        "",
+        text,
+        flags=re.IGNORECASE,
+    )
+    text = re.sub(r" please$", "", text, flags=re.IGNORECASE)
+    branded = bool(re.search(rf"\b{_BRAND}\b", text, re.IGNORECASE))
+    text = re.sub(rf"^(?:(?:on|in|على|في) )?{_BRAND} ", "", text, flags=re.IGNORECASE)
+    text = re.sub(
+        rf" (?:in|on|to|into|على|في) (?:my )?{_BRAND}(?: account| app)?$", "", text, flags=re.IGNORECASE
+    )
+    if water := _water(text.casefold(), branded):
+        return water
+    verb = re.match(r"(move|change|reschedule|shift|set|add|انقل|غير|حرك|ضيف|أضف) ", text, re.IGNORECASE)
+    if not verb:
+        return
+    adding = verb[1].lower() in ("add", "ضيف", "أضف")
+    body = text[verb.end() :]
+    scoped = branded or bool(re.search(r"\b(?:schedule|timetable|جدولي)\b", body, re.IGNORECASE))
+    if adding and not scoped:
+        return
+    body = re.sub(
+        rf" (?:to|in|on|into|على|في) (?:my )?(?:{_BRAND} )?(?:schedule|timetable|جدولي|{_BRAND})(?= |$)",
+        "",
+        body,
+        flags=re.IGNORECASE,
+    )
+    body = re.sub(rf"^(?:my |the )?(?:{_BRAND} )?", "", body, flags=re.IGNORECASE)
+    days = re.findall(rf"\b({_DAY})\b", body, re.IGNORECASE)
+    if len(days) > 1 or re.search(
+        r"\b(?:daily|weekly|every|yesterday|next|monday|tuesday|wednesday|thursday|friday|saturday|sunday|and then|كل)\b",
+        body,
+        re.IGNORECASE,
+    ):
+        return (
+            Request("help", "Specify just today or tomorrow. Use Forma's schedule editor for repeats.")
+            if scoped
+            else None
+        )
+    body = re.sub(rf"\b(?:for )?(?:{_DAY})\b", "", body, flags=re.IGNORECASE)
+    body = " ".join(body.split())
+    parts = re.fullmatch(
+        r"(.{1,100}?) (?:to|at|for|للساعة|الساعة|على الساعة|ع الساعة|إلى) (.+)", body, re.IGNORECASE
+    )
+    if not parts:
+        return
+    name, when = parts.groups()
+    if not scoped and name.casefold() not in _KEYS and name.casefold() not in _STUDY:
+        return
+    clock = _clock(when)
+    if not clock:
+        return Request("help", _TIME_HELP)
+    tomorrow = bool(days and days[0].casefold() not in ("today", "اليوم"))
+    return Request("add" if adding else "move", name, clock, tomorrow)
+
+
+def _timeline(settings, day, rows):
+    log = next(iter(rows["daily_logs"]), {})
+    session = next(iter(rows["workout_sessions"]), {})
+    details = log.get("details", {})
+    return forma.render(
+        {
+            "start": day,
+            "end": day,
+            "includeDone": True,
+            "settings": {k: settings[k] for k in forma.FIELDS if k in settings},
+            "logs": [{"date": day, "subjects": details.get("subjects"), "mode": details.get("mode")}],
+            "sessions": [{"date": day, "workout": session.get("exercises_json", {}).get("workout")}],
+        }
+    )
+
+
+def _schedule(req, day, rows):
+    profile = rows["user_profiles"][0]
+    settings = profile["settings"]
+    events = _timeline(settings, day, rows)
+    label = "tomorrow" if req.tomorrow else "today"
+    name = req.name.casefold()
+    patch = {"time": req.clock}
+    if req.action == "add":
+        if any(e["name"].casefold() == name and e["at"].endswith(req.clock) for e in events):
+            return f"{req.name} is already on Forma at {req.clock} {label}."
+        key = "custom-" + uuid.uuid4().hex
+        patch["name"] = req.name
+        title = req.name
+    else:
+
+        def matches(event):
+            key = event["id"].split("/")[1]
+            return (
+                key == _KEYS.get(name)
+                or event["name"].casefold() == name
+                or (name in _STUDY and key in ("study1", "study2"))
+            )
+
+        found = [e for e in events if matches(e)]
+        if len(found) > 1:
+            if name in _STUDY:
+                return "Which study session? Repeat the change with 'first study session' or 'second study session'."
+            return "Several activities match. Please choose one in your Forma schedule."
+        if not found:
+            return f"I couldn't find {req.name} on Forma {label}. Try its exact name."
+        key = found[0]["id"].split("/")[1]
+        title = found[0]["name"]
+        if found[0]["at"].endswith(req.clock):
+            return f"{title} is already at {req.clock} {label}."
+    change = {"from": day, "repeat": "once", "blocks": {key: patch}}
+    settings = {**settings, "scheduleChanges": [*settings.get("scheduleChanges", []), change]}
+    return (
+        "user_profiles",
+        profile,
+        {"settings": settings},
+        f"Saved to Forma. {title} at {req.clock} {label}.",
+    )
+
+
+def _drink(req, day, rows):
+    log = next(iter(rows["daily_logs"]), {})
+    details = log["details"] if log else {"water": [], "subjects": {}, "meals": []}
+    drinks = details["water"]
+    total = sum(drinks)
+    if total != log.get("water_ml", 0):
+        return "Your water entries and total disagree. Check Forma before logging more."
+    if req.action == "total":
+        return f"Forma shows {total} millilitres of water today."
+    if req.action == "undo":
+        amount = drinks[-1]
+        fields = {"date": day, "details": {**details, "water": drinks[:-1]}, "water_ml": total - amount}
+        return (
+            "daily_logs",
+            log,
+            fields,
+            f"Undid {amount} millilitres. Today's total is {total - amount} millilitres.",
+        )
+    fields = {"date": day, "details": {**details, "water": [*drinks, req.ml]}, "water_ml": total + req.ml}
+    if not log:
+        fields.update(
+            completed_blocks={}, workout_done=False, calories=0, protein_g=0, study_minutes=0, notes=""
+        )
+    return (
+        "daily_logs",
+        log,
+        fields,
+        f"Logged {req.ml} millilitres in Forma. Today's total is {total + req.ml} millilitres.",
+    )
+
+
+def execute(text):
+    req = parse(text)
+    if not req or req.action == "help":
+        return req.name if req else "Say 'I drank 500 ml of water' or 'move my workout to 6 PM'."
+    day = (date.today() + timedelta(days=int(req.tomorrow))).isoformat()
+    with _LOCK:
+        try:
+            editor = forma_editor.Editor()
+            key = (editor.account, day, req)
+            for old, stamp in list(_recent.items()):
+                if time.monotonic() - stamp > 20:
+                    del _recent[old]
+            if key in _recent:
+                return "I just saved that in Forma. I skipped the repeat."
+            hydration = req.action in ("water", "total", "undo")
+            rows = editor.exchange({"action": "load", "date": day, "water_only": hydration})
+            if req.action == "undo":
+                # Undo only our own last confirmed write, never a later phone/Holo edit.
+                recent = _last_water.get((editor.account, day))
+                log = next(iter(rows["daily_logs"]), {})
+                if (
+                    not recent
+                    or time.monotonic() - recent[0] > 600
+                    or log.get("updated_at") != recent[1]
+                    or log["details"]["water"] != recent[2]
+                ):
+                    return "I couldn't verify a recent voice entry to undo. Check your water log in Forma."
+            change = (_drink if hydration else _schedule)(req, day, rows)
+            if isinstance(change, str):
+                return change
+            table, old, fields, receipt = change
+            previous = old.get("updated_at")
+            now = datetime.now(UTC)
+            if previous:
+                now = max(now, datetime.fromisoformat(previous) + timedelta(milliseconds=1))
+            row = {**fields, "updated_at": now.isoformat(timespec="milliseconds"), "user_id": "holo"}
+            result = editor.exchange(
+                {"action": "save", "writes": [{"table": table, "row": row, "expected": previous}]}
+            )
+            if len(result["changes"]) != 1:
+                raise forma_editor.Conflict
+            if req.action == "undo":
+                _recent.pop(_last_water.pop((editor.account, day))[3], None)
+            else:
+                _recent[key] = time.monotonic()
+                if req.action == "water":
+                    _last_water.clear()
+                    _last_water[editor.account, day] = (
+                        _recent[key],
+                        result["changes"][0]["row"]["updated_at"],
+                        fields["details"]["water"],
+                        key,
+                    )
+            return receipt
+        except forma.Expired:
+            return "Reconnect your Forma account using /forma connect on the laptop."
+        except forma_editor.Conflict:
+            return "Forma changed on another device. I didn't overwrite it. Check the latest entry."
+        except Exception:  # noqa: BLE001 — never leak a network URL, account ID or server error to speech.
+            # A write may have reached the server even if we lost the response.
+            return "I couldn't confirm this with Forma. Check the app before trying again."

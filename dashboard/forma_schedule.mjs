@@ -37,7 +37,7 @@ function timeline(settings, day, date) {
   const bed = rows.find(r => r.key === "bed")?.time;
   return rows.flatMap(({key, name, time, hidden}) => {
     const done = key.startsWith("habit-") ? day.habits?.[key.slice(6)] : day.checked[key];
-    if (hidden || done || !name || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return [];
+    if (hidden || (!includeDone && done) || !name || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return [];
     const nextDay = bed && bed < wake && time < "04:00" && time < wake;
     return [{id: [date, key, time].join("/"), at: (nextDay ? shift(date, 1) : date) + " " + time,
              name: name.replace(/[\x00-\x1f\x7f]/g, " ").trim().slice(0, 160)}];
@@ -46,7 +46,7 @@ function timeline(settings, day, date) {
 
 let input = "";
 for await (const chunk of process.stdin.setEncoding("utf8")) input += chunk;
-const {settings, logs, sessions, start, end} = JSON.parse(input);
+const {settings, logs, sessions, start, end, includeDone = false} = JSON.parse(input);
 const result = [];
 for (let date = start; date <= end; date = shift(date, 1)) {
   const log = logs.find(r => r.date === date) ?? {};
