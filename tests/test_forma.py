@@ -12,7 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
-from core import forma
+from core import forma, forma_agenda
 
 DAY = "2027-01-11"
 NOW = datetime.fromisoformat(DAY + " 16:30")
@@ -68,6 +68,9 @@ class Timeline(unittest.TestCase):
         self.assertIn("English", found["18:10"])
         self.assertEqual(found["19:10"], "Call home")
         self.assertNotIn("19:45", found)
+        snapshot = forma._snapshot(forma.render(dict(payload, includeDone=True)))
+        self.assertEqual(snapshot["events"], rows)
+        self.assertEqual([e["at"][11:] for e in snapshot["completed"]], ["19:45"])
         self.assertNotIn("21:45", found)
         payload["logs"][0]["mode"] = "holiday"
         payload["sessions"] = [{"date": DAY, "completed_at": "done"}]
@@ -117,6 +120,35 @@ class Timeline(unittest.TestCase):
         self.assertFalse(forma.due(s, NOW + timedelta(minutes=11)))
         self.assertFalse(forma.due(dict(s, paused=True), NOW))
         self.assertFalse(forma.due(dict(s, since=DAY + " 16:31"), NOW))
+
+    def test_read_plan_without_consuming_reminders(self):
+        state = connected()
+        done = {"name": "Lunch", "at": DAY + " 12:00", "done": True, "id": "lunch"}
+        later = {"name": "Study", "at": DAY + " 17:15", "id": "study"}
+        tomorrow = {"name": "Breakfast", "at": "2027-01-12 08:00", "id": "breakfast"}
+        state.update(forma._snapshot([done, EVENT, later, tomorrow]))
+        state["sent"] = [EVENT["id"]]
+        self.assertEqual(forma_agenda.describe(state, NOW, "next"), "It's time for Gym now.")
+        full = forma_agenda.describe(state, NOW, "both")
+        self.assertIn("12 PM, Lunch, completed.", full)
+        self.assertIn("5:15 PM, Study", full)
+        self.assertNotIn("Breakfast", full)
+        self.assertNotIn("Lunch", forma_agenda.describe(state, NOW, "today"))
+        self.assertIn("Breakfast", forma_agenda.describe(state, NOW, "tomorrow"))
+        self.assertIn("tomorrow at 8 AM", forma_agenda.describe(state, NOW + timedelta(hours=2), "next"))
+        self.assertEqual(state["sent"], [EVENT["id"]])
+        self.assertIn("last synced", forma_agenda.describe(dict(state, error=True), NOW, "next"))
+        self.assertIn("reconnect", forma_agenda.describe({}, NOW, "next"))
+
+    def test_agenda_refreshes_old_data_even_when_alerts_paused(self):
+        state = dict(connected(), paused=True, attempt=0)
+        with (
+            patch.object(forma, "read", return_value=(1, state)),
+            patch.object(forma, "check", return_value=(2, state, [])) as sync,
+        ):
+            forma_agenda.answer("full")
+            sync.assert_called_once_with(force=True)
+        self.assertTrue(state["paused"])
 
     def test_scoped_queries(self):
         with (

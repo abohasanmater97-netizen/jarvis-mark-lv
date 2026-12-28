@@ -5,7 +5,7 @@ import shutil
 import unittest
 from datetime import date, timedelta
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from core import forma, forma_editor
 from core import forma_voice as voice
@@ -16,6 +16,29 @@ STAMP = "2025-03-04T15:30:00+00:00"
 
 
 class Commands(unittest.TestCase):
+    def test_spoken_agenda_is_separate_from_display_and_edits(self):
+        for text, mode in [
+            ("Jarvis, tell me my Forma schedule", "full"),
+            ("Joves, read my Froma schedule out loud", "full"),
+            ("what should I do next?", "next"),
+            ("tell me my Forma schedule and what I should do next without opening Holo Screen", "both"),
+            ("what's my next activity on Forma?", "next"),
+            ("what's left today?", "today"),
+            ("Read my schedule for tomorrow", "tomorrow"),
+            ("جارفيس، شو عندي اليوم على فورما؟", "today"),
+            ("شو عندي بكرا على فورما؟", "tomorrow"),
+        ]:
+            self.assertEqual(voice.parse(text), voice.Request("agenda", mode), text)
+            self.assertTrue(direct_phrase(text).startswith("/forma "))
+        for text in [
+            "Tell Jim what's next on Forma",
+            "show me my Forma schedule",
+            "What's next in this video?",
+            "What do I have tomorrow?",
+            "شو عندي بكرا؟",
+        ]:
+            self.assertIsNone(voice.parse(text))
+
     def test_water_total_and_tracker_routes(self):
         for text in (
             "Joves, how much water did I drink today?",
@@ -269,7 +292,24 @@ class AccountTests(unittest.TestCase):
         live.ui.control_holo_screen.assert_not_called()
         live._session_log.append.assert_not_called()
 
-    def live_turn(self, chunks, reply=""):
+    def test_agenda_prevents_early_model_panel_and_still_speaks(self):
+        with patch("core.forma_agenda.answer", return_value="Next up is Gym at 6 PM.") as read:
+            live = self.live_turn(["Joves, what should I", " do next?"], "Checking Forma.", early_panel=True)
+        read.assert_called_once_with("next")
+        live._speak_local.assert_called_once_with("Next up is Gym at 6 PM.")
+        live.ui.control_holo_screen.assert_not_called()
+        live._execute_tool.assert_not_called()
+        live.ui.refresh_forma.assert_not_called()
+        live.ui.visual_briefs.present.assert_not_called()
+        live._session_log.append.assert_not_called()
+        self.http.request.assert_not_called()
+
+    def test_explicit_panel_still_opens_once(self):
+        live = self.live_turn(["Show me my", " Forma schedule"], early_panel=True)
+        live.ui.control_holo_screen.assert_called_once_with("forma schedule")
+        live._speak_local.assert_not_called()
+
+    def live_turn(self, chunks, reply="", early_panel=False):
         from main import JarvisLive
 
         live = Mock(
@@ -287,6 +327,8 @@ class AccountTests(unittest.TestCase):
         live._stop_screen_requested.return_value = False
         live._tail_active.return_value = False
         live._forma_voice_receipt = JarvisLive._forma_voice_receipt.__get__(live)
+        live.session.send_tool_response = AsyncMock()
+        live._flush_pending_vision = AsyncMock()
 
         async def receive():
             for index, chunk in enumerate(chunks):
@@ -297,6 +339,13 @@ class AccountTests(unittest.TestCase):
                     turn_complete=last,
                 )
                 yield SimpleNamespace(data=None, tool_call=None, server_content=sc)
+                if early_panel and not index:
+                    call = SimpleNamespace(
+                        id="1", name="device_hub", args={"action": "holo_screen", "target": "forma schedule"}
+                    )
+                    yield SimpleNamespace(
+                        data=None, tool_call=SimpleNamespace(function_calls=[call]), server_content=None
+                    )
             await asyncio.gather(*(t for t in asyncio.all_tasks() if t != asyncio.current_task()))
             raise asyncio.CancelledError
 

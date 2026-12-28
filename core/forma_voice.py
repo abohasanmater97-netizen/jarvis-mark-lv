@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
-from core import forma, forma_editor
+from core import forma, forma_agenda, forma_editor
 from core.holo_commands import FORMA_WAKE
 
 _LOCK = threading.Lock()
@@ -131,6 +131,8 @@ def _clock(value):
 def parse(text):
     if not text or len(text) > 260 or text.startswith("/"):
         return
+    if agenda := forma_agenda.intent(text):
+        return Request("agenda", agenda)
     if (
         text.rstrip().endswith(("?", "؟"))
         and re.search(r"\b(?:i|i've|شربت)\b", text, re.IGNORECASE)
@@ -296,6 +298,8 @@ def execute(text):
     day = (date.today() + timedelta(days=int(req.tomorrow))).isoformat()
     with _LOCK:
         try:
+            if req.action == "agenda":
+                return forma_agenda.answer(req.name)
             editor = forma_editor.Editor()
             if req.action == "total":
                 rows = editor.exchange({"action": "water_total", "date": day})

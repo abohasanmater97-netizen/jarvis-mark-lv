@@ -166,7 +166,25 @@ def fetch(session, now):
     settings = {k: v for k, v in profiles[0].items() if v is not None}
     if "ar" not in settings:
         raise SetupError("Incomplete Forma schedule. Check your account sync.")
-    return render({"settings": settings, "logs": logs, "sessions": sessions, "start": start, "end": end})
+    return render(
+        {
+            "settings": settings,
+            "logs": logs,
+            "sessions": sessions,
+            "start": start,
+            "end": end,
+            "includeDone": True,
+        }
+    )
+
+
+def _snapshot(events):
+    # Keep finished activities out of all reminder paths, including older clients.
+    return {
+        "events": [event for event in events if not event.get("done")],
+        "completed": [event for event in events if event.get("done")],
+        "synced": time.time(),
+    }
 
 
 def connect(email, password):
@@ -180,8 +198,7 @@ def connect(email, password):
     )
     state = {
         "session": session,
-        "events": events,
-        "synced": time.time(),
+        **_snapshot(events),
         "since": now.strftime(_TIME),
         "sent": prior.get("sent", []) if same else [],
         "paused": False,
@@ -236,7 +253,7 @@ def sync(revision, state, now):
             if revision is None:
                 return read()
         events = fetch(session, now)
-        state.update(events=events, synced=time.time(), error=False)
+        state.update(**_snapshot(events), error=False)
         state["sent"] = [k for k in state["sent"] if k[:10] >= (now.date() - timedelta(days=2)).isoformat()]
     except Expired:
         state = {"expired": True}
@@ -323,10 +340,15 @@ def spoken(events):
 def command(value):
     if value.startswith("voice "):
         from core.forma_voice import execute
+
         return execute(value[6:])
     if sys.platform != "win32":
         return "Forma reminders require the Windows desktop app."
     action = value.lower().strip()
+    if action in {"next", "today"}:
+        from core.forma_agenda import answer
+
+        return answer(action)
     if action == "connect":
         executable = Path(sys.executable).with_name("pythonw.exe")
         subprocess.Popen([str(executable), "-m", "core.forma_login"], cwd=ROOT)

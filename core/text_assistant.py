@@ -186,7 +186,9 @@ def direct_phrase(text):
     if text.startswith("/"):
         return None
     from core.forma_voice import parse as forma_request
-    if forma_request(text):
+    if request := forma_request(text):
+        if request.action == "agenda" and request.name in {"next", "today"}:
+            return "/forma " + request.name
         return "/forma voice " + text.strip()
     if "forma" in text.lower() or "فورما" in text:
         from core.forma import phrase as forma_phrase

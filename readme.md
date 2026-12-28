@@ -172,6 +172,10 @@ Once Forma is linked, speak directly to JARVIS with the microphone on. You can k
 | Say | What happens |
 | --- | --- |
 | “Jarvis, I drank 500 ml of water.” or “جارفيس، شربت نص لتر مي” | Adds a drink to today's log and reads back the new total after saving. |
+| “Tell me my Forma schedule.” | Reads the full day aloud, including completed activities. Holo stays closed. |
+| “What should I do next?” | Reads the next unfinished activity and its time, including tomorrow if today has ended. |
+| “What's left today?” or “Read my schedule for tomorrow.” | Reads the remaining activities today or the full plan for tomorrow. |
+| “Tell me my Forma schedule and what's next.” | Gives the next activity first, then reads today's plan. |
 | “How much water did I drink today?” or “Water total.” | Reads today's synced total directly, without opening Holo or using the camera. |
 | “Open the water tracker.” | Opens Forma's Water page in Holo Screen and reads the total. |
 | “Undo my last water entry.” | Reverses the last drink recorded by this JARVIS session within ten minutes, if the log is unchanged. |

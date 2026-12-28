@@ -40,6 +40,7 @@ function timeline(settings, day, date) {
     if (hidden || (!includeDone && done) || !name || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return [];
     const nextDay = bed && bed < wake && time < "04:00" && time < wake;
     return [{id: [date, key, time].join("/"), at: (nextDay ? shift(date, 1) : date) + " " + time,
+             ...(done ? {done: true} : {}),
              name: name.replace(/[\x00-\x1f\x7f]/g, " ").trim().slice(0, 160)}];
   });
 }

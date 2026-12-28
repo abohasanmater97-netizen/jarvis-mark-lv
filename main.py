@@ -84,7 +84,7 @@ from core                      import audio_devices
 from core.action_loader        import discover_actions
 from core.text_assistant       import TextAssistant, direct_phrase, is_return_phrase
 from core.visual_brief          import information_request, substantive_answer
-from core import forma_voice
+from core import forma_agenda, forma_voice
 from core.screen_watch          import ScreenWatch
 from core                       import live_memory, personal_memory, project_jobs
 from core                     import speech_profiles
@@ -1104,7 +1104,7 @@ class JarvisLive:
                 forma_request = forma_voice.parse(text.removeprefix("/forma voice ")) if (
                     text.startswith("/forma voice ") or voice
                 ) else None
-                if forma_request and forma_request.action not in {"total", "help"}:
+                if forma_request and forma_request.action in {"water", "undo", "add", "move"}:
                     self.ui.refresh_forma()
                 if text.startswith("/study "):
                     question = "Explain " + text[len("/study "):].strip()
@@ -1593,7 +1593,11 @@ class JarvisLive:
                      "For Air Mouse calibration use air_calibrate, for practice or testing use air_practice. "
                      "Use device_hub action=air_board for the Air Whiteboard or drawing in the air, air_stop to close it. "
                      "For Holo Screen (distinct from Holo Desk) use device_hub action=holo_screen target=open. "
-                     "Forma is the user's connected personal planner. For 'show me my Forma schedule' "
+                     "Forma is the user's connected personal planner. For 'tell me my Forma schedule', "
+                     "'read my schedule', 'what should I do next' and similar spoken agenda questions, "
+                     "say 'Checking Forma' and end the turn. The desktop speaks the verified plan. "
+                     "Never call tools, open Holo Screen or invent an activity for a spoken agenda. "
+                     "Only for an explicit display request like 'show me my Forma schedule' "
                      "(also Froma or فورما), call device_hub action=holo_screen target='forma schedule'. "
                      "Do not search the web or invent schedule details. "
                      "Use targets 'forma schedule', 'forma water', 'forma training', 'forma nutrition', "
@@ -2126,7 +2130,7 @@ class JarvisLive:
         request = forma_voice.parse(text)
         result = await asyncio.to_thread(forma_voice.execute, text)
         self.ui.write_log(f"JARVIS: {result}")
-        if request and request.action not in {"total", "help"}:
+        if request and request.action in {"water", "undo", "add", "move"}:
             self.ui.refresh_forma()
         if self._dashboard:
             asyncio.create_task(self._dashboard.broadcast({"type": "log", "speaker": "jarvis", "text": result}))
@@ -2164,11 +2168,6 @@ class JarvisLive:
             while True:
                 async for response in self.session.receive():
                     functions = (response.tool_call.function_calls or ()) if response.tool_call else ()
-                    for fc in functions:
-                        if fc.name == "device_hub" and (fc.args or {}).get("action") == "holo_screen":
-                            target = str(fc.args.get("target", "")).strip().casefold()
-                            if target == "forma" or target.startswith("forma "):
-                                forma_used = "forma schedule" if target == "forma" else target
                     turn_actions.update(fc.name for fc in functions)
                     if any(fc.name == "visual_briefing" and (fc.args or {}).get("action") in BRIEFING_CONTROLS
                            for fc in functions):
@@ -2372,6 +2371,20 @@ class JarvisLive:
                         fn_responses = []
                         for fc in functions:
                             print(f"[JARVIS] 📞 {fc.name}")
+                            if fc.name == "device_hub" and (fc.args or {}).get("action") == "holo_screen":
+                                target = str(fc.args.get("target", "")).strip().casefold()
+                                # Live can request an early panel before the transcript is complete.
+                                # Let the whole utterance decide whether to show the schedule.
+                                if target in {"forma", "forma schedule"} or (
+                                    forma_agenda.intent(" ".join(in_buf)) or forma_agenda.intent("".join(raw_input))
+                                ):
+                                    fn_responses.append(types.FunctionResponse(
+                                        id=fc.id, name=fc.name,
+                                        response={"result": "The desktop handles this Forma request. End the turn."},
+                                    ))
+                                    continue
+                                if target.startswith("forma "):
+                                    forma_used = target
                             fr = await self._execute_tool(fc)
                             fn_responses.append(fr)
                         await self.session.send_tool_response(
