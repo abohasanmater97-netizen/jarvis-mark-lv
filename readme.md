@@ -169,7 +169,11 @@ Turn your phone into a wireless control panel for Windows. **Home** puts the tou
 
 ![JARVIS Deck Home in landscape with voice, touchpad, keyboard, Holo Screen and playback controls](docs/images/deck-home.png)
 
-*Galaxy S8-sized browser preview of the Android layout with sample CPU and RAM readings.*
+*Galaxy S8-sized browser previews of the Android layout with sample laptop statistics.*
+
+- **Auto** follows supported Windows apps. Switch to VS Code for **Work** or Spotify for **Media**. Tap **Auto** to stay on a page manually.
+- **Live stats** open when you tap CPU or RAM. Track processor load, memory, network speed, drive usage, battery and uptime.
+- **Macros** run a sequence from one button. Hold a button, choose **+ Macro** and save the **Coding** preset to open VS Code, GitHub and ChatGPT. [Build your own macro](android/deck/README.md#run-a-macro)
 
 <p align="center">
   <img src="docs/images/deck-laptop.png" width="32%" alt="Laptop page with Windows shortcuts, Calculator, Notepad and clipboard controls">
@@ -185,7 +189,7 @@ Connect the phone and laptop to the same Wi-Fi. Say **“Pair my phone”** on t
 
 Try **Laptop → Calculator** first. Open the chat bubble to see JARVIS's replies. “Sent” means the laptop accepted the request. Linked apps and devices still need to be available on the laptop.
 
-- **Customize** by holding a button. Choose a built-in action or enter a custom command. Tap the pencil to swap buttons by dragging, then tap the check mark. Custom commands require confirmation. Avoid saving sensitive text.
+- **Customize** by holding a button. Choose a color and action, then save. Tap the pencil to swap buttons by dragging, then tap the check mark. Custom commands require confirmation. Avoid saving sensitive text.
 - **Touchpad** turns the phone into a trackpad. **Keyboard** types into the currently focused laptop field without pressing Enter. Focus a blank document first.
 - **Talk** opens the existing voice control. Allow microphone access, leave the laptop mic unmuted and tap again when finished. **Deck** returns to the buttons and stops voice input. The full-screen button hides browser controls where supported.
 

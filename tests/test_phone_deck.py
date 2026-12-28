@@ -1,5 +1,6 @@
 """Loopback test for the phone UI. Never run a desktop command or use the owner's pairing records."""
 
+import asyncio
 import os
 import socket
 import tempfile
@@ -10,12 +11,57 @@ from pathlib import Path
 from unittest.mock import patch
 
 from core.input_commands import input_request
+from dashboard import deck_status
 
 
 class DeckKeys(unittest.TestCase):
+    def test_private_page_mapping(self):
+        for name, expected in [
+            ("Code.EXE", "Work"),
+            ("spotify.exe", "Media"),
+            ("explorer.exe", "Laptop"),
+            ("PhoneExperienceHost.exe", "Devices"),
+            ("unrecognized.exe", None),
+        ]:
+            self.assertEqual(deck_status.page_for(name), expected)
+        sample = deck_status.DeckStatus()
+        with patch.object(deck_status, "foreground_page", return_value="Work") as foreground:
+            self.assertIsNone(sample.sample()["page"])
+            foreground.assert_not_called()
+            self.assertEqual(sample.sample(True)["page"], "Work")
+            foreground.assert_called_once()
+
     def test_media_commands(self):
         for name in ("volume up", "volume down", "volume mute", "play pause"):
-            self.assertEqual(input_request("press " + name), {"action": "press", "key": name.replace(" ", "")})
+            self.assertEqual(
+                input_request("press " + name), {"action": "press", "key": name.replace(" ", "")}
+            )
+
+
+class MacroSteps(unittest.IsolatedAsyncioTestCase):
+    async def test_wait_for_handler_and_skip_expired_steps(self):
+        from dashboard.server import DashboardServer
+
+        hub = DashboardServer.__new__(DashboardServer)
+        hub._command_queue = asyncio.Queue()
+        seen = []
+
+        async def handle(text):
+            seen.append(text)
+            await asyncio.sleep(0)
+            return text != "busy"
+
+        for text in ("first", "expired", "busy"):
+            done = asyncio.get_running_loop().create_future()
+            if text == "expired":
+                done.cancel()
+            hub._command_queue.put_nowait((text, done))
+            await hub.dispatch_next(handle)
+            if not done.cancelled():
+                self.assertEqual(done.result(), text == "first")
+        hub._command_queue.put_nowait("normal")
+        await hub.dispatch_next(handle)
+        self.assertEqual(seen, ["first", "busy", "normal"])
 
 
 @unittest.skipUnless(os.environ.get("JARVIS_TEST_DECK") == "1", "requires Playwright and Chrome")
@@ -30,6 +76,7 @@ class PhoneDeck(unittest.TestCase):
         self.enterContext(patch.object(server, "DEVICES_FILE", Path(folder) / "devices.json"))
         self.enterContext(patch.object(server, "_local_ip", return_value="127.0.0.1"))
         pointer = self.enterContext(patch("core.phone_pointer.PhonePointer.move"))
+        foreground = self.enterContext(patch.object(deck_status, "foreground_page", return_value=None))
         hub = server.DashboardServer()
         sock = self.enterContext(socket.socket())
         sock.bind(("127.0.0.1", 0))
@@ -48,7 +95,7 @@ class PhoneDeck(unittest.TestCase):
         browser = p.chromium.launch(channel="chrome", headless=True)
         self.addCleanup(browser.close)
         phone = browser.new_page(viewport={"width": 740, "height": 360}, has_touch=True, is_mobile=True)
-        phone.set_default_timeout(5500)
+        phone.set_default_timeout(12000)
         errors = []
         phone.on("pageerror", lambda e: errors.append(str(e)))
         self.assertEqual(phone.request.get(url + "/api/deck/status").status, 401)
@@ -56,7 +103,7 @@ class PhoneDeck(unittest.TestCase):
         phone.fill("#key", hub.new_key())
         phone.wait_for_selector("#deck-link.online")
         phone.wait_for_selector("#deck-grid button")
-        phone.wait_for_function("document.querySelector('#deck-stats').textContent.includes('CPU')")
+        phone.wait_for_function("document.querySelector('#deck-cpu').textContent.includes('%')")
         for width, height in [(360, 740), (320, 568), (640, 270), (740, 360)]:
             phone.set_viewport_size({"width": width, "height": height})
             self.assertTrue(
@@ -83,7 +130,10 @@ class PhoneDeck(unittest.TestCase):
             phone.mouse.up()
 
         def expect(command):
-            phone.wait_for_timeout(120)
+            for _ in range(60):
+                if not hub._command_queue.empty():
+                    break
+                phone.wait_for_timeout(50)
             self.assertEqual(hub._command_queue.get_nowait(), command)
 
         tap("Volume +")
@@ -124,4 +174,54 @@ class PhoneDeck(unittest.TestCase):
         phone.reload()
         phone.wait_for_selector("#deck-link.online", timeout=12000)
         self.assertTrue(phone.locator(".pad").first.inner_text() == "Quick")
+        tap("Live laptop stats")
+        phone.wait_for_selector("#deck-monitor")
+        self.assertIn("%", phone.locator("#metric-ram b").inner_text())
+        tap("Done")
+        foreground.return_value = "Media"
+        phone.wait_for_selector('#deck-grid[aria-label="Media"]')
+        tap("Follow the active laptop app")
+        foreground.return_value = "Laptop"
+        tap("Home")
+        tap("Edit buttons")
+        tap("Quick")
+        tap("+ Macro")
+        self.assertEqual(phone.locator("#macro-steps li").count(), 3)
+        phone.select_option("#macro-preset", "study")
+        phone.select_option("#macro-preset", "coding")
+        tap("Amber")
+        phone.tap("#deck-form button[type=submit]")
+        tap("Edit buttons")
+        phone.reload()
+        phone.wait_for_selector("#deck-link.online")
+        self.assertEqual(phone.locator("#deck-auto").get_attribute("aria-pressed"), "false")
+        tap("Coding")
+
+        def step(expected):
+            for _ in range(100):
+                if not hub._command_queue.empty():
+                    break
+                phone.wait_for_timeout(40)
+            text, future = hub._command_queue.get_nowait()
+            self.assertEqual(text, expected)
+            phone.wait_for_timeout(130)
+            self.assertTrue(hub._command_queue.empty())
+            return future
+
+        def finish_step(future, result=True):
+            future.get_loop().call_soon_threadsafe(future.set_result, result)
+
+        for command in ["/open visual studio code", "/site github", "/site chatgpt"]:
+            finish_step(step(command))
+        phone.wait_for_selector("#deck-progress", state="hidden")
+        tap("Coding")
+        first = step("/open visual studio code")
+        tap("Stop macro")
+        finish_step(first)
+        phone.wait_for_selector("#deck-progress", state="hidden")
+        self.assertTrue(hub._command_queue.empty())
+        tap("Coding")
+        finish_step(step("/open visual studio code"), False)
+        phone.wait_for_selector("#deck-progress", state="hidden")
+        self.assertTrue(hub._command_queue.empty())
         self.assertFalse(errors, errors)

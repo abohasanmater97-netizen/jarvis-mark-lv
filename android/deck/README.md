@@ -16,14 +16,35 @@ Chrome and the app have separate saved layouts and separate pairings. Normal app
 
 ## Customize your deck
 
-Open **Work** and hold **VS Code** to bring up the button editor. Change the name, choose an action and tap **Save**. Use **Restore** to bring back the original button.
+Open **Work** and hold **VS Code** to bring up the button editor. Change the name, color or action and tap **Save**. Use **Restore** to bring back the original button.
 
 <p align="center">
-  <img src="../../docs/images/deck-work.png" width="40%" alt="Work page with VS Code in the top left, plus GitHub, ChatGPT, Gemini, notes and file transfer">
-  <img src="../../docs/images/deck-edit.png" width="40%" alt="Edit button dialog for VS Code with fields for the button name and action, plus Restore, Cancel and Save">
+  <img src="../../docs/images/deck-work.png" width="32%" alt="Work page with VS Code, GitHub, ChatGPT, Gemini, notes and file transfer">
+  <img src="../../docs/images/deck-edit.png" width="32%" alt="Button editor with a color picker and the option to add a macro">
+  <img src="../../docs/images/deck-macro.png" width="32%" alt="Coding macro with three ordered steps for VS Code, GitHub and ChatGPT">
 </p>
 
 To rearrange a page, tap the pencil, drag one button onto another to swap them, then tap the check mark. [See the Laptop, Media and Devices pages](../../readme.md#jarvis-deck-on-your-phone).
+
+## Run a macro
+
+1. Hold a button and tap **+ Macro**. Start with **Coding**, **Study** or **Music**.
+2. Pick 2–8 steps. Choose an action, a delay or a custom JARVIS command for each step. Use ↑ to move it earlier and × to remove it.
+3. Tap **Save**, then tap the new button to run it. The deck asks before running custom commands and keyboard shortcuts. The macro is saved on this device. Keep passwords and other sensitive text out of saved steps.
+
+The deck sends one step at a time through the normal JARVIS command queue. Acknowledgement means the handler returned. An app or website may still be loading, so add a wait before a step that depends on it. **Stop macro** or put the app in the background to stop subsequent steps. A command already sent may still finish. Check the chat bubble for results.
+
+## Follow the active app
+
+**Auto** checks for a stable foreground app across two samples. For example, VS Code and Word select **Work**, Spotify and VLC select **Media**, File Explorer selects **Laptop**, and Phone Link selects **Devices**. Unrecognized apps and individual browser tabs leave the page alone. Tap **Auto** to switch to **Manual** and keep full control. The phone remembers your choice.
+
+The laptop sends only the matching page name. This feature does not capture the screen or send window titles. The deck stays on the current page while editing or running a macro.
+
+## Check laptop activity
+
+Tap the CPU or RAM readings for live graphs. The panel refreshes about every two seconds while the deck is visible. Network speed needs two samples. Unavailable readings show a dash.
+
+![Laptop activity with processor, memory, download and upload speed, system drive, battery and uptime](../../docs/images/deck-stats.png)
 
 ## Build on Windows
 

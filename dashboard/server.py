@@ -467,6 +467,9 @@ def _read(name: str) -> str:
 class DashboardServer:
 
     def __init__(self):
+        from dashboard.deck_status import DeckStatus
+
+        self._deck_status = DeckStatus()
         self._ip                          = _local_ip()
         self._tokens: set[str]            = set()
         self._token_keys: dict[str, str]  = {}   # auth_token → session_key
@@ -585,6 +588,19 @@ class DashboardServer:
                 dead.add(ws)
         self._clients -= dead
 
+    async def dispatch_next(self, handler):
+        """Keep the regular FIFO and acknowledge a macro step after its handler returns."""
+        item = await self._command_queue.get()
+        text, waiter = item if isinstance(item, tuple) else (item, None)
+        ok = False
+        try:
+            if waiter is None or not waiter.done():
+                ok = await handler(text) is not False
+        finally:
+            if waiter is not None and not waiter.done():
+                waiter.set_result(ok)
+            self._command_queue.task_done()
+
     # ── FastAPI app ───────────────────────────────────────────────────────
 
     def _build_app(self) -> "FastAPI":
@@ -623,13 +639,15 @@ class DashboardServer:
         async def deck_js():
             return FileResponse(STATIC_DIR / "deck.js", media_type="application/javascript")
 
+        @app.get("/static/deck-tools.js")
+        async def deck_tools():
+            return FileResponse(STATIC_DIR / "deck-tools.js", media_type="application/javascript")
+
         @app.get("/api/deck/status")
-        async def deck_status(req: Request):
+        async def deck_status(req: Request, follow: bool = False):
             if not _auth(req):
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
-            import psutil
-
-            return {"cpu": round(psutil.cpu_percent()), "ram": round(psutil.virtual_memory().percent)}
+            return await asyncio.to_thread(self._deck_status.sample, follow)
 
         @app.get("/", response_class=HTMLResponse)
         async def index():
@@ -774,9 +792,17 @@ class DashboardServer:
             if text:
                 if len(text) > 12000 or self._command_queue.full():
                     return JSONResponse({"error": "Command too long or the queue is busy."}, status_code=429)
-                self._command_queue.put_nowait(text)
+                waiter = asyncio.get_running_loop().create_future() if body.get("step") is True else None
+                self._command_queue.put_nowait((text, waiter) if waiter else text)
                 if self._wake_callback:
                     self._wake_callback()
+                if waiter is not None:
+                    try:
+                        ok = await asyncio.wait_for(waiter, timeout=45)
+                    except asyncio.TimeoutError:
+                        return JSONResponse({"error": "Step timed out"}, status_code=504)
+                    if not ok:
+                        return JSONResponse({"error": "Step interrupted"}, status_code=409)
             return JSONResponse({"ok": True})
 
         @app.post("/api/wake")

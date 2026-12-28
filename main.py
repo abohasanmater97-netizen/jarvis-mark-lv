@@ -981,7 +981,7 @@ class JarvisLive:
             # Keep a gap for voice commands and announce only the latest pending change.
             await asyncio.sleep(0.75)
 
-    async def _submit_text(self, text: str, *, remote=False, voice=False):
+    async def _submit_text(self, text: str, *, remote=False, voice=False) -> bool | None:
         text = str(text).strip()
         if not text:
             return
@@ -1049,7 +1049,7 @@ class JarvisLive:
                 self.ui.write_log(f"SYS: {result}")
                 if remote and self._dashboard:
                     await self._dashboard.broadcast({"type": "sys", "text": result})
-                return
+                return False
             if text.startswith("/schedule-ai "):
                 # Saving the actual job must not wait behind model generation or speech.
                 result = await asyncio.to_thread(self._text_assistant.command, text)
@@ -1067,6 +1067,7 @@ class JarvisLive:
             self.ui.set_state("THINKING")
             old_voice = speech_profiles.preferences()
             spoken = None
+            handled = True
             try:
                 if text == "/listen":
                     if remote:
@@ -1089,6 +1090,7 @@ class JarvisLive:
                 else:
                     result = await asyncio.to_thread(self._text_assistant.reply, text, spoken=voice)
             except Exception as exc:
+                handled = False
                 result = f"The request failed ({type(exc).__name__}). Check setup and try again."
                 if isinstance(exc, ModuleNotFoundError) and exc.name == "faster_whisper":
                     result = "Install the voice dependencies in requirements-personal.txt to use local speech recognition."
@@ -1124,6 +1126,7 @@ class JarvisLive:
                     self._local_idle_state()
                 elif self.ui.muted:
                     self.ui.set_state("MUTED" if self._awake else "SLEEPING")
+            return handled
 
     def _transcribe_local(self, samples, *, segmented=False):
         from core import speech_input
@@ -2746,11 +2749,13 @@ class JarvisLive:
     # ── dashboard command relay ─────────────────────────────────────────────
 
     async def _process_dashboard_commands(self) -> None:
+        async def submit(text):
+            self.ui.write_log(f"[Web]: {text}")
+            return await self._submit_text(text, remote=True)
+
         while True:
             try:
-                text = await self._dashboard._command_queue.get()
-                self.ui.write_log(f"[Web]: {text}")
-                await self._submit_text(text, remote=True)
+                await self._dashboard.dispatch_next(submit)
             except Exception as e:
                 print(f"[Dashboard] Command error: {e}")
                 await asyncio.sleep(0.5)

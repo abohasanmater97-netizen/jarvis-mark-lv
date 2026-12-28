@@ -149,22 +149,45 @@
     <div class="deck-top">
       <strong id="deck-logo">JARVIS</strong>
       <span id="deck-link" role="status">Connecting</span>
-      <span id="deck-stats"></span>
+      <button id="deck-stats" aria-label="Live laptop stats" aria-haspopup="dialog">
+        <span>CPU <strong id="deck-cpu">—</strong><i></i></span>
+        <span>RAM <strong id="deck-ram">—</strong><i></i></span>
+        <span id="deck-power" hidden></span>
+      </button>
       <div class="spacer"></div>
+      <button id="deck-auto" aria-label="Follow the active laptop app" aria-pressed="true">Auto</button>
       <button id="deck-chat" aria-label="Open chat"></button>
       <button id="deck-edit" aria-label="Edit buttons" aria-pressed="false"></button>
       <button id="deck-full" aria-label="Toggle full screen"></button>
     </div>
     <div id="deck-grid"></div>
     <nav id="deck-pages" aria-label="Deck pages"></nav>
+    <div id="deck-progress" hidden>
+      <span role="status"></span><button type="button">Stop macro</button>
+    </div>
     <div id="deck-sheet" hidden>
+      <section id="deck-monitor" role="dialog" aria-modal="true" aria-label="Laptop activity" hidden>
+        <div class="sheet-title"><h2>Laptop activity</h2><button id="monitor-done">Done</button></div>
+        <div id="deck-metrics"></div>
+        <p id="monitor-state"></p>
+      </section>
       <form id="deck-form" role="dialog" aria-modal="true" aria-labelledby="deck-heading">
-        <h2 id="deck-heading">Edit button</h2>
+        <div class="sheet-title"><h2 id="deck-heading">Edit button</h2>
+          <button id="new-macro" type="button">+ Macro</button></div>
         <label>Button name<input id="deck-label" maxlength="18" required></label>
         <label>Action<select id="deck-action"></select></label>
         <label id="deck-custom-label">JARVIS command<input id="deck-custom" maxlength="240" autocomplete="off" placeholder="/open Calculator"></label>
+        <section id="macro-builder" hidden>
+          <div class="sheet-title"><b>Steps</b><select aria-label="Macro preset" id="macro-preset">
+            <option value="">Load preset…</option><option value="coding">Coding</option>
+            <option value="study">Study</option><option value="music">Music</option>
+          </select></div>
+          <ol id="macro-steps"></ol>
+          <button id="add-step" type="button">+ Add step</button>
+        </section>
+        <div id="deck-colors" role="group" aria-label="Button color"></div>
         <p>Saved on this phone. Custom commands ask before running.</p>
-        <div><button type="button" id="deck-reset">Restore</button>
+        <div class="sheet-actions"><button type="button" id="deck-reset">Restore</button>
           <button type="button" id="deck-cancel">Cancel</button><button type="submit">Save</button></div>
       </form>
     </div>
@@ -615,16 +638,24 @@
     });
 
     // ── Commands ──────────────────────────────────────────────────────────────
-    async function submitCommand(txt) {
+    async function submitCommand(txt, step = false) {
       if (!ws || ws.readyState !== WebSocket.OPEN) throw new Error('Laptop disconnected');
       const enc  = _encrypt(txt);
       const body = enc ? { enc } : { text: txt };
-      const response = await _authFetch('/api/command', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body)
-      });
-      if (response.status === 401) { location.replace('/login'); return; }
+      if (step) body.step = true;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(),step ? 50000 : 12000);
+      let response;
+      try {
+        response = await _authFetch('/api/command', {
+          method: 'POST',
+          signal: controller.signal,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+      } finally { clearTimeout(timeout); }
+      if (response.status === 401) { location.replace('/login'); throw new Error('Pair again'); }
+      if (response.status === 504) throw new Error('Step timed out. Check chat before retrying.');
       if (!response.ok) throw new Error(response.status === 429 ? 'Laptop busy. Try again.' : 'Command failed');
       append('user', txt);
     }
@@ -782,6 +813,7 @@
       _micIdle();
     }
   </script>
+  <script src="/static/deck-tools.js"></script>
   <script src="/static/deck.js"></script>
 </body>
 </html>

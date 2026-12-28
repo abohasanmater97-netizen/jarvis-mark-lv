@@ -85,17 +85,20 @@
     catalog.push(item);
     return {id: catalog.length - 1};
   }));
+  const macros = deckMacros($, catalog);
   let layout = defaults.map(row => row.slice());
   try {
     const saved = JSON.parse(localStorage.getItem(storage));
     if (Array.isArray(saved) && saved.length === pages.length && saved.every(row =>
       Array.isArray(row) && row.length === 12 && row.every(key => key && Number.isInteger(key.id)
-      && (catalog[key.id] || (key.id === -1 && typeof key.text === 'string' && key.text.trim()))
+      && (catalog[key.id] || (key.id === -1 && typeof key.text === 'string' && key.text.trim())
+          || (key.id === -2 && macros.valid(key.steps)))
       && (!key.name || typeof key.name === 'string')))) layout = saved;
   } catch (_) {}
   let page = 0, editing = false, selected = 0, drag = null, ignoreClick = false;
+  let pending = 0, selectedColor, manualUntil = 0;
   const current = index => layout[page][index];
-  const entry = key => catalog[key.id] || ['Custom','bolt',3,null];
+  const entry = key => catalog[key.id] || (key.id === -2 ? ['Macro','bolt',3,null] : ['Custom','spark',3,null]);
   function haptic(ms) { if (navigator.vibrate) navigator.vibrate(ms); }
   function persist() {
     try { localStorage.setItem(storage, JSON.stringify(layout)); }
@@ -109,7 +112,9 @@
       const button = document.createElement('button');
       button.className = 'pad';
       button.dataset.slot = index;
-      button.style.setProperty('--ink', colors[color]);
+      button.style.setProperty('--ink', colors[key.color] || colors[color]);
+      button.dataset.icon = glyph;
+      if (key.id === -2) button.dataset.steps = key.steps.length;
       button.innerHTML = icon(glyph) + '<span></span>';
       button.lastChild.textContent = key.name || name;
       button.setAttribute('aria-label',key.name || name);
@@ -118,10 +123,13 @@
     Array.from(nav.children).forEach((b,i) => b.setAttribute('aria-current',i === page ? 'page' : 'false'));
     grid.setAttribute('aria-label', pages[page][0]);
   }
-  function go(i) {
+  function go(i,automatic = false) {
+    if (!automatic) manualUntil = Date.now()+5000;
     page = (i + pages.length) % pages.length;
-    haptic(9);
+    if (!automatic) haptic(9);
     render();
+    grid.classList.remove('switching');
+    requestAnimationFrame(() => grid.classList.add('switching'));
   }
   pages.forEach(([name, glyph, items], i) => {
     const tab = document.createElement('button');
@@ -133,7 +141,20 @@
     items.forEach(item => group.appendChild(new Option(item[0],catalog.indexOf(item))));
     $('deck-action').appendChild(group);
   });
-  $('deck-action').add(new Option('Custom command…',-1));
+  $('deck-action').add(new Option('Multi-step macro',-2),0);
+  $('deck-action').add(new Option('Custom command…',-1),1);
+  function selectColor(color) {
+    selectedColor = color;
+    Array.from($('deck-colors').children).forEach((child,i) => child.setAttribute('aria-pressed',String(color===i)));
+  }
+  colors.forEach((color,i) => {
+    const swatch = document.createElement('button');
+    swatch.type = 'button';
+    swatch.style.setProperty('--ink',color);
+    swatch.setAttribute('aria-label',['Cyan','Violet','Mint','Amber','Rose','Blue'][i]);
+    swatch.onclick = () => selectColor(i);
+    $('deck-colors').appendChild(swatch);
+  });
   function customize(index) {
     selected = index;
     const key = current(index);
@@ -141,18 +162,41 @@
     $('deck-action').value = key.id;
     $('deck-custom').value = key.text || '';
     $('deck-custom-label').hidden = key.id !== -1;
+    macros.load(key.id === -2 ? key.steps : []);
+    macros.show(key.id === -2);
+    $('new-macro').hidden = key.id === -2;
+    selectColor(colors[key.color] ? key.color : entry(key)[2]);
+    $('deck-form').hidden = false;
+    $('deck-monitor').hidden = true;
     sheet.hidden = false;
-    $('deck-action').focus();
+    sheet.scrollTop = 0;
   }
   $('deck-action').onchange = event => {
-    const item = catalog[Number(event.target.value)];
-    $('deck-custom-label').hidden = !!item;
-    $('deck-label').value = item ? item[0] : 'Custom';
+    const id = Number(event.target.value);
+    const item = entry({id});
+    $('deck-custom-label').hidden = id !== -1;
+    macros.show(id === -2);
+    $('new-macro').hidden = id === -2;
+    $('deck-label').value = id === -2 ? 'Coding' : item[0];
+    selectColor(item[2]);
+  };
+  $('new-macro').onclick = () => {
+    $('deck-action').value = '-2';
+    $('deck-action').dispatchEvent(new Event('change'));
   };
   function closeSheet() {
     sheet.hidden = true;
-    grid.children[selected].focus();
+    if (!$('deck-monitor').hidden) $('deck-stats').focus();
+    else grid.children[selected].focus();
   }
+  $('deck-stats').onclick = () => {
+    $('deck-form').hidden = true;
+    $('deck-monitor').hidden = false;
+    sheet.hidden = false;
+    sheet.scrollTop = 0;
+    $('monitor-done').focus();
+  };
+  $('monitor-done').onclick = closeSheet;
   $('deck-cancel').onclick = closeSheet;
   $('deck-reset').onclick = () => {
     layout[page][selected] = defaults[page][selected];
@@ -161,7 +205,12 @@
   };
   $('deck-form').onsubmit = event => {
     event.preventDefault();
-    const key = {id: Number($('deck-action').value), name: $('deck-label').value.trim()};
+    const key = {id: Number($('deck-action').value), name: $('deck-label').value.trim(), color:selectedColor};
+    if (!key.name) { toast('Enter a button name'); return; }
+    if (key.id === -2) {
+      key.steps = macros.read();
+      if (!macros.valid(key.steps)) { toast('Fill in all steps and include a command'); return; }
+    }
     if (key.id === -1) {
       key.text = $('deck-custom').value.trim();
       if (!key.text) { toast('Enter a command'); return; }
@@ -199,10 +248,11 @@
     document.body.classList.add('in-deck');
   }
   async function run(button) {
-    if (button.disabled) return;
+    if (button.disabled || macros.busy()) return;
     const key = current(Number(button.dataset.slot));
     const [name,,, action, mode] = entry(key);
     haptic(14);
+    if (key.id === -2) return macros.run(key,button);
     if (['@voice','@pad','@jobs','@file'].includes(action)) { chat(action); return; }
     let command = action;
     if (key.id === -1) {
@@ -218,12 +268,14 @@
     }
     button.classList.add('firing');
     button.disabled = true;
+    pending++;
     try {
       await submitCommand(command);
       if (mode === 'read') chat();
       else toast((key.name || name) + ' · Sent');
     } catch (error) { toast(error.message); }
     finally {
+      pending--;
       button.disabled = false;
       setTimeout(() => button.classList.remove('firing'),150);
     }
@@ -232,7 +284,7 @@
   grid.addEventListener('contextmenu', e => e.preventDefault());
   grid.addEventListener('pointerdown', event => {
     const button = padAt(event.target);
-    if (!button || !event.isPrimary || event.button !== 0) return;
+    if (!button || !event.isPrimary || event.button !== 0 || drag || macros.busy()) return;
     ignoreClick = false;
     button.setPointerCapture(event.pointerId);
     drag = {button, id:event.pointerId, x:event.clientX, y:event.clientY, slot:Number(button.dataset.slot)};
@@ -305,37 +357,21 @@
   };
   $('deck-back').hidden = false;
   $('deck-back').onclick = showDeck;
-  let polling = false;
-  async function stats() {
-    if (document.hidden || polling || !ws || ws.readyState !== WebSocket.OPEN) return;
-    polling = true;
-    try {
-      const r = await _authFetch('/api/deck/status');
-      if (r.status === 401) { location.replace('/login'); return; }
-      if (!r.ok) throw Error('Offline');
-      const values = await r.json();
-      $('deck-stats').textContent = 'CPU '+values.cpu+'%   RAM '+values.ram+'%';
-    } catch (_) { $('deck-stats').textContent = ''; }
-    finally { polling = false; }
+  function followPage(name) {
+    // Consume focus changes during an interaction without a delayed jump after it.
+    if (editing || drag || !sheet.hidden || deck.hidden || pending || macros.busy() || Date.now()<manualUntil) return;
+    const index = pages.findIndex(([label]) => label === name);
+    if (index !== -1 && index !== page) go(index,true);
   }
-  function updateLink() {
-    const online = ws && ws.readyState === WebSocket.OPEN;
-    $('deck-link').classList.toggle('online',!!online);
-    $('deck-link').textContent = online ? 'Online' : 'Linking';
-    if (!online) $('deck-stats').textContent = '';
-    else stats();
-  }
-  new MutationObserver(updateLink).observe(stTxt,{childList:true});
   new MutationObserver(() => {
     if (!deck.hidden && feed.lastElementChild && feed.lastElementChild.classList.contains('msg-j'))
       $('deck-chat').classList.add('unread');
   }).observe(feed,{childList:true});
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { if (_voiceWs) _stopVoice(); stopTilt(); }
-    else stats();
+    if (document.hidden) { macros.stop(); if (_voiceWs) _stopVoice(); stopTilt(); }
+    else monitor.poll();
   });
   render();
   showDeck();
-  updateLink();
-  setInterval(stats,6000);
+  const monitor = deckMonitor($,followPage,macros.stop);
 })();
