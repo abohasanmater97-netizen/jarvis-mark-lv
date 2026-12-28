@@ -284,7 +284,6 @@ def phrase(text):
     if words in {
         "forma today",
         "my forma schedule",
-        "show my forma schedule",
         "what's on forma today",
         "what's my forma schedule today",
         "what is my forma schedule today",

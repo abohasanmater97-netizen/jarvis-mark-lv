@@ -1,0 +1,274 @@
+/* The camera remains visible between controls. */
+html:root,
+html:root body {
+  background: transparent !important;
+  --card: #0b2132eb;
+  --line: #2b5268;
+  --dim: #a4bfd2;
+  --green: #69e9ec;
+  --deep: #133549;
+  --pad: 18px;
+  --gap: 14px;
+  color: #f0fbff;
+}
+#root .shell {
+  --rail: 0px;
+  background: transparent;
+}
+#root aside,
+#root .phone-mark,
+#root .credit,
+#root .fold-nav {
+  display: none;
+}
+#root .workspace {
+  margin: 0;
+  padding: 0;
+}
+#root .container-in {
+  padding-inline: 14px;
+  max-width: none;
+}
+#root header {
+  background: #071c2ef5;
+  border-color: #356177;
+  position: sticky;
+  top: 0;
+  z-index: 6;
+}
+#root header > .row {
+  height: 60px;
+}
+#root .card,
+#root details.card {
+  background: #0c2030ed;
+  border-color: #2b5065;
+  border-radius: 16px;
+}
+#root .sync-label {
+  font-weight: 650;
+  color: #86efcf;
+  display: flex;
+  max-width: 360px;
+}
+#root .sync-label span {
+  display: inline;
+}
+#root .sync-label.error {
+  color: #ffba8c;
+}
+#root .btn,
+#root .icon {
+  min-height: 40px;
+}
+#root .icon {
+  min-width: 40px;
+}
+#root .quick .btn {
+  min-height: 52px;
+}
+#root main {
+  padding-block: 16px 48px;
+}
+#root .timeline .event {
+  min-height: 60px;
+}
+#root .hydration {
+  scroll-margin-top: 70px;
+}
+#root .tools {
+  gap: 10px;
+}
+#root .access {
+  min-height: 75vh;
+}
+#root input[type="file"] {
+  display: none;
+}
+html {
+  scrollbar-width: thin;
+  scrollbar-color: #427387 #091728;
+}
+#holo-keys {
+  position: fixed;
+  z-index: 2147483646;
+  inset: auto 8px 6px;
+  background: #081d2afa;
+  border: 1px solid #4799ac;
+  padding: 8px;
+  border-radius: 12px;
+  display: grid;
+  gap: 5px;
+}
+#holo-keys div {
+  display: flex;
+  gap: 5px;
+  justify-content: center;
+}
+#holo-keys button {
+  flex: 1;
+  min-height: 43px;
+  background: #16354a;
+  border: 1px solid #396780;
+  color: #e1faff;
+  font: 600 18px system-ui;
+  border-radius: 7px;
+}
+#holo-keys button:last-child {
+  color: #70ecfa;
+}
+#holo-keys output {
+  display: block;
+  text-align: center;
+  font: 600 18px system-ui;
+  color: white;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#holo-dot {
+  position: fixed;
+  z-index: 2147483647;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px #00213d,
+    0 0 14px #43eaff;
+  border: 3px solid #6bf8ff;
+  background: #31eeff3d;
+}
+#holo-dot.down {
+  border-color: #ffc15a;
+  background: #ffc15a42;
+}
+#water-view {
+  position: fixed;
+  inset: 61px 0 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: 4fr 5fr;
+  align-items: start;
+  gap: 20px;
+  padding: 24px;
+  background: radial-gradient(ellipse at 20% 0, #103049, #071624 75%);
+  overflow: auto;
+}
+#water-view section {
+  background: #0d2132;
+  border: 1px solid #28516a;
+  border-radius: 18px;
+  padding: 24px;
+  display: grid;
+  gap: 16px;
+}
+#water-view h1,
+#water-view h2 {
+  font-size: 22px;
+  font-weight: 600;
+}
+#water-view p {
+  color: #a6c2d2;
+}
+.water-gauge {
+  display: flex;
+  position: relative;
+  isolation: isolate;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 220px;
+  aspect-ratio: 1;
+  align-self: center;
+  justify-self: center;
+  background: conic-gradient(#71f4ea var(--fill), #203f56 0);
+  border-radius: 50%;
+  margin: 0 0 12px;
+}
+.water-gauge:before {
+  content: "";
+  position: absolute;
+  inset: 10px;
+  border-radius: 50%;
+  background: radial-gradient(#154562, #0b2034);
+  z-index: -1;
+}
+.water-gauge strong {
+  font-size: 33px;
+}
+.water-gauge small {
+  font-size: 18px;
+}
+.water-gauge span {
+  color: #a0deee;
+}
+.water-buttons {
+  display: flex;
+  gap: 10px;
+}
+#water-view button,
+#water-view input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 54px;
+  background: #15344b;
+  border: 1px solid #335a71;
+  color: #e9faff;
+  text-align: center;
+  border-radius: 12px;
+  font-size: 17px;
+  padding: 0 12px;
+  font-weight: 550;
+}
+#water-view input {
+  width: 112px;
+  background: #071827;
+}
+#water-view button:hover,
+#water-view button[aria-pressed="true"] {
+  border-color: #65eaff;
+}
+#water-view .save-drink {
+  color: #00232f;
+  background: #65e7ed;
+}
+#water-view .drink-entry {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+#water-view .drink-entry b {
+  margin-inline-start: auto;
+  color: #73ebe7;
+}
+#water-view .drink-entry span {
+  color: #a1cde1;
+}
+#water-view button:disabled {
+  opacity: 0.45;
+}
+body:has(#water-view) {
+  overflow: hidden;
+}
+#root main,
+.shell .workspace {
+  background: #081928;
+}
+#root .card .btn {
+  background-color: #18394c;
+  color: #e4f6ff;
+  border-color: #30566c;
+}
+#root .card .btn.primary {
+  background-color: #65e7ed;
+  color: #061f2c;
+}
+#root .schedule-actions button {
+  min-height: 48px;
+}
+#root .event button {
+  min-width: 36px;
+  min-height: 36px;
+}

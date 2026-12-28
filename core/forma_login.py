@@ -88,7 +88,7 @@ class LinkWindow(QDialog):
         self.button.clicked.connect(self.submit)
         layout.addWidget(self.button)
         self.note = label(
-            "JARVIS reads your synced schedule without editing it. Windows protects the saved session and schedule. Your password is never saved."
+            "Reminders read your plan. Holo Screen saves edits to this account. Windows protects your session and schedule. Your password is never saved."
         )
         self.worker = None
         self.linked = False

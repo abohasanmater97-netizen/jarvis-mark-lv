@@ -6,7 +6,7 @@ from memory.config_manager import _patch_config, load_api_keys
 LANGUAGES = {"auto": "auto", "english": "en", "arabic": "ar", "en": "en", "ar": "ar",
              "عربي": "ar", "العربية": "ar", "انجليزي": "en", "تلقائي": "auto"}
 MODES = {"fast": "base", "accurate": "small"}
-VOCABULARY = "Jarvis, GitHub, ChatGPT, Gemini, WhatsApp, Situation Briefing, 3D, PCB, ESP32, جارفيس، جوجل درايف، المدرسة"
+VOCABULARY = "Jarvis, Forma schedule, Holo Screen, فورما، GitHub, ChatGPT, Gemini, WhatsApp, Situation Briefing, 3D, PCB, ESP32, جارفيس، جوجل درايف، المدرسة"
 
 
 def options(config):

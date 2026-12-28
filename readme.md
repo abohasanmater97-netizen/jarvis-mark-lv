@@ -72,7 +72,7 @@ Say **“Jarvis, open Holo Screen”** or **“افتح شاشة الهولو”
 - **Draw to build** — Choose Whiteboard, draw one closed outline and select **To 3D**. Rotate the solid or choose Workshop to edit a circuit diagram.
 - **Present** — Choose **Menu → Dual display** for a second monitor or extended projector. The presentation view shows models and whiteboard ink. Camera frames, research cards and personal updates stay on the controls display.
 
-If pinches feel unreliable, close Holo Screen, run `/air calibrate` and reopen it. The older Holo Desk still opens with `/holo`. [All nine workspaces and controls](docs/holo-screen.md)
+If pinches feel unreliable, close Holo Screen, run `/air calibrate` and reopen it. The older Holo Desk still opens with `/holo`. [All ten workspaces and controls](docs/holo-screen.md)
 
 ## Air Whiteboard
 
@@ -165,13 +165,15 @@ For a new PC, put a Windows build of [llama.cpp](https://github.com/ggml-org/lla
 
 ## Forma schedule reminders
 
+**“Jarvis, show me my Forma schedule”** opens the linked planner in Holo Screen. Use **Schedule → Edit schedule** to change times or add activities. **Water** lets you log drinks, correct an amount, undo a change and edit your daily goal. Pinch and release to select, or pinch and drag to scroll. [Editing and sync guide](docs/holo-screen.md#forma)
+
 Type **`/forma connect`** on the Windows laptop. Use the same email and password as your synced Forma account in the separate sign-in window. A successful connection shows the next activity. Never send your password in chat.
 
 - JARVIS uses Forma’s timeline, including personal routines, school holidays, revision subjects, timed habits and one-off or repeating edits. Alerts use the laptop clock and skip synced completions and hidden activities.
 - Keep the laptop awake and JARVIS running. The dashboard shows reminders, Windows can display a notification, and an open paired phone dashboard receives an alert. Speech uses the local voice when the laptop is unlocked, unmuted and available.
 - Say **“What’s next on Forma?”** or **“شو عندي اليوم على فورما؟”**. Use **`/forma today`** for the remaining schedule, **`/forma sync`** to refresh immediately, **`/forma pause`** or **`/forma resume`** to control alerts, and **`/forma disconnect`** to remove the local link and cache.
 
-The integration reads schedule fields from the signed-in account without writing to Forma. Windows protects the local session and cached reminders. The schedule refreshes about every 90 seconds and near due times. Offline alerts use the last saved week, so recent edits may be missing. After a short interruption, reminders can catch up for up to ten minutes.
+The reminder service reads the schedule. Edits in the Holo workspace write to the linked Forma account and trigger a reminder refresh. Windows protects the local session and cached reminders. The schedule refreshes about every 90 seconds and near due times. Offline alerts use the last saved week, so recent edits may be missing. After a short interruption, reminders can catch up for up to ten minutes.
 
 For a fresh checkout, install Node.js 24 or newer, run `npm ci` in [dashboard/forma](dashboard/forma), and configure that app’s local `.env.local` with `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. Use a project publishable key with account-level row security. Guest-only plans need to sync to Forma first.
 

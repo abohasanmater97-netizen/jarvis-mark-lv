@@ -1587,6 +1587,12 @@ class JarvisLive:
                      "For Air Mouse calibration use air_calibrate, for practice or testing use air_practice. "
                      "Use device_hub action=air_board for the Air Whiteboard or drawing in the air, air_stop to close it. "
                      "For Holo Screen (distinct from Holo Desk) use device_hub action=holo_screen target=open. "
+                     "Forma is the user's connected personal planner. For 'show me my Forma schedule' "
+                     "(also Froma or فورما), call device_hub action=holo_screen target='forma schedule'. "
+                     "Do not search the web or invent schedule details. "
+                     "Use targets 'forma schedule', 'forma water', 'forma training', 'forma nutrition', "
+                     "'forma progress' or 'forma settings' to open the linked Forma editor in Holo Screen. "
+                     "Opening a section does not log or edit anything. The user makes changes in the panel. "
                      "Inside Holo Screen, use target=explain for 'explain this', engine for a car engine, simulate "
                      "for piston motion, explode to separate parts, xray for transparent layers and close to exit. "
                      "Use show_3d for other models and the globe tool for maps. "
@@ -2105,6 +2111,7 @@ class JarvisLive:
         out_buf, in_buf = [], []
         screen_control_used = False
         briefing_control_used = False
+        forma_used = ""
         pending_brief = None
         voice_brief_revision = None
         history_request = ""
@@ -2114,6 +2121,11 @@ class JarvisLive:
             while True:
                 async for response in self.session.receive():
                     functions = (response.tool_call.function_calls or ()) if response.tool_call else ()
+                    for fc in functions:
+                        if fc.name == "device_hub" and (fc.args or {}).get("action") == "holo_screen":
+                            target = str(fc.args.get("target", "")).strip().casefold()
+                            if target == "forma" or target.startswith("forma "):
+                                forma_used = "forma schedule" if target == "forma" else target
                     turn_actions.update(fc.name for fc in functions)
                     if any(fc.name == "visual_briefing" and (fc.args or {}).get("action") in BRIEFING_CONTROLS
                            for fc in functions):
@@ -2192,6 +2204,7 @@ class JarvisLive:
                             if self._interrupted:
                                 self._interrupted = False
                                 briefing_control_used = False
+                                forma_used = ""
                                 in_buf  = []
                                 out_buf = []
                                 pending_brief = None
@@ -2204,18 +2217,24 @@ class JarvisLive:
                                 continue
 
                             full_in = " ".join(in_buf).strip()
+                            from core.holo_commands import forma_target
+                            requested_panel = forma_target(full_in)
+                            if requested_panel and requested_panel != forma_used:
+                                result = await asyncio.to_thread(self.ui.control_holo_screen, requested_panel)
+                                self.ui.write_log(f"SYS: {result}")
+                            forma_used = ""
                             if full_in:
                                 history_request = full_in
                             elif not history_request and self._typed_history:
                                 history_request = self._typed_history.popleft()
                             if full_in:
-                                control = briefing_control(full_in)
+                                control = None if requested_panel else briefing_control(full_in)
                                 if control and not briefing_control_used:
                                     result = await asyncio.to_thread(self.ui.control_visual_briefing, *control)
                                     self.ui.write_log(f"SYS: {result}")
                                 briefing_control_used = False
                                 pending_brief = ((full_in, voice_brief_revision)
-                                                 if not control and information_request(full_in) else None)
+                                                 if not requested_panel and not control and information_request(full_in) else None)
                                 voice_brief_revision = None
                                 self._typed_visual_turn = None
                                 if is_return_phrase(full_in):

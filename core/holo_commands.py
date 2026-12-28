@@ -12,8 +12,23 @@ MODES = (
     "Whiteboard",
     "Memory",
     "Research",
+    "Forma",
 )
-MODE_LABELS = (*MODES[:-2], "Galaxy", "Research")
+MODE_LABELS = (*MODES[:-3], "Galaxy", "Research", "Forma")
+FORMA_PAGES = {
+    "today": "today",
+    "overview": "today",
+    "schedule": "schedule",
+    "water": "water",
+    "training": "training",
+    "nutrition": "nutrition",
+    "progress": "progress",
+    "settings": "settings",
+    "الجدول": "schedule",
+    "الماء": "water",
+    "التدريب": "training",
+    "التغذية": "nutrition",
+}
 DECKS = {
     "Engineering": (("Engine", "engine"), ("CPU", "cpu"), ("GPU", "gpu"), ("Mainboard", "motherboard")),
     "Education": (
@@ -170,8 +185,54 @@ def research_command(text):
     return "research " + subject.strip()
 
 
+def forma_target(text):
+    """Match whole requests to display Forma. Never rewrite a note or a message body."""
+    words = re.sub(r"[\s،,.!?:؟]+", " ", text.casefold()).strip()
+    words = re.sub(r"^(?:(?:hey|hi|ok|okay) )?(?:jarvis|(?:يا )?جارفيس) ", "", words)
+    words = re.sub(r"^(?:please |can you |could you )+", "", words).removesuffix(" please")
+    words = re.sub(r"^(?:open|start|show) (?:the )?holo ?screen (?:and )?", "", words)
+    words = re.sub(r" (?:on|in) (?:the )?holo ?screen$", "", words)
+    words = re.sub(r" على (?:شاشة )?الهولو$", "", words)
+    brand = r"(?:forma|froma|for ma|form a|فورما)"
+    match = re.fullmatch(
+        rf"(?:show(?: me)?|pull up|bring up|display|open|launch|edit|افتح|اعرض|ورجيني|فرجيني) "
+        rf"(?:(?:my|the) )?{brand}(?: app)?(?: (.+?))?(?: (?:for )?today)?",
+        words,
+    )
+    if match:
+        name = match[1] or "schedule"
+        if name in {"timetable", "daily schedule", "plan", "جدولي", "جدول"}:
+            name = "schedule"
+        if name in FORMA_PAGES:
+            return "forma " + FORMA_PAGES[name]
+    if re.fullmatch(
+        rf"(?:show(?: me)?|open|display) (?:my |the )?(?:schedule|timetable) (?:on|from|in) {brand}", words
+    ):
+        return "forma schedule"
+    if re.fullmatch(rf"(?:افتح|ورجيني|فرجيني|اعرض) (?:جدولي|جدول)(?: على| في)? {brand}", words):
+        return "forma schedule"
+    # Only accept homophones in an explicit request to view the planner.
+    if re.fullmatch(
+        r"(?:open|show(?: me)?|display) (?:my |the )?(?:former|four ma|formah|for my|pharma) (?:schedule|timetable)",
+        words,
+    ):
+        return "forma schedule"
+    return None
+
+
 def phrase(text, active=False):
+    if target := forma_target(text):
+        return target
     text = re.sub(r"^(?:jarvis|(?:يا )?جارفيس)[، ,]+", "", text.strip().casefold().rstrip(".!?؟"))
+    match = re.fullmatch(
+        r"(?:(?:open|show|launch|افتح|اعرض) )?(?:my )?(?:forma|فورما)(?: (.+?))? "
+        r"(?:(?:on|in) (?:the )?holo ?screen|على (?:شاشة )?الهولو)",
+        text,
+    )
+    if match and (not match[1] or match[1] in FORMA_PAGES):
+        return "forma " + FORMA_PAGES.get(match[1], "schedule")
+    if text in {"افتح الهولو وفورما", "افتح شاشة الهولو وافتح فورما", "افتح الهولو وافتح فورما"}:
+        return "forma"
     if text in ("افتح الهولو", "افتح شاشة الهولو", "شغل شاشة الهولو", "شغل الهولو"):
         return "open"
     if text in ("سكر شاشة الهولو", "أغلق شاشة الهولو", "سكر الهولو"):
@@ -195,6 +256,13 @@ def phrase(text, active=False):
         text = re.sub(r"^and ", "", match[3])
         active = True
     if active:
+        if text in {"my water", "water log", "open water", "show my water"}:
+            return "forma water"
+        if text in {"افتح فورما", "فورما"}:
+            return "forma"
+        match = re.fullmatch(r"(?:(?:open|show|افتح) )?(?:my )?(?:forma|فورما) (.+)", text)
+        if match and match[1] in FORMA_PAGES:
+            return "forma " + FORMA_PAGES[match[1]]
         if text in ALIASES:
             return ALIASES[text]
         key = re.sub(r"^(?:open |switch to |show me |show |activate )(?:a |the )?", "", text)

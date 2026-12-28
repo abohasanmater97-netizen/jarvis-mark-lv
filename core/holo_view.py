@@ -23,6 +23,7 @@ from PyQt6.QtWidgets import QWidget
 from core.holo_commands import DECKS, MODE_LABELS, MODES
 
 W, H = 1440, 900
+FORMA = R(200, 85, 1218, 708)
 STAGE = R(300, 143, 840, 574)
 BOARD = R(125, 97, 1190, 669.375)
 ICE = "#75f4fc"
@@ -210,7 +211,9 @@ class HoloView:
         self.targets.append((r, key))
         hover = self.pos is not None and r.contains(self.pos)
         glow = GOLD if accent else ICE
-        plate(p, r, glow if active or hover else "#2a5c71", "#de124759" if active or hover else "#df091d2c", 7)
+        plate(
+            p, r, glow if active or hover else "#2a5c71", "#de124759" if active or hover else "#df091d2c", 7
+        )
         if active:
             p.fillRect(R(r.x() + 7, r.bottom() - 2, r.width() - 14, 2), C(glow))
         text(p, r, name, px, glow if active or accent or hover else WHITE, CENTER)
@@ -274,6 +277,41 @@ class HoloView:
         p.restore()
 
     def render_stage(self, p):
+        if self.mode == "Forma":
+            plate(p, R(20, 85, 166, 708), "#327888", "#ec061c2c")
+            text(p, R(30, 99, 146, 44), "F O R M A", 20, ICE, CENTER)
+            status = (
+                self.forma_view.bridge.status
+                if self.forma_view
+                else "Offline"
+                if self.forma_error
+                else "Loading"
+            )
+            text(
+                p, R(26, 140, 154, 30), status.upper(), 14, ICE if status == "Synced" else GOLD, CENTER, True
+            )
+            for i, (dest, label) in enumerate(
+                (
+                    ("today", "Overview"),
+                    ("schedule", "Schedule"),
+                    ("water", "Water"),
+                    ("training", "Training"),
+                    ("nutrition", "Nutrition"),
+                    ("progress", "Progress"),
+                    ("settings", "Settings"),
+                )
+            ):
+                active = self.forma_view and self.forma_view.bridge.section_name == dest
+                self.button(
+                    p, R(33, 190 + i * 70, 140, 56), label, "forma " + dest, active, dest == "water", 17
+                )
+            self.button(p, R(33, 707, 140, 61), "Refresh", "forma:refresh", px=16)
+            plate(p, FORMA.adjusted(-3, -3, 3, 3), "#327888", "#d4081826")
+            if not self.forma_view:
+                text(p, FORMA, self.forma_error or "Opening your Forma workspace…", 21, WHITE, CENTER)
+                if self.forma_error:
+                    self.button(p, R(685, 505, 250, 56), "Try again", "forma", px=18)
+            return
         if self.mode == "Research":
             self.research.draw(self, p)
             return
@@ -574,6 +612,8 @@ class HoloView:
             if self.until > time.monotonic()
             else "Pinch to grab    /    Two pinches to zoom + twist    /    M for menu    /    Fist to pause"
         )
+        if self.mode == "Forma" and self.until <= time.monotonic():
+            line = "Pinch to select   /   Pinch and drag to scroll   /   Tap a field to type   /   Wait for Synced before closing"
         if self.mode == "Research" and self.until <= time.monotonic():
             line = "Pinch and drag a card to move it    /    Tap to inspect    /    Two pinches on an open photo to zoom"
             if self.research.videos and self.research.show_videos and not self.popup:

@@ -46,6 +46,19 @@ Try `/air calibrate` outside Holo Screen if pinches feel unreliable, then reopen
 | Whiteboard | Change ink, erase, undo or export a PNG. The board is shared with Air Whiteboard during the JARVIS session. Save before quitting. |
 | Galaxy | Browse local projects, notes, indexed documents and jobs. Select a node to inspect it. |
 | Research | Explore a public topic with movable photos, a summary, source links, dated headlines and recent football appearances where available. |
+| Forma | Edit a linked daily plan, record water, log meals and workouts, and review your progress. |
+
+## Forma
+
+Say **“Open Forma on Holo Screen”** or **“افتح فورما على شاشة الهولو”**, or type `/holoscreen forma`. The first launch builds a private local copy of the planner with Node.js and the installed Forma dependencies. If needed, [connect your account](../readme.md#forma-schedule-reminders) first.
+
+- **Schedule** → **Edit schedule** opens the time and activity editor. Choose the repeat setting before saving. The editor defaults to **Every day** for current and future dates. Choose **This date only** for a one-off change.
+- **Water** → choose a quick amount or enter millilitres. Select a drink to edit or remove it. **Undo** reverses the last change to the drink list. **Edit daily goal** updates your account target. For direct access use `/holoscreen forma water`.
+- **Overview**, **Training**, **Nutrition**, **Progress** and **Settings** use Forma’s existing account controls. Use the standalone app for photos, backup files, external links, calendar feeds and sign-in. Keep the panel open until it shows **Synced**.
+
+Point and pinch, then release to select. Drag while pinching to scroll. Pinch a time field, choose **Clear**, enter four digits such as **0815** and choose **Done**. A keyboard and mouse work too. The Forma panel stays off the companion display.
+
+Changes save to the currently linked account. If another device changes the same record, Holo flags a conflict. Review your pending changes, then select **Refresh** to reload the newer version and reapply your edits. Holo keeps an in-memory workspace, so unsynced changes cannot survive a forced shutdown.
 
 ## Research by voice or hand
 

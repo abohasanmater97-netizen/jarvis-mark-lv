@@ -15,9 +15,9 @@ from core import holo_models as models
 from core.air_board import AirBoard, Ink
 from core.globe import GlobeCanvas, geography, place_key
 from core.holo_board import ResearchBoard
-from core.holo_commands import ALIASES, DECKS, MODES
+from core.holo_commands import ALIASES, DECKS, FORMA_PAGES, MODES
 from core.holo_input import pair_change
-from core.holo_view import BOARD, STAGE, H, HoloView, W, background, font
+from core.holo_view import BOARD, FORMA, STAGE, H, HoloView, W, background, font
 from core.scene import SceneCanvas
 from core.scene_data import PRESETS, preset
 from core.viewport import GestureCamera
@@ -117,6 +117,9 @@ class HoloWindow(HoloView, QWidget):
         self.bg = background()
         self.mode = "Engineering"
         self.research = ResearchBoard()
+        self.forma_view = None
+        self.forma_error = ""
+        self.forma_dest = "schedule"
         self.subject = "engine"
         self.phase = 0.97
         self.playing = False
@@ -143,7 +146,9 @@ class HoloWindow(HoloView, QWidget):
         self.model.select("piston")
         self.model.zoom = 1.11
         self.globe_label = "Earth"
-        self.globe_info = "Use Console to find a city or country. Drag to orbit or spread two pinches to zoom."
+        self.globe_info = (
+            "Use Console to find a city or country. Drag to orbit or spread two pinches to zoom."
+        )
         self.page = 0
         self.dirty = True
         self.cache_key = None
@@ -316,11 +321,25 @@ class HoloWindow(HoloView, QWidget):
             self.close()
 
     def tick(self):
+        if self.forma_view:
+            visible = self.mode == "Forma" and not self.popup and not self.isMinimized()
+            if not visible and not self.forma_view.isHidden():
+                self.forma_view.hide()
+            elif visible:
+                if self.forma_view.isHidden():
+                    self.forma_view.check_account()
+                if self.forma_view:
+                    self.forma_view.pointer(self.pos if self.from_hand else None, bool(self.drag))
         now = time.monotonic()
         if any(v.playing for v in self.research.videos.values()):
             from core.desktop_screen import desktop_unlocked
 
-            if self.mode != "Research" or self.isMinimized() or not self.isVisible() or not desktop_unlocked():
+            if (
+                self.mode != "Research"
+                or self.isMinimized()
+                or not self.isVisible()
+                or not desktop_unlocked()
+            ):
                 self.research.pause_videos()
         dt = min(0.12, now - self.last_tick)
         self.last_tick = now
@@ -365,6 +384,23 @@ class HoloWindow(HoloView, QWidget):
         if self.closing or self.revisions.get(key) != rev:
             return
         self.busy.discard(key)
+        if key == "Forma":
+            if isinstance(value, str):
+                self.forma_error = (
+                    "Sign in with /forma connect on the laptop."
+                    if value == "Expired"
+                    else "Forma build unavailable. Check Node.js and the Forma installation."
+                )
+            elif self.mode == "Forma":
+                try:
+                    from core.holo_forma import FormaView
+
+                    self.forma_view = FormaView(self, value)
+                    self.forma_view.next_page = self.forma_dest
+                    self.forma_view.check_account()
+                except Exception as exc:  # noqa: BLE001 - allow other Holo modes without Qt WebEngine
+                    self.forma_error = f"Forma viewer could not open ({type(exc).__name__})."
+            return
         if key.startswith("Research/"):
             self.research.receive(self, key.split("/", 1)[1], value)
             return
@@ -382,6 +418,8 @@ class HoloWindow(HoloView, QWidget):
             self.scan_status = f"{len(value)} MATCHES" if value else "NO CONFIDENT MATCH"
 
     def load(self, scene, subject, mode, reset=True):
+        if self.forma_view:
+            self.forma_view.hide()
         self.research.pause_videos()
         self.cancel()
         self.cache_key = None
@@ -418,7 +456,7 @@ class HoloWindow(HoloView, QWidget):
         self.dirty = True
         return self.globe_label
 
-    def mode_to(self, mode):
+    def mode_to(self, mode, dest="schedule"):
         self.research.pause_videos()
         self.cancel()
         if self.mode == "Research" or mode == "Research":
@@ -432,6 +470,27 @@ class HoloWindow(HoloView, QWidget):
         self.page = 0
         self.tool = "orbit"
         self.dirty = True
+        if self.forma_view and mode != "Forma":
+            self.forma_view.hide()
+        if mode == "Forma":
+            self.forma_dest = dest
+            self.forma_error = ""
+            if self.forma_view:
+                self.forma_view.next_page = dest
+                self.forma_view.check_account()
+                if self.forma_view:
+                    self.forma_view.navigate()
+            else:
+
+                def open_editor():
+                    from core.forma_editor import Editor, build
+
+                    editor = Editor()
+                    build()
+                    return editor
+
+                self.async_job("Forma", open_editor)
+            return "Opening Forma in Holo Screen."
         if mode in DECKS:
             return self.command(DECKS[mode][0][1])
         if mode == "Memory":
@@ -480,6 +539,15 @@ class HoloWindow(HoloView, QWidget):
             self.snapshot = None
         if key in ("", "open"):
             return "Holo Screen ready."
+        if key.startswith("forma ") and key[6:] in FORMA_PAGES:
+            return self.mode_to("Forma", FORMA_PAGES[key[6:]])
+        if key == "forma:refresh":
+            if self.forma_view:
+                self.forma_view.page().runJavaScript(
+                    "document.querySelector('.sync-label, .access button')?.click()"
+                )
+                return "Refreshing Forma."
+            return self.mode_to("Forma")
         if key.startswith("research "):
             return self.research.start(self, value.strip().split(maxsplit=1)[1])
         if key.startswith(("videos ", "play-video ")):
@@ -491,7 +559,8 @@ class HoloWindow(HoloView, QWidget):
             if message is not None:
                 return message
         if key == "close":
-            self.close()
+            if not self.close() and not self.closing:
+                return "Forma has unsaved changes. Check sync before closing."
             return "Closed Holo Screen."
         if key == "dual":
             from core.holo_view import Companion
@@ -689,6 +758,8 @@ class HoloWindow(HoloView, QWidget):
                 return key
         if self.popup:
             return "cancel"
+        if self.mode == "Forma":
+            return "forma:touch" if self.forma_view and FORMA.contains(p) else "block"
         if self.mode == "Whiteboard" and BOARD.contains(p):
             return "board"
         if (
@@ -758,6 +829,12 @@ class HoloWindow(HoloView, QWidget):
         delta = p - d["last"]
         total = p - d["start"]
         d["last"] = p
+        if key == "forma:touch":
+            if total.manhattanLength() > 28:
+                d["moved"] = True
+            if d["moved"] and self.forma_view:
+                self.forma_view.touch(d["start"], -delta.y())
+            return
         if key == "board":
             self.board.point(self.board_point(p), True, False, "hand")
             return
@@ -807,6 +884,10 @@ class HoloWindow(HoloView, QWidget):
             return
         key = d["key"]
         distance = (d["last"] - d["start"]).manhattanLength()
+        if key == "forma:touch":
+            if not d["moved"] and self.forma_view and self.mode == "Forma" and not self.popup:
+                self.forma_view.touch(d["start"])
+            return
         if key.startswith("research-card:"):
             if not d["moved"]:
                 name = key.split(":")[1]
@@ -882,7 +963,7 @@ class HoloWindow(HoloView, QWidget):
             change = ((P(*packet.head) * 110 if packet.head else P()) - self.shift) * 0.16
             self.shift += change
             if (
-                self.mode not in {"Mission", "Computer", "Whiteboard", "Research"}
+                self.mode not in {"Mission", "Computer", "Whiteboard", "Research", "Forma"}
                 and change.manhattanLength() > 0.13
             ):
                 self.canvas.move_view(-change.x() * 0.16, change.y() * 0.14)
@@ -914,7 +995,9 @@ class HoloWindow(HoloView, QWidget):
         can_zoom = (
             photo
             or videos
-            or (not self.popup and self.mode not in ("Computer", "Whiteboard", "Mission", "Research"))
+            or (
+                not self.popup and self.mode not in ("Computer", "Whiteboard", "Mission", "Research", "Forma")
+            )
         )
         if len(hand.pinches) == 2 and can_zoom:
             if videos and not self.pair:
@@ -924,7 +1007,9 @@ class HoloWindow(HoloView, QWidget):
                     target = self.drag["key"]
                 name = target.removeprefix("research-card:").split(":")[0]
                 if name not in self.research.videos:
-                    center = self.project(tuple((a + b) / 2 for a, b in zip(*hand.pinches)), hand.camera_aspect)
+                    center = self.project(
+                        tuple((a + b) / 2 for a, b in zip(*hand.pinches)), hand.camera_aspect
+                    )
                     name = next(
                         (
                             k
@@ -1064,7 +1149,15 @@ class HoloWindow(HoloView, QWidget):
             if key:
                 self.command(key)
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self.forma_view:
+            self.forma_view.reposition()
+
     def closeEvent(self, event):
+        if self.forma_view and not self.forma_view.can_close():
+            event.ignore()
+            return
         self.research.clear_videos()
         self.timer.stop()
         self.closing = True

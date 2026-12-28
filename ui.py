@@ -3669,7 +3669,7 @@ class MainWindow(QMainWindow):
                 window.showMaximized()
                 window.start_when_ready()
             window = self._holo_screen
-            if target == "open":
+            if target == "open" or target.casefold().split(" ", 1)[0] == "forma":
                 window.showMaximized()
                 window.raise_()
                 window.activateWindow()
@@ -6260,6 +6260,8 @@ class JarvisUI:
         self.map_history = MapHistory()
         self.job_stop = threading.Event()
         self.presence_mode = "normal"
+        if not QApplication.instance():
+            QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts)
         self._app = QApplication.instance() or QApplication(sys.argv)
         self._app.setStyle("Fusion")
         self._win = MainWindow(face_path)
