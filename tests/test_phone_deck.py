@@ -31,6 +31,20 @@ class DeckKeys(unittest.TestCase):
             self.assertEqual(sample.sample(True)["page"], "Work")
             foreground.assert_called_once()
 
+    def test_overrides_are_per_phone_and_private(self):
+        sample = deck_status.DeckStatus()
+        with patch.object(deck_status, "foreground_app", return_value="SpOtIfY.EXE") as active:
+            self.assertIsNone(sample.sample(False, {"spotify": 0})["page"])
+            active.assert_not_called()
+            data = sample.sample(True, {"spotify": 0})
+            self.assertEqual(data["page"], 0)
+            self.assertNotIn("spotify", str(data).lower())
+            self.assertEqual(sample.sample(True)["page"], "Media")
+            active.return_value = None
+            self.assertIsNone(sample.sample(True, {"spotify": 0})["page"])
+        for invalid in [None, [], "c:/games/demo.exe", ".exe", "a\nb", "a" * 256]:
+            self.assertFalse(deck_status.app_key(invalid))
+
     def test_media_commands(self):
         for name in ("volume up", "volume down", "volume mute", "play pause"):
             self.assertEqual(
@@ -76,7 +90,7 @@ class PhoneDeck(unittest.TestCase):
         self.enterContext(patch.object(server, "DEVICES_FILE", Path(folder) / "devices.json"))
         self.enterContext(patch.object(server, "_local_ip", return_value="127.0.0.1"))
         pointer = self.enterContext(patch("core.phone_pointer.PhonePointer.move"))
-        foreground = self.enterContext(patch.object(deck_status, "foreground_page", return_value=None))
+        foreground = self.enterContext(patch.object(deck_status, "foreground_app", return_value=None))
         hub = server.DashboardServer()
         sock = self.enterContext(socket.socket())
         sock.bind(("127.0.0.1", 0))
@@ -99,6 +113,9 @@ class PhoneDeck(unittest.TestCase):
         errors = []
         phone.on("pageerror", lambda e: errors.append(str(e)))
         self.assertEqual(phone.request.get(url + "/api/deck/status").status, 401)
+        self.assertEqual(phone.request.post(url + "/api/deck/status?follow=true", data=["code"]).status, 401)
+        self.assertEqual(phone.request.get(url + "/api/deck/active-app").status, 401)
+        foreground.assert_not_called()
         phone.goto(url + "/login")
         phone.fill("#key", hub.new_key())
         phone.wait_for_selector("#deck-link.online")
@@ -178,10 +195,10 @@ class PhoneDeck(unittest.TestCase):
         phone.wait_for_selector("#deck-monitor")
         self.assertIn("%", phone.locator("#metric-ram b").inner_text())
         tap("Done")
-        foreground.return_value = "Media"
+        foreground.return_value = "spotify.exe"
         phone.wait_for_selector('#deck-grid[aria-label="Media"]')
         tap("Follow the active laptop app")
-        foreground.return_value = "Laptop"
+        foreground.return_value = "explorer.exe"
         tap("Home")
         tap("Edit buttons")
         tap("Quick")
@@ -223,5 +240,68 @@ class PhoneDeck(unittest.TestCase):
         tap("Coding")
         finish_step(step("/open visual studio code"), False)
         phone.wait_for_selector("#deck-progress", state="hidden")
+        phone.set_viewport_size({"width": 360, "height": 740})
+        tap("Pages")
+        phone.fill("#page-name", "Studio")
+        phone.select_option("#page-source", "Home")
+        tap("Create page")
+        self.assertEqual(phone.locator(".pad").first.inner_text(), "Coding")
+        tap("Pages")
+        phone.fill("#page-name", "Study")
+        tap("Create page")
+        self.assertEqual(phone.locator('.pad[data-icon="plus"]').count(), 12)
+        phone.locator(".pad").first.tap()
+        phone.select_option("#deck-action", label="Calculator")
+        phone.tap("#deck-form button[type=submit]")
+        tap("Calculator")
+        expect("/open calculator")
+        tap("Pages")
+        tap("App rules")
+        phone.check("#rules-only")
+        foreground.return_value = "Spotify.EXE"
+        tap("Use active app")
+        phone.wait_for_function("document.querySelector('#rule-app').value === 'Spotify.EXE'")
+        phone.select_option("#rule-page", label="Open Study")
+        tap("Save rule")
+        phone.fill("#rule-app", "explorer")
+        tap("Save rule")
+        tap("My pages")
+        phone.locator(".manager-row").filter(has_text="Study").get_by_text("Edit").tap()
+        phone.fill("#page-name", "Focus")
+        tap("Save page")
+        phone.reload()
+        phone.wait_for_selector("#deck-link.online")
+        self.assertEqual(phone.locator("#deck-auto").inner_text(), "Manual")
+        self.assertEqual(phone.locator("#deck-grid").get_attribute("aria-label"), "Home")
+        self.assertEqual(phone.locator(".pad").first.inner_text(), "Coding")
+        tap("Follow the active laptop app")
+        phone.wait_for_selector('#deck-grid[aria-label="Focus"]')
+        self.assertEqual(phone.locator(".pad").first.inner_text(), "Calculator")
+        foreground.return_value = "explorer.exe"
+        for _ in range(3):
+            with phone.expect_response(lambda res: "/api/deck/status?follow=true" in res.url):
+                pass
+        self.assertEqual(phone.locator("#deck-grid").get_attribute("aria-label"), "Focus")
+        tap("Pages")
+        phone.once("dialog", lambda dialog: dialog.accept())
+        tap("Remove Focus")
+        tap("App rules")
+        self.assertTrue(phone.is_checked("#rules-only"))
+        self.assertEqual(phone.locator("#rule-list .manager-row").count(), 1)
+        phone.tap("#rule-list button:last-child")
+        tap("Done")
+        self.assertEqual(phone.locator("#deck-grid").get_attribute("aria-label"), "Home")
+        with phone.expect_response(lambda res: res.url.endswith("/api/deck/status")):
+            pass
+        tap("Pages")
+        tap("App rules")
+        phone.uncheck("#rules-only")
+        tap("Done")
+        phone.wait_for_selector('#deck-grid[aria-label="Laptop"]')
+        self.assertEqual(phone.locator("#deck-pages button").count(), 6)
+        phone.reload()
+        phone.wait_for_selector("#deck-link.online")
+        tap("Studio")
+        self.assertEqual(phone.locator(".pad").first.inner_text(), "Coding")
         self.assertTrue(hub._command_queue.empty())
         self.assertFalse(errors, errors)

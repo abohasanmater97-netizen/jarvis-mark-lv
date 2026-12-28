@@ -161,11 +161,43 @@
       <button id="deck-full" aria-label="Toggle full screen"></button>
     </div>
     <div id="deck-grid"></div>
-    <nav id="deck-pages" aria-label="Deck pages"></nav>
+    <div class="deck-dock">
+      <nav id="deck-pages" aria-label="Deck pages"></nav>
+      <button id="manage-pages">Pages</button>
+    </div>
     <div id="deck-progress" hidden>
       <span role="status"></span><button type="button">Stop macro</button>
     </div>
     <div id="deck-sheet" hidden>
+      <section id="page-manager" role="dialog" aria-modal="true" aria-label="Manage pages" hidden>
+        <div class="sheet-title"><h2>Deck setup</h2><button id="pages-done">Done</button></div>
+        <div class="page-switch">
+          <button id="pages-tab">My pages</button><button id="rules-tab">App rules</button>
+        </div>
+        <div id="my-pages">
+          <form id="page-form">
+            <label>Page name<input id="page-name" placeholder="Gaming, Study, Studio…" maxlength="18" required autocomplete="off"></label>
+            <div id="page-icons" role="group" aria-label="Page icon"></div>
+            <label id="page-template">Start with<select id="page-source"></select></label>
+            <div class="sheet-actions"><button type="button" id="page-cancel" hidden>Cancel</button>
+              <button type="submit" id="page-save">Create page</button></div>
+          </form>
+          <div id="page-list"></div>
+          <p>Tap a page to open it. Swipe across the buttons to switch pages. Changes stay on this device.</p>
+        </div>
+        <div id="app-rules" hidden>
+          <p id="rule-status"></p>
+          <label id="rule-mode"><input type="checkbox" id="rules-only">Only switch for apps I choose</label>
+          <form id="rule-form">
+            <label>Windows app<input id="rule-app" required maxlength="255" placeholder="e.g. Spotify.exe" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+            <button type="button" id="rule-detect">Use active app</button>
+            <label>When this app is active<select id="rule-page"></select></label>
+            <div class="sheet-actions"><button type="submit" id="rule-save">Save rule</button></div>
+          </form>
+          <div id="rule-list"></div>
+          <p>Tap a rule to edit it. Rules take priority over the built-in choices.</p>
+        </div>
+      </section>
       <section id="deck-monitor" role="dialog" aria-modal="true" aria-label="Laptop activity" hidden>
         <div class="sheet-title"><h2>Laptop activity</h2><button id="monitor-done">Done</button></div>
         <div id="deck-metrics"></div>
@@ -814,6 +846,7 @@
     }
   </script>
   <script src="/static/deck-tools.js"></script>
+  <script src="/static/deck-pages.js"></script>
   <script src="/static/deck.js"></script>
 </body>
 </html>

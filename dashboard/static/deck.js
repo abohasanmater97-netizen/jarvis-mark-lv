@@ -4,6 +4,7 @@
   const $ = id => document.getElementById(id);
   const deck = $('deck'), grid = $('deck-grid'), nav = $('deck-pages'), sheet = $('deck-sheet');
   const paths = {
+    plus:'M4 12h16M12 4v16',
     core:'M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20 M8 6.8a6.6 6.6 0 0 1 8 0 M18.6 11a6.6 6.6 0 0 1-4.4 7.2 M9.8 18.2A6.6 6.6 0 0 1 5.4 11 M9 10h6l-3 5z',
     home:'M3 4h7v6H3zM14 4h7v6h-7zM3 14h7v6H3zM14 14h7v6h-7z',
     mic:'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6',
@@ -86,28 +87,37 @@
     return {id: catalog.length - 1};
   }));
   const macros = deckMacros($, catalog);
+  function validRow(row, blank = false) {
+    return Array.isArray(row) && row.length === 12 && row.every(key => key && Number.isInteger(key.id)
+      && (catalog[key.id] || (key.id === -1 && typeof key.text === 'string' && key.text.trim())
+          || (key.id === -2 && macros.valid(key.steps)) || (blank && key.id === -3))
+      && (!key.name || typeof key.name === 'string'));
+  }
   let layout = defaults.map(row => row.slice());
   try {
     const saved = JSON.parse(localStorage.getItem(storage));
-    if (Array.isArray(saved) && saved.length === pages.length && saved.every(row =>
-      Array.isArray(row) && row.length === 12 && row.every(key => key && Number.isInteger(key.id)
-      && (catalog[key.id] || (key.id === -1 && typeof key.text === 'string' && key.text.trim())
-          || (key.id === -2 && macros.valid(key.steps)))
-      && (!key.name || typeof key.name === 'string')))) layout = saved;
+    if (Array.isArray(saved) && saved.length === pages.length && saved.every(row => validRow(row))) layout = saved;
   } catch (_) {}
   let page = 0, editing = false, selected = 0, drag = null, ignoreClick = false;
   let pending = 0, selectedColor, manualUntil = 0;
-  const current = index => layout[page][index];
-  const entry = key => catalog[key.id] || (key.id === -2 ? ['Macro','bolt',3,null] : ['Custom','spark',3,null]);
+  const builtins = pages.map(([name,glyph],i) => ({id:name,name,glyph,keys:layout[i]}));
+  const manager = deckPages($,icon,builtins,validRow,openPage,closeSheet);
+  let tabs = manager.all();
+  const current = index => tabs[page].keys[index];
+  const entry = key => key.id === -3 ? ['Add','plus',0] : catalog[key.id] ||
+    (key.id === -2 ? ['Macro','bolt',3,null] : ['Custom','spark',3,null]);
   function haptic(ms) { if (navigator.vibrate) navigator.vibrate(ms); }
   function persist() {
-    try { localStorage.setItem(storage, JSON.stringify(layout)); }
-    catch (_) { toast('Phone storage unavailable'); }
+    if (page >= pages.length) manager.save();
+    else {
+      try { localStorage.setItem(storage, JSON.stringify(layout)); }
+      catch (_) { toast('Phone storage unavailable'); }
+    }
     render();
   }
   function render() {
     grid.textContent = '';
-    layout[page].forEach((key, index) => {
+    tabs[page].keys.forEach((key, index) => {
       const [name, glyph, color] = entry(key);
       const button = document.createElement('button');
       button.className = 'pad';
@@ -121,21 +131,41 @@
       grid.appendChild(button);
     });
     Array.from(nav.children).forEach((b,i) => b.setAttribute('aria-current',i === page ? 'page' : 'false'));
-    grid.setAttribute('aria-label', pages[page][0]);
+    grid.setAttribute('aria-label', tabs[page].name);
+    revealTab();
+  }
+  function revealTab() {
+    nav.children[page].scrollIntoView({block:'nearest',inline:'nearest'});
   }
   function go(i,automatic = false) {
     if (!automatic) manualUntil = Date.now()+5000;
-    page = (i + pages.length) % pages.length;
+    page = (i + tabs.length) % tabs.length;
     if (!automatic) haptic(9);
     render();
     grid.classList.remove('switching');
     requestAnimationFrame(() => grid.classList.add('switching'));
   }
-  pages.forEach(([name, glyph, items], i) => {
-    const tab = document.createElement('button');
-    tab.innerHTML = icon(glyph) + name;
-    tab.onclick = () => go(i);
-    nav.appendChild(tab);
+  function buildTabs() {
+    nav.textContent = '';
+    tabs.forEach(({name,glyph},i) => {
+      const tab = document.createElement('button');
+      tab.innerHTML = icon(glyph) + '<span></span>';
+      tab.lastChild.textContent = name;
+      tab.onclick = () => go(i);
+      nav.appendChild(tab);
+    });
+  }
+  function openPage(id) {
+    const target = id || tabs[page].id;
+    tabs = manager.all();
+    buildTabs();
+    page = Math.max(0,tabs.findIndex(p => p.id === target));
+    if (id) { closeSheet(); go(page); }
+    else render();
+  }
+  buildTabs();
+  window.addEventListener('resize',revealTab);
+  pages.forEach(([name,,items]) => {
     const group = document.createElement('optgroup');
     group.label = name;
     items.forEach(item => group.appendChild(new Option(item[0],catalog.indexOf(item))));
@@ -157,7 +187,8 @@
   });
   function customize(index) {
     selected = index;
-    const key = current(index);
+    const key = current(index).id === -3 ? {id:0} : current(index);
+    $('deck-reset').textContent = page >= pages.length ? 'Clear' : 'Restore';
     $('deck-label').value = key.name || entry(key)[0];
     $('deck-action').value = key.id;
     $('deck-custom').value = key.text || '';
@@ -186,7 +217,10 @@
   };
   function closeSheet() {
     sheet.hidden = true;
-    if (!$('deck-monitor').hidden) $('deck-stats').focus();
+    if (!$('page-manager').hidden) {
+      if (manager.finish()) { manualUntil = 0; monitor.reset(); monitor.poll(); }
+    }
+    else if (!$('deck-monitor').hidden) $('deck-stats').focus();
     else grid.children[selected].focus();
   }
   $('deck-stats').onclick = () => {
@@ -199,7 +233,7 @@
   $('monitor-done').onclick = closeSheet;
   $('deck-cancel').onclick = closeSheet;
   $('deck-reset').onclick = () => {
-    layout[page][selected] = defaults[page][selected];
+    tabs[page].keys[selected] = defaults[page] ? defaults[page][selected] : {id:-3};
     persist();
     closeSheet();
   };
@@ -215,7 +249,7 @@
       key.text = $('deck-custom').value.trim();
       if (!key.text) { toast('Enter a command'); return; }
     }
-    layout[page][selected] = key;
+    tabs[page].keys[selected] = key;
     persist();
     closeSheet();
   };
@@ -246,6 +280,7 @@
     if (document.activeElement) document.activeElement.blur();
     deck.hidden = false;
     document.body.classList.add('in-deck');
+    revealTab();
   }
   async function run(button) {
     if (button.disabled || macros.busy()) return;
@@ -330,7 +365,7 @@
       ignoreClick = true;
       go(page + (dx < 0 ? 1 : -1));
     } else if (editing && d.over) {
-      const other = Number(d.over.dataset.slot), row = layout[page];
+      const other = Number(d.over.dataset.slot), row = tabs[page].keys;
       [row[d.slot], row[other]] = [row[other], row[d.slot]];
       haptic(16);
       persist();
@@ -340,7 +375,7 @@
   grid.onclick = event => {
     const button = padAt(event.target);
     if (!button || (ignoreClick && event.detail) || !sheet.hidden) return;
-    if (editing) customize(Number(button.dataset.slot));
+    if (editing || current(Number(button.dataset.slot)).id === -3) customize(Number(button.dataset.slot));
     else run(button);
   };
   $('deck-logo').insertAdjacentHTML('afterbegin',icon('core'));
@@ -360,7 +395,7 @@
   function followPage(name) {
     // Consume focus changes during an interaction without a delayed jump after it.
     if (editing || drag || !sheet.hidden || deck.hidden || pending || macros.busy() || Date.now()<manualUntil) return;
-    const index = pages.findIndex(([label]) => label === name);
+    const index = tabs.findIndex(p => p.id === name);
     if (index !== -1 && index !== page) go(index,true);
   }
   new MutationObserver(() => {
@@ -373,5 +408,5 @@
   });
   render();
   showDeck();
-  const monitor = deckMonitor($,followPage,macros.stop);
+  const monitor = deckMonitor($,followPage,macros.stop,manager.settings);
 })();

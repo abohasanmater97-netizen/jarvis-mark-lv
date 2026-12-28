@@ -10,8 +10,9 @@ import psutil
 
 from core.desktop_screen import desktop_unlocked
 
-# Return a deck page only. Never send titles, executable paths or process IDs.
+# Match executable names only. Never send titles, paths or process IDs.
 _PAGES = {
+    "Home": {"jarvis"},
     "Laptop": {"explorer", "taskmgr", "systemsettings", "calculator", "calculatorapp", "control"},
     "Media": {
         "vlc",
@@ -56,12 +57,20 @@ _PAGES = {
 }
 
 
+def app_key(executable):
+    if not isinstance(executable, str) or len(executable) > 255:
+        return ""
+    if not executable.isprintable() or any(c in executable for c in "/\\:"):
+        return ""
+    return executable.strip().casefold().removesuffix(".exe").strip()
+
+
 def page_for(executable):
-    name = executable.casefold().removesuffix(".exe")
+    name = app_key(executable)
     return next((key for key, names in _PAGES.items() if name in names), None)
 
 
-def foreground_page():
+def foreground_app():
     if sys.platform != "win32" or not desktop_unlocked():
         return None
     import pywintypes
@@ -73,11 +82,20 @@ def foreground_page():
         if handle:
             _, pid = win32process.GetWindowThreadProcessId(handle)
             if pid == os.getpid():
-                return "Home"
-            return page_for(psutil.Process(pid).name())
+                return "jarvis"
+            name = psutil.Process(pid).name()
+            return name if app_key(name) else None
     except (OSError, pywintypes.error, psutil.Error):
         pass
     return None
+
+
+def foreground_page(overrides=None):
+    app = foreground_app()
+    name = app_key(app)
+    if overrides and name in overrides:
+        return overrides[name]
+    return page_for(app)
 
 
 class DeckStatus:
@@ -87,7 +105,7 @@ class DeckStatus:
         self._traffic = None
         self._at = 0
 
-    def sample(self, follow=False):
+    def sample(self, follow=False, overrides=None):
         with self._lock:
             now = time.monotonic()
             if self._sample is None or now - self._at >= 1:
@@ -120,4 +138,4 @@ class DeckStatus:
                         delta = getattr(traffic, field) - getattr(self._traffic, field)
                         data[key] = max(0, round(delta / (now - self._at)))
                 self._sample, self._traffic, self._at = data, traffic, now
-            return {**self._sample, "page": foreground_page() if follow else None}
+            return {**self._sample, "page": foreground_page(overrides) if follow else None}

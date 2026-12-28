@@ -34,11 +34,25 @@ To rearrange a page, tap the pencil, drag one button onto another to swap them, 
 
 The deck sends one step at a time through the normal JARVIS command queue. Acknowledgement means the handler returned. An app or website may still be loading, so add a wait before a step that depends on it. **Stop macro** or put the app in the background to stop subsequent steps. A command already sent may still finish. Check the chat bubble for results.
 
+## Custom pages and app rules
+
+<p align="center">
+  <img src="../../docs/images/deck-pages.png" width="40%" alt="Creating a blank Gaming page with a controller icon and a saved Studio page">
+  <img src="../../docs/images/deck-rules.png" width="40%" alt="Setting an app rule for VS Code with OBS already mapped to Studio">
+</p>
+
+1. Tap **Pages** at the bottom right. Give your page a name and icon. Start blank or copy any page, including its saved macros. Tap **Create page**.
+2. Tap **Add** on an empty button or hold a filled button to customize it. **Clear** empties a custom slot. Copies are independent. Swipe across the grid or scroll the page tabs to get around.
+3. For optional switching, focus an app on Windows. Tap **Pages → App rules → Use active app** on the phone, or type its executable name, such as `Code.exe`. Choose a page, tap **Save rule**, then **Done**. Turn on **Auto** by tapping **Manual** if needed.
+4. Select **Only switch for apps I choose** to ignore the built-in rules. Alternatively, assign **Keep current page** to exclude one app. Tap a saved rule to change it or **×** to remove it.
+
+Use **Pages → Edit** beside a custom page to rename it or change its icon. Rules follow the rename. Deleting a page also removes its rules after confirmation. Pages and rules stay in this app or browser on this phone. Clearing app data removes them.
+
 ## Follow the active app
 
-**Auto** checks for a stable foreground app across two samples. For example, VS Code and Word select **Work**, Spotify and VLC select **Media**, File Explorer selects **Laptop**, and Phone Link selects **Devices**. Unrecognized apps and individual browser tabs leave the page alone. Tap **Auto** to switch to **Manual** and keep full control. The phone remembers your choice.
+**Auto** checks for the same page across two samples, usually taking two to four seconds. By default VS Code and Word select **Work**, Spotify and VLC select **Media**, File Explorer selects **Laptop**, and Phone Link selects **Devices**. Rules apply to an executable across all its windows and browser tabs. Tap **Auto** to switch to **Manual** and keep full control. The phone remembers your choice.
 
-The laptop sends only the matching page name. This feature does not capture the screen or send window titles. The deck stays on the current page while editing or running a macro.
+**Use active app** requests the foreground executable name once from the unlocked laptop. In Auto, the phone sends the app names from its rules for matching. The laptop returns a rule index, a built-in page name or no match. The deck does not capture the screen or request window titles. It stays on the current page during editing and macros. In Manual, regular status checks skip app matching.
 
 ## Check laptop activity
 

@@ -165,13 +165,14 @@ For a new PC, put a Windows build of [llama.cpp](https://github.com/ggml-org/lla
 
 ## JARVIS Deck on your phone
 
-Turn your phone into a wireless control panel for Windows. **Home** puts the touchpad, keyboard, voice commands and media controls within reach. Swipe between five pages, each with 12 customizable buttons.
+Turn your phone into a wireless control panel for Windows. **Home** puts the touchpad, keyboard, voice commands and media controls within reach. Swipe between five built-in pages or create your own, each with 12 customizable buttons.
 
 ![JARVIS Deck Home in landscape with voice, touchpad, keyboard, Holo Screen and playback controls](docs/images/deck-home.png)
 
 *Galaxy S8-sized browser previews of the Android layout with sample laptop statistics.*
 
-- **Auto** follows supported Windows apps. Switch to VS Code for **Work** or Spotify for **Media**. Tap **Auto** to stay on a page manually.
+- **Pages** lets you start with a blank grid or copy a page, including its macros. Give it a name and icon, then tap **Add** to set up an empty button.
+- **App rules** can open your own page when you focus an app. For example, copy **Media** to **Studio**, focus OBS on Windows and select **Pages → App rules → Use active app → Open Studio → Save rule**. Choose **Only switch for apps I choose** to skip the built-in rules, or tap **Auto** to go fully manual. [See the setup screens](android/deck/README.md#custom-pages-and-app-rules)
 - **Live stats** open when you tap CPU or RAM. Track processor load, memory, network speed, drive usage, battery and uptime.
 - **Macros** run a sequence from one button. Hold a button, choose **+ Macro** and save the **Coding** preset to open VS Code, GitHub and ChatGPT. [Build your own macro](android/deck/README.md#run-a-macro)
 

@@ -643,11 +643,39 @@ class DashboardServer:
         async def deck_tools():
             return FileResponse(STATIC_DIR / "deck-tools.js", media_type="application/javascript")
 
+        @app.get("/static/deck-pages.js")
+        async def deck_pages():
+            return FileResponse(STATIC_DIR / "deck-pages.js", media_type="application/javascript")
+
+        @app.get("/api/deck/active-app")
+        async def deck_active_app(req: Request):
+            if not _auth(req):
+                return JSONResponse({"error": "Unauthorized"}, status_code=401)
+            from dashboard.deck_status import foreground_app
+            name = await asyncio.to_thread(foreground_app)
+            return JSONResponse({"app": name}, headers={"Cache-Control": "no-store"})
+
         @app.get("/api/deck/status")
+        @app.post("/api/deck/status")
         async def deck_status(req: Request, follow: bool = False):
             if not _auth(req):
                 return JSONResponse({"error": "Unauthorized"}, status_code=401)
-            return await asyncio.to_thread(self._deck_status.sample, follow)
+            overrides = {}
+            if follow and req.method == "POST":
+                from dashboard.deck_status import app_key
+                # Return the matching position, never the user's app list or active executable.
+                try:
+                    apps = await req.json()
+                    if not isinstance(apps, list) or len(apps) > 100:
+                        raise ValueError
+                    for index, app_name in enumerate(apps):
+                        key = app_key(app_name)
+                        if not key or key in overrides:
+                            raise ValueError
+                        overrides[key] = index
+                except (ValueError, RecursionError):
+                    return JSONResponse({"error": "Invalid app list"}, status_code=400)
+            return await asyncio.to_thread(self._deck_status.sample, follow, overrides)
 
         @app.get("/", response_class=HTMLResponse)
         async def index():

@@ -112,7 +112,7 @@ function deckMacros($, catalog) {
     show(visible) { panel.hidden = !visible; if (visible && !list.children.length) load(presets.coding.slice(1)); }};
 }
 
-function deckMonitor($, onPage, onDisconnect) {
+function deckMonitor($, onPage, onDisconnect, settings) {
   const metrics = $('deck-metrics'), status = $('monitor-state'), auto = $('deck-auto');
   const setting = 'jarvis.deck.follow.v1';
   const series = {};
@@ -167,7 +167,9 @@ function deckMonitor($, onPage, onDisconnect) {
     status.textContent = values.cpu == null ? 'Waiting for laptop…' :
       'Uptime '+Math.floor(seconds/3600)+'h '+Math.floor(seconds/60)%60+'m  ·  Refreshes every 2s';
   }
+  let revision = 0;
   function mode() {
+    revision++;
     auto.setAttribute('aria-pressed',String(enabled));
     auto.textContent = enabled ? 'Auto' : 'Manual';
     lastPage = candidate = undefined;
@@ -185,15 +187,25 @@ function deckMonitor($, onPage, onDisconnect) {
     polling = true;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(),5500);
-    const watching = enabled;
+    const {rules,only} = settings();
+    const watching = enabled && (!only || rules.length > 0), started = revision;
+    const options = {signal:controller.signal};
+    if (watching && rules.length) {
+      options.method = 'POST';
+      options.headers = {'Content-Type':'application/json'};
+      options.body = JSON.stringify(rules.map(rule => rule.app));
+    }
     try {
-      const r = await _authFetch('/api/deck/status'+(watching ? '?follow=true' : ''),{signal:controller.signal});
+      const r = await _authFetch('/api/deck/status'+(watching ? '?follow=true' : ''), options);
       if (r.status === 401) { location.replace('/login'); return; }
       if (!r.ok) throw Error('Offline');
       const values = await r.json();
       if (!online || document.hidden) return;
       update(values);
-      if (watching && enabled) follow(values.page);
+      if (watching && enabled && started === revision) {
+        const page = values.page;
+        follow(Number.isInteger(page) ? rules[page].target : (only ? null : page));
+      }
     } catch (_) { update({}); }
     finally { clearTimeout(timer); polling = false; }
   }
@@ -215,5 +227,5 @@ function deckMonitor($, onPage, onDisconnect) {
   mode();
   link();
   setInterval(poll,2000);
-  return {poll};
+  return {poll, reset:mode};
 }
