@@ -38,6 +38,35 @@ def connected():
 
 
 class Timeline(unittest.TestCase):
+    def test_checkin_two_minutes_before_next_slot(self):
+        later = {"id": DAY + "/study1/17:00", "at": DAY + " 17:00", "name": "Maths"}
+        s = dict(connected(), events=[EVENT, later], sent=[EVENT["id"]])
+        when = NOW + timedelta(minutes=28)
+        self.assertIsNone(forma.follow_up(s, when - timedelta(seconds=1)))
+        self.assertEqual(forma.follow_up(s, when), EVENT)
+        self.assertEqual(forma.follow_up(s, when + timedelta(minutes=2)), EVENT)
+        for changes in (
+            {"asked": [EVENT["id"]]},
+            {"paused": True},
+            {"error": True},
+            {"sent": []},
+            {"events": [later], "completed": [dict(EVENT, done=True)]},
+        ):
+            self.assertIsNone(forma.follow_up(dict(s, **changes), when))
+
+    def test_done_report_is_not_a_list_of_past_due_items(self):
+        s = connected()
+        s["completed"] = [
+            dict(EVENT, name="Breakfast", at=DAY + " 07:45", done=True),
+            dict(EVENT, name="Yesterday", at="2027-01-10 11:00", done=True),
+        ]
+        self.assertEqual(
+            forma_agenda.describe(s, NOW, "completed"),
+            "You've completed 1 activity on Forma today. Breakfast.",
+        )
+        s["completed"] = []
+        self.assertIn("Nothing is marked done", forma_agenda.describe(s, NOW, "completed"))
+
     @unittest.skipUnless(shutil.which("node"), "requires Node.js with TypeScript support")
     def test_actual_forma_timeline(self):
         settings = {
@@ -232,6 +261,55 @@ class Reminders(unittest.TestCase):
 
 
 class Announce(unittest.IsolatedAsyncioTestCase):
+    async def test_busy_then_spoken_then_checkin(self):
+        from main import JarvisLive
+
+        ui = SimpleNamespace(muted=False, job_stop=threading.Event(), write_log=Mock(), show_content=Mock())
+        live = SimpleNamespace(
+            ui=ui,
+            _dashboard=None,
+            _phone_active=False,
+            _is_speaking=True,
+            _awake=True,
+            _tail_active=lambda: False,
+            _text_lock=asyncio.Lock(),
+            _local_stt_lock=threading.Lock(),
+            _last_user_speech=0,
+            _local_speech_stop=threading.Event(),
+            set_speaking=Mock(),
+            _speak_local=Mock(return_value=True),
+            session=True,
+        )
+        next_event = {"id": DAY + "/study1/17:00", "at": DAY + " 17:00", "name": "Maths"}
+        upcoming = dict(connected(), events=[EVENT, next_event], sent=[EVENT["id"]])
+        ticks = iter([(1, connected(), [EVENT]), (1, connected(), [EVENT]), (2, upcoming, [])])
+        count = 0
+
+        async def advance(_):
+            nonlocal count
+            count += 1
+            if count == 1:
+                ack.assert_not_called()
+                live._is_speaking = False
+            if count == 3:
+                ui.job_stop.set()
+
+        with (
+            patch.object(forma, "check", side_effect=ticks),
+            patch.object(forma, "acknowledge") as ack,
+            patch("asyncio.sleep", advance),
+            patch("main.datetime") as clock,
+            patch("core.desktop_screen.desktop_unlocked", return_value=True),
+            patch("core.whatsapp_attendant.call_active", return_value=False),
+        ):
+            clock.now.return_value = NOW + timedelta(minutes=28)
+            await JarvisLive._run_forma_reminders(live)
+        ui.show_content.assert_called_once()
+        self.assertEqual(live._speak_local.call_count, 2)
+        self.assertIn("Did you finish Gym?", live._speak_local.call_args.args[0])
+        self.assertEqual(live._forma_question.event_id, EVENT["id"])
+        ack.assert_called_with(2, [EVENT], question=True)
+
     async def test_dashboard_and_voice(self):
         from main import JarvisLive
 
@@ -272,3 +350,4 @@ class Announce(unittest.IsolatedAsyncioTestCase):
             await JarvisLive._run_forma_reminders(live)
             self.assertEqual(live._speak_local.call_count, 1)
             self.assertEqual(ui.show_content.call_count, 2)
+            ack.assert_called_once()

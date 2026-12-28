@@ -16,6 +16,18 @@ STAMP = "2025-03-04T15:30:00+00:00"
 
 
 class Commands(unittest.TestCase):
+    def test_completed_questions(self):
+        for text in (
+            "Jarvis, what i have done on froma scadule today",
+            "what have i done on my forma schudule today?",
+            "What I have done in former schedule my former schedule today.",
+            "Tell me what I've completed today on Forma",
+            "شو خلصت اليوم على فورما؟",
+        ):
+            self.assertEqual(voice.parse(text), voice.Request("agenda", "completed"), text)
+        self.assertIsNone(voice.parse("yes"))
+        self.assertIsNone(voice.parse("Tell Jim what I've done on Forma today"))
+
     def test_completion_phrases(self):
         for text in (
             "Jarvis, I finished studying",
@@ -443,7 +455,39 @@ class AccountTests(unittest.TestCase):
         live.ui.control_holo_screen.assert_called_once_with("forma schedule")
         live._speak_local.assert_not_called()
 
-    def live_turn(self, chunks, reply="", early_panel=False):
+    def test_live_spoken_history_and_checkin(self):
+        with patch(
+            "core.forma_agenda.answer", return_value="You've completed 1 activity on Forma today. Gym."
+        ) as answer:
+            live = self.live_turn(["what i have done on froma", " scadule today"], "Checking Forma.")
+        answer.assert_called_once_with("completed")
+        live._speak_local.assert_called_once_with("You've completed 1 activity on Forma today. Gym.")
+        live.ui.control_holo_screen.assert_not_called()
+        first = {"id": self.day + "/study1/10:00", "at": self.day + " 10:00", "name": "Biology"}
+        later = {"id": self.day + "/study2/11:00", "at": self.day + " 11:00", "name": "Physics"}
+        question = voice.Question.asked({"session": self.session}, first)
+        live = self.live_turn(["Not yet."], pending=question)
+        self.assertIn("unchecked", live._speak_local.call_args.args[0])
+        self.http.request.assert_not_called()
+        with patch.object(forma, "render", return_value=[first, later]):
+            live = self.live_turn(["Jarvis, yes."], pending=question)
+        self.assertIsNone(live._forma_question)
+        self.assertIn("Biology done", live._speak_local.call_args.args[0])
+        self.assertEqual(self.http.request.call_args.kwargs["json"]["completed_blocks"], {"study1": True})
+
+    def test_expired_or_changed_question_cannot_complete_another_activity(self):
+        event = {"id": self.day + "/study1/10:00", "at": self.day + " 10:00", "name": "Biology"}
+        q = voice.Question.asked({"session": self.session}, event)
+        self.assertIsNone(q.reply("yes tell him I finished"))
+        with patch.object(forma, "render", return_value=[dict(event, name="History")]):
+            self.assertIn("changed", voice.execute(q.reply("yes")))
+        other = voice.Question.asked({"session": dict(self.session, uid="other")}, event)
+        self.assertIn("no longer active", voice.execute(other.reply("yes")))
+        with patch("time.monotonic", return_value=q.expires + 1):
+            self.assertIsNone(q.reply("yes"))
+        self.http.request.assert_not_called()
+
+    def live_turn(self, chunks, reply="", early_panel=False, pending=None):
         from main import JarvisLive
 
         live = Mock(
@@ -456,6 +500,7 @@ class AccountTests(unittest.TestCase):
             _phone_active=False,
         )
         live.ui.muted = False
+        live._forma_question = pending
         live._text_lock = asyncio.Lock()
         live._screen_watch.active.return_value = False
         live._stop_screen_requested.return_value = False
@@ -487,6 +532,7 @@ class AccountTests(unittest.TestCase):
         with (
             patch("core.desktop_screen.desktop_unlocked", return_value=True),
             patch("core.whatsapp_attendant.call_active", return_value=False),
+            patch("main.live_memory.finish", return_value=None),
             self.assertRaises(asyncio.CancelledError),
         ):
             asyncio.run(JarvisLive._receive_audio(live))

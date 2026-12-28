@@ -32,7 +32,8 @@ def intent(text):
     if re.match(r"^(?:open|show|display|launch|افتح|اعرض|فرجيني|ورجيني)\b", words):
         return
     branded = bool(re.search(rf"\b{_BRAND}\b", words))
-    words = re.sub(rf"\b(?:(?:on|from|in|according to|على|في|من) )?{_BRAND}\b", "", words)
+    words = re.sub(r"\b(?:scadule|schudule|shedule|schedual|schedul|skedule|scheduel)\b", "schedule", words)
+    words = re.sub(rf"\b(?:(?:on|from|in|according to|على|في|من) (?:my |the )?)?{_BRAND}\b", "", words)
     words = " ".join(words.split())
     # General day queries belong to JARVIS tasks unless Forma was named.
     if not branded and re.fullmatch(
@@ -44,6 +45,18 @@ def intent(text):
         "",
         words,
     )
+    if branded or "schedule" in words:
+        # Speech recognition can repeat the planner name. Keep generic history
+        # queries without any Forma/schedule context on the normal task route.
+        history = re.sub(r"\b(?:(?:on|in|from) )?(?:(?:my|the) )?schedule\b", "", words)
+        history = " ".join(history.split())
+        if re.fullmatch(
+            r"(?:(?:what (?:have i|i have|i've|i|did i) (?:done|completed|finished|do|finish|complete|checked off)|"
+            r"what's (?:done|completed)|(?:list |read |show )?(?:my )?(?:finished|completed) (?:tasks|activities)|"
+            r"شو (?:خلصت|عملت|أنجزت)|ايش خلصت)(?: so far)?(?: today| اليوم)?(?: so far)?)",
+            history,
+        ):
+            return "completed"
     if re.fullmatch(rf"{_NEXT}(?: on my (?:schedule|agenda))?", words) or (
         branded and words in {"next", "شو عندي"}
     ):
@@ -97,6 +110,21 @@ def describe(state, now, mode):
         return "Please reconnect Forma on the laptop using /forma connect."
     stamp = now.strftime("%Y-%m-%d %H:%M")
     prefix = "Using your last synced plan. " if state.get("error") else ""
+    if mode == "completed":
+        if "completed" not in state:
+            return "I couldn't verify your completed activities. Please sync Forma and ask again."
+        finished = sorted(
+            (e for e in state["completed"] if e["at"][:10] == stamp[:10]),
+            key=lambda e: e["at"],
+        )
+        if not finished:
+            return prefix + "Nothing is marked done in Forma today."
+        count = len(finished)
+        names = ". ".join(e["name"].replace(" · ", ", ") for e in finished)
+        return (
+            prefix
+            + f"You've completed {count} {'activity' if count == 1 else 'activities'} on Forma today. {names}."
+        )
     upcoming = [e for e in state["events"] if e["at"] >= stamp]
     if mode == "next":
         return prefix + next_activity(upcoming, now)

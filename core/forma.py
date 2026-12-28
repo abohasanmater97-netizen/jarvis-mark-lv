@@ -201,6 +201,7 @@ def connect(email, password):
         **_snapshot(events),
         "since": now.strftime(_TIME),
         "sent": prior.get("sent", []) if same else [],
+        "asked": prior.get("asked", []) if same else [],
         "paused": False,
     }
     if not write(state, revision):
@@ -218,6 +219,39 @@ def due(state, now):
         for event in state["events"]
         if after <= event["at"] <= until and event["id"] not in state["sent"]
     ]
+
+
+def follow_up(state, now):
+    """Ask once about the previous announced slot shortly before its successor."""
+    if state.get("paused") or not state.get("session") or state.get("error") or state.get("expired"):
+        return None
+    stamp = now.strftime(_TIME)
+    end = (now + timedelta(minutes=2)).strftime(_TIME)
+    start = (now - timedelta(minutes=10)).strftime(_TIME)
+    sent = set(state["sent"])
+    today = [event for event in state["events"] if event["at"][:10] == stamp[:10]]
+    upcoming = next((e for e in today if e["id"] not in sent and start <= e["at"] <= end), None)
+    if not upcoming:
+        return None
+    previous = [
+        e
+        for e in [*today, *state.get("completed", [])]
+        if stamp[:10] <= e["at"] < upcoming["at"] and e["at"] <= stamp
+    ]
+    if not previous:
+        return None
+    last = max(e["at"] for e in previous)
+    return next(
+        (
+            e
+            for e in previous
+            if e["at"] == last
+            and not e.get("done")
+            and e["id"] in sent
+            and e["id"] not in state.get("asked", [])
+        ),
+        None,
+    )
 
 
 def summary(state, now, today=False):
@@ -254,7 +288,10 @@ def sync(revision, state, now):
                 return read()
         events = fetch(session, now)
         state.update(**_snapshot(events), error=False)
-        state["sent"] = [k for k in state["sent"] if k[:10] >= (now.date() - timedelta(days=2)).isoformat()]
+        for field in ("sent", "asked"):
+            state[field] = [
+                k for k in state.get(field, []) if k[:10] >= (now.date() - timedelta(days=2)).isoformat()
+            ]
     except Expired:
         state = {"expired": True}
     except (SetupError, OSError, ValueError, subprocess.SubprocessError):
@@ -273,17 +310,24 @@ def check(now=None, force=False):
             return revision, state, []
         elapsed = time.time() - state.get("attempt", state["synced"])
         # Recheck completions just before delivery, including after laptop sleep.
-        if force or elapsed >= 90 or elapsed < 0 or (elapsed >= 8 and due(state, now)):
+        if (
+            force
+            or elapsed >= 90
+            or elapsed < 0
+            or (elapsed >= 8 and (due(state, now) or follow_up(state, now)))
+        ):
             revision, state = sync(revision, state, now)
         return revision, state, due(state, now)
 
 
-def acknowledge(revision, events):
+def acknowledge(revision, events, *, question=False):
     with _LOCK:
         current, state = read()
         if revision == current and state.get("session"):
-            state["sent"].extend(e["id"] for e in events)
-            write(state, current)
+            ids = state.setdefault("asked" if question else "sent", [])
+            ids.extend(e["id"] for e in events if e["id"] not in ids)
+            return write(state, current) is not None
+        return False
 
 
 def phrase(text):

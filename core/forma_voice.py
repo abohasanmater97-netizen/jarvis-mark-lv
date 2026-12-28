@@ -65,6 +65,43 @@ _TIME_HELP = "Which time? Say the full change with AM or PM, like 'move my worko
 
 
 @dataclass(frozen=True)
+class Question:
+    account: tuple
+    event_id: str
+    name: str
+    expires: float
+
+    @classmethod
+    def asked(cls, state, event):
+        session = state["session"]
+        return cls((session["server"], session["uid"]), event["id"], event["name"], time.monotonic() + 45)
+
+    def reply(self, text):
+        if time.monotonic() >= self.expires:
+            return
+        words = re.sub(r"[\s،,.!?:؟]+", " ", text.casefold().replace("’", "'")).strip()
+        words = re.sub(rf"^{FORMA_WAKE} ", "", words)
+        if re.fullmatch(
+            r"(?:(?:yes|yeah|yep|yup)(?: (?:i did|i have|i finished(?: it)?|i'm done|mark it done))?|"
+            r"i finished it|i'm done|done|نعم|اي|إي|ايوه|خلصت|اي خلصت)",
+            words,
+        ):
+            return Request("confirm", question=self)
+        if words in {
+            "no",
+            "not yet",
+            "no not yet",
+            "still working",
+            "i'm still working",
+            "لا",
+            "لسا",
+            "لسه",
+            "لسا ما خلصت",
+        }:
+            return Request("defer", question=self)
+
+
+@dataclass(frozen=True)
 class Request:
     action: str
     name: str = ""
@@ -72,6 +109,7 @@ class Request:
     tomorrow: bool = False
     ml: int = 0
     another: bool = False
+    question: Question | None = None
 
 
 def _amount(value):
@@ -434,7 +472,14 @@ def _complete(editor, req, rows, day):
     now = datetime.now()
     if day != now.date().isoformat():
         return "The date changed. Please repeat the activity for today."
-    event = _finished_event(req.name, events, now)
+    if req.question:
+        event = next(
+            (e for e in events if e["id"] == req.question.event_id and e["name"] == req.question.name), None
+        )
+        if not event:
+            return "That activity changed in Forma. I left the schedule untouched."
+    else:
+        event = _finished_event(req.name, events, now)
     if isinstance(event, str):
         return event
     title = event["name"]
@@ -474,15 +519,27 @@ def _complete(editor, req, rows, day):
 
 
 def execute(text):
-    req = parse(text)
+    req = text if isinstance(text, Request) else parse(text)
     if not req or req.action == "help":
         return req.name if req else "I missed the Forma request. For today's water, say 'water total'."
     day = (date.today() + timedelta(days=int(req.tomorrow))).isoformat()
     with _LOCK:
         try:
+            if req.action == "defer":
+                return "Okay. I'll leave it unchecked."
             if req.action == "agenda":
                 return forma_agenda.answer(req.name)
             editor = forma_editor.Editor()
+            if req.action == "confirm":
+                question = req.question
+                if (
+                    not question
+                    or editor.account != question.account
+                    or time.monotonic() >= question.expires
+                    or forma.read()[1].get("paused")
+                    or question.event_id.split("/")[0] != day
+                ):
+                    return "That check-in is no longer active. Please name the activity you finished."
             if req.action == "total":
                 rows = editor.exchange({"action": "water_total", "date": day})
                 return _drink(req, day, rows)
@@ -494,7 +551,7 @@ def execute(text):
                 return "I just saved that in Forma. I skipped the repeat."
             hydration = req.action in ("water", "undo")
             rows = editor.exchange({"action": "load", "date": day, "water_only": hydration})
-            if req.action == "complete":
+            if req.action in {"complete", "confirm"}:
                 return _complete(editor, req, rows, day)
             if req.action == "undo":
                 # Undo only our own last confirmed write, never a later phone/Holo edit.

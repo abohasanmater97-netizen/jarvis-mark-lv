@@ -175,6 +175,7 @@ Once Forma is linked, speak directly to JARVIS with the microphone on. You can k
 | “Tell me my Forma schedule.” | Reads the full day aloud, including completed activities. Holo stays closed. |
 | “What should I do next?” | Reads the next unfinished activity and its time, including tomorrow if today has ended. |
 | “What's left today?” or “Read my schedule for tomorrow.” | Reads the remaining activities today or the full plan for tomorrow. |
+| “What have I done on Forma today?” | Counts and reads only activities marked complete today. |
 | “Tell me my Forma schedule and what's next.” | Gives the next activity first, then reads today's plan. |
 | “Jarvis, I finished studying.” or “جارفيس، خلصت الدراسة” | Checks off today's study session in Forma and reads the next unfinished activity and its time. |
 | “I finished studying Physics.” or “I finished my second study session.” | Picks the subject or session you name. |
@@ -190,6 +191,12 @@ Once Forma is linked, speak directly to JARVIS with the microphone on. You can k
 Use AM/PM or an unambiguous 24-hour time. Without a day, edits apply to today on the laptop. Use Holo for repeating changes. If two activities match, repeat the full request with a more specific name. Identical drink reports within 20 seconds count once. Say “I drank another 500 ml of water” for a separate drink. Saves need a connection. If a save can't be confirmed, check Forma before repeating it.
 
 If you have several study sessions, “I finished studying” selects the most recent one that has started. When the time doesn't identify one session, JARVIS asks you to repeat the command with a subject or session number. Repeating a completion leaves the box checked. Completing a session doesn't add study minutes or invent exercise results. To correct a mistake, uncheck that activity in Forma.
+
+### Automatic voice reminders
+
+While JARVIS is running, it announces each activity when it starts. Two minutes before the next activity, it asks whether you finished the previous one if it announced it and it's still unchecked. Answer **“yes”** or **“not yet”** on the laptop within 45 seconds. In wake-word mode, say **“Hey Jarvis”** first. You can also say **“I finished studying”** later.
+
+Only a positive reply checks off the named activity. A different request, silence or a negative reply leaves it unchecked. The next reminder stays on schedule. When audio is busy, a call is active, the laptop is locked or the mic is muted, JARVIS can retry within the ten-minute reminder window. Use `/forma pause` or `/forma resume` to control reminders.
 
 ### Holo Screen and setup
 

@@ -644,6 +644,7 @@ class JarvisLive:
         )
         self._text_assistant = TextAssistant(self._action_registry, self.ui)
         self._text_lock = asyncio.Lock()
+        self._forma_question = None
         self._local_stt = None
         self._last_spoken_reply = ""
         self._local_stt_lock = threading.Lock()
@@ -753,6 +754,8 @@ class JarvisLive:
 
     def _on_mute_change(self, muted, manual):
         """Mute gates audio only. Resume the normal idle timer from unmute."""
+        if muted:
+            self._forma_question = None
         self._last_user_speech = time.monotonic()
         if muted and manual:
             self.wake(reason="microphone muted, keyboard available")
@@ -989,6 +992,13 @@ class JarvisLive:
         self._last_user_speech = time.monotonic()
         question = text
         visual_revision = self.ui.visual_briefs.revision
+        checkin = None
+        if text != "/listen":
+            pending, self._forma_question = getattr(self, "_forma_question", None), None
+            if voice and not remote and isinstance(pending, forma_voice.Question):
+                checkin = pending.reply(text)
+                if checkin:
+                    text = "/forma answer"
         if self._stop_screen_requested(text):
             result = self._screen_watch.stop()
             self.ui.write_log(f"JARVIS: {result}")
@@ -1074,7 +1084,9 @@ class JarvisLive:
             spoken = None
             handled = True
             try:
-                if text == "/listen":
+                if checkin:
+                    result = await asyncio.to_thread(forma_voice.execute, checkin)
+                elif text == "/listen":
                     if remote:
                         result = "Use the microphone button on your phone to record a command."
                     elif self.ui.muted:
@@ -1086,8 +1098,14 @@ class JarvisLive:
                         question = text
                         voice = True
                         self.ui.set_state("THINKING")
-                        result = (await asyncio.to_thread(self._text_assistant.reply, text, spoken=True)
-                                  if text else "I didn't hear any speech.")
+                        pending, self._forma_question = self._forma_question, None
+                        checkin = pending.reply(text) if text and pending else None
+                        if checkin:
+                            text = "/forma answer"
+                            result = await asyncio.to_thread(forma_voice.execute, checkin)
+                        else:
+                            result = (await asyncio.to_thread(self._text_assistant.reply, text, spoken=True)
+                                      if text else "I didn't hear any speech.")
                 elif text.startswith("/say "):
                     spoken = text[len("/say "):].strip()[:1500]
                     result = spoken or "Add the words to speak after /say."
@@ -1104,7 +1122,7 @@ class JarvisLive:
                 forma_request = forma_voice.parse(text.removeprefix("/forma voice ")) if (
                     text.startswith("/forma voice ") or voice
                 ) else None
-                if forma_request and forma_request.action in {"water", "undo", "add", "move", "complete"}:
+                if checkin or (forma_request and forma_request.action in {"water", "undo", "add", "move", "complete"}):
                     self.ui.refresh_forma()
                 if text.startswith("/study "):
                     question = "Explain " + text[len("/study "):].strip()
@@ -1342,7 +1360,7 @@ class JarvisLive:
     def _speak_local(self, text, stop_event=None):
         stop_event = self._local_speech_stop if stop_event is None else stop_event
         if stop_event.is_set():
-            return
+            return False
         self._local_piper_reference = False
 
         def record(block, rate):
@@ -1352,15 +1370,15 @@ class JarvisLive:
         try:
             device = audio_devices.resolve(get_output_device(), "output")
             if speech_profiles.speak_piper(text[:1500], stop_event, device=device, reference=record):
-                return
+                return not stop_event.is_set()
         except Exception:
             if speech_profiles.ARABIC.search(text):
                 self.ui.write_log("SYS: Local Arabic playback needs the Piper Arabic voice. See the README.")
-                return
+                return False
             self.ui.write_log("SYS: The Piper voice could not play. Using the Windows voice.")
         self._local_piper_reference = False
         if sys.platform != "win32" or stop_event.is_set():
-            return
+            return False
         try:
             import pythoncom
             from win32com.client import Dispatch
@@ -1379,10 +1397,12 @@ class JarvisLive:
                     if stop_event.is_set():
                         speaker.Speak("", 3)  # Async | PurgeBeforeSpeak
                         break
+                return not stop_event.is_set()
             finally:
                 pythoncom.CoUninitialize()
         except Exception:
             self.ui.write_log("SYS: Windows speech output was unavailable.")
+            return False
 
     def _tail_active(self) -> bool:
         """True while the speakers may still be finishing our last sentence."""
@@ -1594,7 +1614,8 @@ class JarvisLive:
                      "Use device_hub action=air_board for the Air Whiteboard or drawing in the air, air_stop to close it. "
                      "For Holo Screen (distinct from Holo Desk) use device_hub action=holo_screen target=open. "
                      "Forma is the user's connected personal planner. For 'tell me my Forma schedule', "
-                     "'read my schedule', 'what should I do next' and similar spoken agenda questions, "
+                     "'read my schedule', 'what have I done on Forma today', 'what should I do next' "
+                     "and similar spoken agenda questions, "
                      "say 'Checking Forma' and end the turn. The desktop speaks the verified plan. "
                      "Never call tools, open Holo Screen or invent an activity for a spoken agenda. "
                      "Only for an explicit display request like 'show me my Forma schedule' "
@@ -2128,10 +2149,10 @@ class JarvisLive:
         from core.desktop_screen import desktop_unlocked
         from core.whatsapp_attendant import call_active
 
-        request = forma_voice.parse(text)
+        request = text if isinstance(text, forma_voice.Request) else forma_voice.parse(text)
         result = await asyncio.to_thread(forma_voice.execute, text)
         self.ui.write_log(f"JARVIS: {result}")
-        if request and request.action in {"water", "undo", "add", "move", "complete"}:
+        if request and request.action in {"water", "undo", "add", "move", "complete", "confirm"}:
             self.ui.refresh_forma()
         if self._dashboard:
             asyncio.create_task(self._dashboard.broadcast({"type": "log", "speaker": "jarvis", "text": result}))
@@ -2247,6 +2268,7 @@ class JarvisLive:
                             # flag and skip all further processing for that turn.
                             if self._interrupted:
                                 self._interrupted = False
+                                self._forma_question = None
                                 briefing_control_used = False
                                 forma_used = ""
                                 in_buf  = []
@@ -2271,6 +2293,13 @@ class JarvisLive:
                                 full_in = exact
                             else:
                                 forma_edit = forma_voice.parse(full_in)
+                            checkin = None
+                            if full_in:
+                                pending, self._forma_question = getattr(self, "_forma_question", None), None
+                                if (isinstance(pending, forma_voice.Question) and not self._phone_active
+                                        and not self.ui.muted and self._awake):
+                                    checkin = pending.reply(full_in) or pending.reply(exact)
+                                    forma_edit = checkin or forma_edit
                             requested_panel = None if forma_edit else (forma_target(full_in) or forma_target(exact))
                             # The panel can take longer than the one-field lookup. Start the spoken
                             # answer independently, even when a tool already opened the panel.
@@ -2301,9 +2330,9 @@ class JarvisLive:
                                 self._last_out_logged = ""   # new exchange
                                 self.ui.write_log(f"You: {full_in}")
                                 if forma_edit:
-                                    asyncio.create_task(self._forma_voice_receipt(full_in, self._last_user_speech))
+                                    asyncio.create_task(self._forma_voice_receipt(checkin or full_in, self._last_user_speech))
                                 elif not requested_panel and re.fullmatch(
-                                    r"checking (?:forma|froma|for ma)[.!… ]*", " ".join(out_buf).strip(), re.I
+                                    r"(?:checking|cheking) (?:forma|froma|for ma|former|fra ma)[.!… ]*", " ".join(out_buf).strip(), re.I
                                 ):
                                     # An unmatched transcript must not leave a promise hanging.
                                     # Never infer an account edit from the assistant's output.
@@ -2910,6 +2939,8 @@ class JarvisLive:
         from core.whatsapp_attendant import call_active
 
         last_status = None
+        displayed = set()
+        retry_at = 0
         while not self.ui.job_stop.is_set():
             try:
                 revision, state, events = await asyncio.to_thread(forma.check)
@@ -2917,29 +2948,58 @@ class JarvisLive:
                 if status != last_status and status:
                     self.ui.write_log("SYS: " + status)
                 last_status = status
-                if events and not self.ui.job_stop.is_set():
-                    text = "\n".join(e["at"][11:] + " · " + e["name"] for e in events)
+                session = state.get("session") or {}
+                account = (session.get("server"), session.get("uid"))
+                pending = getattr(self, "_forma_question", None)
+                if isinstance(pending, forma_voice.Question) and (
+                    pending.account != account or state.get("paused") or time.monotonic() >= pending.expires
+                    or self.ui.muted or self._phone_active or call_active() or not desktop_unlocked()
+                    or not any(e["id"] == pending.event_id and e["name"] == pending.name for e in state["events"])
+                ):
+                    self._forma_question = None
+                # A popup can be delivered while audio is busy. Keep voice eligible
+                # within Forma's catch-up window until playback actually succeeds.
+                display_ids = {(account, e["id"]) for e in events}
+                fresh = [e for e in events if (account, e["id"]) not in displayed]
+                displayed = display_ids
+                if fresh and not self.ui.job_stop.is_set():
+                    text = "\n".join(e["at"][11:] + " · " + e["name"] for e in fresh)
                     self.ui.show_content("FORMA REMINDER", text)
                     self.ui.write_log("FORMA: " + text.replace("\n", " / "))
-                    await asyncio.to_thread(forma.acknowledge, revision, events)
                     if self._dashboard:
                         await self._dashboard.broadcast({
                             "type": "job-update", "text": "Forma · " + text,
                             "urgent": True, "at": int(time.time() * 1000),
                         })
+                question = forma.follow_up(state, datetime.now())
+                if ((question or events) and not self.ui.job_stop.is_set() and time.monotonic() >= retry_at
+                        and not getattr(self, "_forma_question", None)):
                     if (desktop_unlocked() and not self.ui.muted and not self._phone_active
                             and not call_active() and not self._is_speaking and not self._tail_active()
                             and not self._text_lock.locked() and not self._local_stt_lock.locked()
                             and time.monotonic() - self._last_user_speech > 2):
                         async with self._text_lock:
+                            line = forma.spoken(events)
+                            if question:
+                                line = f"Did you finish {question['name']}? Say yes or not yet."
+                                if not self._awake:
+                                    line += " Say Hey Jarvis first."
+                                self.ui.write_log("FORMA: " + line)
                             self._local_speech_stop.clear()
                             self.set_speaking(True)
                             try:
-                                await asyncio.to_thread(self._speak_local, forma.spoken(events))
+                                played = await asyncio.to_thread(self._speak_local, line)
                             finally:
                                 self.set_speaking(False)
                                 if not self.session:
                                     self._local_idle_state()
+                            if played is False or self._local_speech_stop.is_set():
+                                retry_at = time.monotonic() + 15
+                            elif question:
+                                self._forma_question = forma_voice.Question.asked(state, question)
+                                await asyncio.to_thread(forma.acknowledge, revision, [question], question=True)
+                            else:
+                                await asyncio.to_thread(forma.acknowledge, revision, events)
             except Exception as exc:
                 if last_status != "failed":
                     self.ui.write_log(f"SYS: Forma reminders will retry ({type(exc).__name__}).")
@@ -3293,6 +3353,19 @@ class JarvisLive:
             await asyncio.sleep(delay)
 
 def main():
+    # A direct main.py launch bypasses the launcher's lock. Only one dashboard
+    # should own the mic, reminder playback and check-in replies for this checkout.
+    dashboard_lock = None
+    if sys.platform == "win32":
+        import win32api
+        import win32event
+        from core.windows_startup import IDENTITY, show_existing_dashboard
+
+        dashboard_lock = win32event.CreateMutex(None, False, f"Local\\MarkLV-Dashboard-{IDENTITY}")
+        if win32api.GetLastError() == 183:
+            dashboard_lock.Close()
+            show_existing_dashboard()
+            return
     ui = JarvisUI("face.png")
 
     def runner():
@@ -3310,6 +3383,8 @@ def main():
         ui.job_stop.set()
         from core import whatsapp_attendant
         whatsapp_attendant.shutdown()
+        if dashboard_lock is not None:
+            dashboard_lock.Close()
 
 if __name__ == "__main__":
     main()
