@@ -163,6 +163,18 @@ Use `/whatsapp-answer` for one incoming voice call or `/whatsapp-away` for repea
 
 For a new PC, put a Windows build of [llama.cpp](https://github.com/ggml-org/llama.cpp/releases) with its DLLs and [Qwen2.5 1.5B Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) in `%LOCALAPPDATA%\MARK LV\llama`. The attendant looks for `llama-server.exe` and `qwen2.5-1.5b-instruct-q4_k_m.gguf`. If these are missing, it uses the existing message-taking prompts.
 
+## Forma schedule reminders
+
+Type **`/forma connect`** on the Windows laptop. Use the same email and password as your synced Forma account in the separate sign-in window. A successful connection shows the next activity. Never send your password in chat.
+
+- JARVIS uses Forma’s timeline, including personal routines, school holidays, revision subjects, timed habits and one-off or repeating edits. Alerts use the laptop clock and skip synced completions and hidden activities.
+- Keep the laptop awake and JARVIS running. The dashboard shows reminders, Windows can display a notification, and an open paired phone dashboard receives an alert. Speech uses the local voice when the laptop is unlocked, unmuted and available.
+- Say **“What’s next on Forma?”** or **“شو عندي اليوم على فورما؟”**. Use **`/forma today`** for the remaining schedule, **`/forma sync`** to refresh immediately, **`/forma pause`** or **`/forma resume`** to control alerts, and **`/forma disconnect`** to remove the local link and cache.
+
+The integration reads schedule fields from the signed-in account without writing to Forma. Windows protects the local session and cached reminders. The schedule refreshes about every 90 seconds and near due times. Offline alerts use the last saved week, so recent edits may be missing. After a short interruption, reminders can catch up for up to ten minutes.
+
+For a fresh checkout, install Node.js 24 or newer, run `npm ci` in [dashboard/forma](dashboard/forma), and configure that app’s local `.env.local` with `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. Use a project publishable key with account-level row security. Guest-only plans need to sync to Forma first.
+
 ## JARVIS Deck on your phone
 
 Turn your phone into a wireless control panel for Windows. **Home** puts the touchpad, keyboard, voice commands and media controls within reach. Swipe between five built-in pages or create your own, each with 12 customizable buttons.

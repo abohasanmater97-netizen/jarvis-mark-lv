@@ -185,6 +185,10 @@ def _model_phrase(request):
 def direct_phrase(text):
     if text.startswith("/"):
         return None
+    if "forma" in text.lower() or "فورما" in text:
+        from core.forma import phrase as forma_phrase
+        if request := forma_phrase(text):
+            return request
     if input_request(text):
         return "/input " + text.strip()
     from core.holo_commands import phrase
@@ -521,6 +525,9 @@ class TextAssistant:
             return None
         command, _, value = text.partition(" ")
         value = value.strip()
+        if command == "/forma":
+            from core.forma import command as forma_command
+            return forma_command(value)
         if command == "/hearing":
             return speech_input.configure(value)
         if command == "/widget":
@@ -582,7 +589,7 @@ class TextAssistant:
                     "/scene <JSON>, /holo, /holoscreen [open|research <topic>|videos <topic>|play-video <topic>|earth|workshop|whiteboard|explain|close], /strings, /desk, /freeze, "
                     "/inventory [scan|save|list], /cad <JSON>, /schematic <esp32|PDF>, /clap [enable|disable], "
                     "/draft callback, /map <JSON>, /routine [name|JSON], /jobs, /job <id|JSON>, /projects, "
-                    "/profile, /schedule-ai <JSON>, /move-window <JSON>, "
+                    "/profile, /forma [connect|today|next|sync|pause|resume|disconnect], /schedule-ai <JSON>, /move-window <JSON>, "
                     "/devices, /hud [display|camera|close], /air [board|mouse|all|display number|practice|calibrate|touchpad|stop], /galaxy, /predict, "
                     "/pair-phone, /phone-link, /playstation, /mail-cleanup [daily HH:MM|off], /inspect-app <name>, "
                     "/android [list|pair|name|status|mirror|apps|look|open|key|tap|swipe|type], "
@@ -811,7 +818,7 @@ class TextAssistant:
                 return self.command("/holoscreen " + holo)
         command = direct_phrase(text) or text
         result = self._reply(command, spoken=spoken)
-        if (command.partition(" ")[0] not in {"/reset", "/profile", "/recall", "/job", "/jobs", "/send",
+        if (command.partition(" ")[0] not in {"/reset", "/profile", "/recall", "/job", "/jobs", "/send", "/forma",
                                              "/schedule-ai", "/input", "/learning-profile", "/upgrade", "/widget", "/hearing"} and result
                 and not personal_memory.sensitive(text) and not personal_memory.sensitive(result)):
             try:

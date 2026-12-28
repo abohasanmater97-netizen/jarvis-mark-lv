@@ -917,7 +917,7 @@ class JarvisLive:
             command = direct_phrase(text) or text.strip()
             # Explicitly submitted job controls remain available in wake-word sleep.
             # Keep the resolved due time so the delay is measured from submission.
-            if command.split(" ", 1)[0] in {"/schedule-ai", "/job", "/jobs", "/profile", "/recall"}:
+            if command.split(" ", 1)[0] in {"/schedule-ai", "/job", "/jobs", "/profile", "/recall", "/forma"}:
                 text = command
             elif (command != "/wake" and not self._stop_screen_requested(text)
                     and not (self._local_mode and command == "/listen")):
@@ -999,6 +999,10 @@ class JarvisLive:
             if holo := phrase(text, active=True):
                 text = "/holoscreen " + holo
         text = direct_phrase(text) or text
+        if remote and text.partition(" ")[0] == "/forma" and text.partition(" ")[2].strip().lower() in {"connect", "disconnect"}:
+            if self._dashboard:
+                await self._dashboard.broadcast({"type": "sys", "text": "Manage your Forma sign-in on the laptop."})
+            return False
         if text == "/repeat-voice":
             if remote or self.ui.muted or not self._local_mode:
                 self.ui.write_log("SYS: Replay is available on the unmuted laptop in local mode.")
@@ -2801,6 +2805,48 @@ class JarvisLive:
                 self.ui.write_log(f"SYS: Job worker will retry ({type(exc).__name__}).")
                 await asyncio.sleep(5)
 
+    async def _run_forma_reminders(self):
+        from core import forma
+        from core.desktop_screen import desktop_unlocked
+        from core.whatsapp_attendant import call_active
+
+        last_status = None
+        while not self.ui.job_stop.is_set():
+            try:
+                revision, state, events = await asyncio.to_thread(forma.check)
+                status = forma.status(state)
+                if status != last_status and status:
+                    self.ui.write_log("SYS: " + status)
+                last_status = status
+                if events and not self.ui.job_stop.is_set():
+                    text = "\n".join(e["at"][11:] + " · " + e["name"] for e in events)
+                    self.ui.show_content("FORMA REMINDER", text)
+                    self.ui.write_log("FORMA: " + text.replace("\n", " / "))
+                    await asyncio.to_thread(forma.acknowledge, revision, events)
+                    if self._dashboard:
+                        await self._dashboard.broadcast({
+                            "type": "job-update", "text": "Forma · " + text,
+                            "urgent": True, "at": int(time.time() * 1000),
+                        })
+                    if (desktop_unlocked() and not self.ui.muted and not self._phone_active
+                            and not call_active() and not self._is_speaking and not self._tail_active()
+                            and not self._text_lock.locked() and not self._local_stt_lock.locked()
+                            and time.monotonic() - self._last_user_speech > 2):
+                        async with self._text_lock:
+                            self._local_speech_stop.clear()
+                            self.set_speaking(True)
+                            try:
+                                await asyncio.to_thread(self._speak_local, forma.spoken(events))
+                            finally:
+                                self.set_speaking(False)
+                                if not self.session:
+                                    self._local_idle_state()
+            except Exception as exc:
+                if last_status != "failed":
+                    self.ui.write_log(f"SYS: Forma reminders will retry ({type(exc).__name__}).")
+                last_status = "failed"
+            await asyncio.sleep(5)
+
     async def _run_job_notifications(self):
         from actions.live_traffic import tick as traffic_tick
 
@@ -2910,6 +2956,7 @@ class JarvisLive:
         for kind in ("project", "reminder", "meeting", "prompt", "workflow"):
             asyncio.create_task(self._run_job_worker(kind))
         asyncio.create_task(self._run_job_notifications())
+        asyncio.create_task(self._run_forma_reminders())
 
         if "--setup-windows" in sys.argv:
             asyncio.create_task(self._open_windows_setup())

@@ -5130,6 +5130,23 @@ class MainWindow(QMainWindow):
 
     def _show_content(self, title: str, text: str):
         """Slot — runs on Qt main thread. Updates and shows the content panel."""
+        if title == "FORMA REMINDER":
+            from PyQt6.QtGui import QIcon
+            from PyQt6.QtWidgets import QSystemTrayIcon, QStyle
+            from core.desktop_screen import desktop_unlocked
+
+            if QSystemTrayIcon.isSystemTrayAvailable():
+                if not hasattr(self, "_forma_tray"):
+                    icon = QIcon(str(Path(__file__).parent / "config" / "jarvis.ico"))
+                    if icon.isNull():
+                        icon = self.style().standardIcon(QStyle.StandardPixmap.SP_MessageBoxInformation)
+                    self._forma_tray = QSystemTrayIcon(icon, self)
+                    self._forma_tray.setToolTip("JARVIS · Forma")
+                    self._forma_tray.messageClicked.connect(self.showNormal)
+                self._forma_tray.show()
+                body = text if desktop_unlocked() else "An activity is due. Unlock to see your schedule."
+                self._forma_tray.showMessage("JARVIS · Forma", body, QSystemTrayIcon.MessageIcon.Information, 12000)
+                QTimer.singleShot(20000, self._forma_tray.hide)
         if self._holo_screen and title.upper() == "STUDY SESSION":
             import textwrap
             lines = textwrap.wrap(text, 58)
