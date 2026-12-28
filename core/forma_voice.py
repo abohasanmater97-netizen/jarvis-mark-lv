@@ -518,6 +518,17 @@ def _complete(editor, req, rows, day):
     return receipt + " Nothing else is scheduled today."
 
 
+def recovered_lookup(text):
+    """A second recognizer can answer a question, never authorize an edit."""
+    if not text or len(text) > 260:
+        return
+    if agenda := forma_agenda.intent(text, forma_context=True):
+        return Request("agenda", agenda)
+    request = parse(text)
+    if request and request.action == "total":
+        return request
+
+
 def execute(text):
     req = text if isinstance(text, Request) else parse(text)
     if not req or req.action == "help":

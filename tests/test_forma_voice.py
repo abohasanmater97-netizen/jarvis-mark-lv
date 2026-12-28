@@ -542,8 +542,51 @@ class AccountTests(unittest.TestCase):
             self.assertIsNone(q.reply("yes"))
         self.http.request.assert_not_called()
 
-    def live_turn(self, chunks, reply="", early_panel=False, pending=None):
+    def test_local_whisper_second_pass_is_read_only(self):
+        self.assertEqual(voice.recovered_lookup("How much water did I drink today?"), voice.Request("total"))
+        self.assertIsNone(voice.recovered_lookup("I finished studying"))
+        self.assertIsNone(voice.recovered_lookup("Add gym at 5 pm on Forma"))
+        with patch("core.forma_agenda.answer", return_value="Two activities done.") as answer:
+            live = self.live_turn(["Check fra ma"], "Checking Forma.", retry="What have I done today?")
+            answer.assert_called_once_with("completed")
+            live._speak_local.assert_called_once_with("Two activities done.")
+            live._transcribe_local.assert_called_once()
+            self.assertTrue(live._transcribe_local.call_args.kwargs["cached_only"])
+            live.ui.control_holo_screen.assert_not_called()
+        for retry in ("Mark studying done", "I drank 500 ml", "Undo my last drink", RuntimeError()):
+            live = self.live_turn(["Check fra ma"], "Checking Forma.", retry=retry)
+            self.assertIn("missed", live._speak_local.call_args.args[0])
+            live.ui.refresh_forma.assert_not_called()
+        with patch("core.forma_agenda.answer", return_value="Two activities done."):
+            live = self.live_turn(["What have I done on Forma?"], "Checking Forma.", retry="Water total")
+        live._transcribe_local.assert_not_called()
+        live = self.live_turn(["Tell me a joke"], "Sure", retry="Water total")
+        live._transcribe_local.assert_not_called()
+        self.http.request.assert_not_called()
+
+    def test_new_speech_cancels_slow_retry(self):
         from main import JarvisLive
+
+        live = Mock(_last_user_speech=1, _awake=True, _phone_active=False, _interrupted=False)
+        live.ui.muted = False
+
+        def interrupted(*args, **kwargs):
+            live._last_user_speech = 2
+            return "What have I done today?"
+
+        live._transcribe_local.side_effect = interrupted
+        with (
+            patch("core.whatsapp_attendant.call_active", return_value=False),
+            patch.object(voice, "execute") as run,
+        ):
+            asyncio.run(JarvisLive._forma_voice_receipt(live, "", 1, b"\x00\x18" * 16000))
+            live._transcribe_local.assert_called_once()
+            run.assert_not_called()
+            live._speak_local.assert_not_called()
+
+    def live_turn(self, chunks, reply="", early_panel=False, pending=None, retry=None):
+        from main import JarvisLive
+        from core.speech_input import TurnAudio
 
         live = Mock(
             _dashboard=None,
@@ -555,6 +598,13 @@ class AccountTests(unittest.TestCase):
             _phone_active=False,
         )
         live.ui.muted = False
+        live._mic_turn = TurnAudio()
+        if retry is not None:
+            live._mic_turn.append(b"\x00\x18" * 16000)
+            if isinstance(retry, Exception):
+                live._transcribe_local.side_effect = retry
+            else:
+                live._transcribe_local.return_value = retry
         live._forma_question = pending
         live._text_lock = asyncio.Lock()
         live._screen_watch.active.return_value = False

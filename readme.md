@@ -151,6 +151,8 @@ Say “Hey Jarvis” to wake the local assistant, then “Preview your voice”.
 | “Listen in Arabic”, “Listen in English” or “Use automatic listening” | Set recognition language independently from the voice. |
 | `/hearing add KiCad` · `/hearing remove KiCad` | Manage up to 16 local vocabulary hints. Hints influence recognition without automatically replacing message text. |
 
+**Forma voice questions.** Ask “Jarvis, what have I done today on my Forma schedule?” to hear the activities marked complete. If Gemini Live says “Checking Forma” and JARVIS cannot match the transcript, it retries the last ten seconds of laptop speech with a cached Whisper model. The retry uses memory only and can read your schedule or water total. Changes to your account require a recognized command on the first pass.
+
 For a new Windows installation, use `requirements-personal.txt`. Store model files under `%LOCALAPPDATA%\MARK LV\voices`. Select `/voice jarvis` before `/whatsapp-answer` or `/whatsapp-away` to use the same studio voice for WhatsApp greetings and follow-ups. Gemini Live chat keeps its separate voice.
 
 * **Studio** – Put [Piper VCTK medium](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_GB/vctk/medium) and its matching `.onnx.json` file in the voices folder. In the project environment, install `onnx` and run `python -m core.cinematic_voice` once. This builds the custom speaker locally. The source is the [CSTR VCTK Corpus 0.92](https://doi.org/10.7488/ds/2645) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The builder blends four speaker embeddings. The original model stays intact.

@@ -11,7 +11,7 @@ import numpy as np
 class WhisperSTT:
     """Offline transcription using faster-whisper."""
 
-    def __init__(self, model_name: str = "base", language: str | None = None):
+    def __init__(self, model_name: str = "base", language: str | None = None, *, cached_only=False):
         import os
         from faster_whisper import WhisperModel
         print(f"[STT] Loading Whisper '{model_name}'…")
@@ -25,6 +25,8 @@ class WhisperSTT:
         try:
             self._model = WhisperModel(model_name, device=device, compute_type=compute, local_files_only=True)
         except Exception as _first_err:
+            if cached_only:
+                raise
             # Offline flag set but model not cached yet → clear flags and download once.
             # Keywords cover multiple huggingface_hub error message variants across versions.
             _e = str(_first_err).lower()

@@ -1,5 +1,7 @@
 """Laptop speech preferences and small, explicit recognition hints."""
 import re
+import time
+from collections import deque
 
 from memory.config_manager import _patch_config, load_api_keys
 
@@ -7,6 +9,27 @@ LANGUAGES = {"auto": "auto", "english": "en", "arabic": "ar", "en": "en", "ar": 
              "عربي": "ar", "العربية": "ar", "انجليزي": "en", "تلقائي": "auto"}
 MODES = {"fast": "base", "accurate": "small"}
 VOCABULARY = "Jarvis, Forma schedule, Holo Screen, فورما، GitHub, ChatGPT, Gemini, WhatsApp, Situation Briefing, 3D, PCB, ESP32, جارفيس، جوجل درايف، المدرسة"
+
+
+class TurnAudio:
+    """Short-lived laptop PCM for a single second pass, never written to disk."""
+
+    def __init__(self):
+        # Each input block contains 1024 mono 16 kHz samples.
+        self.blocks = deque(maxlen=156)
+
+    def append(self, pcm):
+        now = time.monotonic()
+        if self.blocks and now - self.blocks[-1][0] > 1:
+            self.blocks.clear()
+        self.blocks.append((now, pcm))
+
+    def take(self):
+        blocks, self.blocks = self.blocks, deque(maxlen=self.blocks.maxlen)
+        now = time.monotonic()
+        if not blocks or now - blocks[-1][0] > 5:
+            return b""
+        return b"".join(data for stamp, data in blocks if now - stamp < 15)
 
 
 def options(config):

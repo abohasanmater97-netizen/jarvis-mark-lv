@@ -85,6 +85,7 @@ from core.action_loader        import discover_actions
 from core.text_assistant       import TextAssistant, direct_phrase, is_return_phrase
 from core.visual_brief          import information_request, substantive_answer
 from core import forma_agenda, forma_voice
+from core.speech_input import TurnAudio
 from core.screen_watch          import ScreenWatch
 from core                       import live_memory, personal_memory, project_jobs
 from core                     import speech_profiles
@@ -646,6 +647,7 @@ class JarvisLive:
         self._text_lock = asyncio.Lock()
         self._forma_question = None
         self._local_stt = None
+        self._mic_turn = TurnAudio()
         self._last_spoken_reply = ""
         self._local_stt_lock = threading.Lock()
         self._local_mode = "--local" in sys.argv
@@ -756,6 +758,7 @@ class JarvisLive:
         """Mute gates audio only. Resume the normal idle timer from unmute."""
         if muted:
             self._forma_question = None
+            self._mic_turn = TurnAudio()
         self._last_user_speech = time.monotonic()
         if muted and manual:
             self.wake(reason="microphone muted, keyboard available")
@@ -769,6 +772,7 @@ class JarvisLive:
         if not self._awake:
             return
         self._awake = False
+        self._mic_turn = TurnAudio()
         self.set_speaking(False)
         self.ui.set_state("SLEEPING")
         self.ui.write_log(f"SYS: Sleeping — {reason}. Use your wake trigger or enter /wake.")
@@ -1156,7 +1160,7 @@ class JarvisLive:
                     self.ui.set_state("MUTED" if self._awake else "SLEEPING")
             return handled
 
-    def _transcribe_local(self, samples, *, segmented=False):
+    def _transcribe_local(self, samples, *, segmented=False, cached_only=False):
         from core import speech_input
         from memory.config_manager import load_api_keys
 
@@ -1165,7 +1169,8 @@ class JarvisLive:
             if self._local_stt is None or getattr(self, "_stt_options", None) != (model, language):
                 from core.stt import WhisperSTT
 
-                self._local_stt = WhisperSTT(model, language)
+                self._local_stt = (WhisperSTT(model, language, cached_only=True)
+                                   if cached_only else WhisperSTT(model, language))
                 self._stt_options = model, language
             text = self._local_stt.transcribe(samples, hints=hints, vad_filter=not segmented)
             return speech_input.clean_transcript(text)
@@ -1944,10 +1949,15 @@ class JarvisLive:
         )
 
     async def _send_realtime(self):
+        self._mic_turn = TurnAudio()
         while True:
             msg = await self.out_queue.get()
             if self.ui.muted:
                 continue
+            if msg.get("laptop") and self._awake and not self._phone_active:
+                self._mic_turn.append(msg["data"])
+            else:
+                self._mic_turn = TurnAudio()
             # Gemini 3.x Live rejects the old realtime_input.media_chunks field
             # (what `media=...` maps to) and closes the socket with a 1007. Send
             # mic / phone PCM through the new `audio` field instead. Queue items
@@ -2040,7 +2050,7 @@ class JarvisLive:
                 data = indata.tobytes()
                 loop.call_soon_threadsafe(
                     self.out_queue.put_nowait,
-                    {"data": data, "mime_type": "audio/pcm"}
+                    {"data": data, "mime_type": "audio/pcm", "laptop": True}
                 )
                 # Feed the live mic level to the HUD so the waveform reacts to
                 # the user's actual voice while listening. Purely cosmetic — any
@@ -2056,7 +2066,7 @@ class JarvisLive:
             self.interrupt()
             self._tail_until = 0.0
             for block in blocks:
-                self.out_queue.put_nowait({"data": block, "mime_type": "audio/pcm"})
+                self.out_queue.put_nowait({"data": block, "mime_type": "audio/pcm", "laptop": True})
 
         try:
             def _open_mic(dev):
@@ -2144,13 +2154,34 @@ class JarvisLive:
             self._vision_busy = False
         return True
 
-    async def _forma_voice_receipt(self, text, heard_at):
+    async def _forma_voice_receipt(self, text, heard_at, retry_pcm=b""):
         """Keep receiving live audio during sync. Never speak over a caller or a newer turn."""
         from core.desktop_screen import desktop_unlocked
         from core.whatsapp_attendant import call_active
 
         request = text if isinstance(text, forma_voice.Request) else forma_voice.parse(text)
-        result = await asyncio.to_thread(forma_voice.execute, text)
+        if not request and retry_pcm:
+            def current():
+                return (self._last_user_speech == heard_at and self._awake and not self.ui.muted
+                        and not self._phone_active and not self._interrupted and not call_active())
+
+            if not current():
+                return
+            try:
+                samples = np.frombuffer(retry_pcm, dtype="<i2").astype(np.float32) / 32768
+                # Loading the cached model on a laptop CPU can take several
+                # seconds on first use. Keep receiving speech during the retry.
+                heard = await asyncio.wait_for(
+                    asyncio.to_thread(self._transcribe_local, samples, cached_only=True), timeout=18
+                )
+                request = forma_voice.recovered_lookup(heard)
+            except Exception as exc:
+                print(f"[STT] Local second pass unavailable ({type(exc).__name__})")
+            if not current():
+                return
+            if request:
+                self.ui.write_log("SYS: Whisper recognized a Forma question locally.")
+        result = await asyncio.to_thread(forma_voice.execute, request or "")
         self.ui.write_log(f"JARVIS: {result}")
         if request and request.action in {"water", "undo", "add", "move", "complete", "confirm"}:
             self.ui.refresh_forma()
@@ -2268,6 +2299,7 @@ class JarvisLive:
                             # flag and skip all further processing for that turn.
                             if self._interrupted:
                                 self._interrupted = False
+                                self._mic_turn = TurnAudio()
                                 self._forma_question = None
                                 briefing_control_used = False
                                 forma_used = ""
@@ -2344,7 +2376,9 @@ class JarvisLive:
                                 elif not requested_panel and checking_forma:
                                     # An unmatched transcript must not leave a promise hanging.
                                     # Never infer an account edit from the assistant's output.
-                                    asyncio.create_task(self._forma_voice_receipt("", self._last_user_speech))
+                                    asyncio.create_task(self._forma_voice_receipt(
+                                        "", self._last_user_speech, self._mic_turn.take()
+                                    ))
                                 elif not read_water and not personal_memory.sensitive(full_in):
                                     self._session_log.append(f"User: {full_in}")
                                 if self._dashboard:
@@ -2353,6 +2387,7 @@ class JarvisLive:
                                         "text": full_in,
                                         "ts": datetime.now().isoformat(),
                                     }))
+                            self._mic_turn = TurnAudio()
                             in_buf = []
 
                             full_out = " ".join(out_buf).strip()
@@ -2868,6 +2903,7 @@ class JarvisLive:
                     recording.clear()
                 continue
             self._phone_active = True
+            self._mic_turn = TurnAudio()
             with self._speaking_lock:
                 speaking = self._is_speaking
             if self.ui.muted:

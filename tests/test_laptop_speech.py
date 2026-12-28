@@ -13,6 +13,21 @@ from core.text_assistant import direct_phrase
 
 
 class LaptopSpeech(unittest.TestCase):
+    def test_only_recent_mic_audio_can_be_retried_once(self):
+        turn = speech_input.TurnAudio()
+        with patch("core.speech_input.time.monotonic", return_value=10) as clock:
+            turn.append(b"old")
+            clock.return_value = 12
+            turn.append(b"new")
+            self.assertEqual(turn.take(), b"new")
+            self.assertEqual(turn.take(), b"")
+            for _ in range(200):
+                turn.append(b"x")
+            self.assertEqual(len(turn.take()), 156)
+            turn.append(b"stale")
+            clock.return_value = 18
+            self.assertEqual(turn.take(), b"")
+
     def test_pause_in_a_long_question(self):
         turn = Utterance()
         turn.vad = Mock()
