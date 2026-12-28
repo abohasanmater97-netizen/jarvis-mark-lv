@@ -18,6 +18,11 @@ STAMP = "2025-03-04T15:30:00+00:00"
 class Commands(unittest.TestCase):
     def test_completed_questions(self):
         for text in (
+            "Can you check what I have done today on my Forma schedule?",
+            "Can I check what I have done? Today in in my former schedule.",
+            "Could you please check what I've finished so far today on on my Formar schedule?",
+            "Jarvis, check my Forma schedule and tell me what I've completed today.",
+            "Can you check what I have done on my schedule today?",
             "Jarvis, what i have done on froma scadule today",
             "what have i done on my forma schudule today?",
             "What I have done in former schedule my former schedule today.",
@@ -27,6 +32,13 @@ class Commands(unittest.TestCase):
             self.assertEqual(voice.parse(text), voice.Request("agenda", "completed"), text)
         self.assertIsNone(voice.parse("yes"))
         self.assertIsNone(voice.parse("Tell Jim what I've done on Forma today"))
+        for text in (
+            "Ask Jim if he can check what I've done on Forma today",
+            "Can you check what I have done yesterday on Forma?",
+            "Can I check off dinner on Forma?",
+            "Can you check my messages about what I've done on Forma today?",
+        ):
+            self.assertIsNone(voice.parse(text), text)
 
     def test_completion_phrases(self):
         for text in (
@@ -427,6 +439,7 @@ class AccountTests(unittest.TestCase):
     def test_unknown_command_does_not_leave_a_pending_check(self):
         live = self.live_turn(["Check fra ma"], "Checking Forma.")
         self.assertIn("missed", live._speak_local.call_args.args[0])
+        self.assertNotIn("water", live._speak_local.call_args.args[0].lower())
         self.http.get.assert_not_called()
         self.http.request.assert_not_called()
 
@@ -454,6 +467,21 @@ class AccountTests(unittest.TestCase):
         live = self.live_turn(["Show me my", " Forma schedule"], early_panel=True)
         live.ui.control_holo_screen.assert_called_once_with("forma schedule")
         live._speak_local.assert_not_called()
+
+    def test_live_history_with_transcription_errors(self):
+        for chunks in (
+            ["Can I check what I have done?", " Today in in my former schedule."],
+            ["Can you check what I have done today on my For", "ma schedule?"],
+        ):
+            with (
+                self.subTest(chunks=chunks),
+                patch("core.forma_agenda.answer", return_value="Two activities done.") as answer,
+            ):
+                live = self.live_turn(chunks, "Checking Forma.")
+                answer.assert_called_once_with("completed")
+                live._speak_local.assert_called_once_with("Two activities done.")
+                live.ui.control_holo_screen.assert_not_called()
+                self.http.request.assert_not_called()
 
     def test_live_spoken_history_and_checkin(self):
         with patch(

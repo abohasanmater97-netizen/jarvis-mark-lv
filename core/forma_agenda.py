@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from core import forma
 from core.holo_commands import FORMA_WAKE
 
-_BRAND = r"(?:forma|froma|form a|for ma|four ma|former|formah|pharma|فورما)"
+_BRAND = r"(?:forma|froma|form a|for ma|four ma|former|formar|formah|pharma|فورما)"
 _NEXT = (
     r"(?:what(?:'s| is) next(?: for me)?|what (?:should|do|can) i (?:need to )?do next|"
     r"what i (?:should|need to) do next|what do i have next|what have i got next|"
@@ -33,6 +33,7 @@ def intent(text):
         return
     branded = bool(re.search(rf"\b{_BRAND}\b", words))
     words = re.sub(r"\b(?:scadule|schudule|shedule|schedual|schedul|skedule|scheduel)\b", "schedule", words)
+    words = re.sub(r"\b(in|on|from|my|the)(?: \1)+\b", r"\1", words)
     words = re.sub(rf"\b(?:(?:on|from|in|according to|على|في|من) (?:my |the )?)?{_BRAND}\b", "", words)
     words = " ".join(words.split())
     # General day queries belong to JARVIS tasks unless Forma was named.
@@ -49,7 +50,14 @@ def intent(text):
         # Speech recognition can repeat the planner name. Keep generic history
         # queries without any Forma/schedule context on the normal task route.
         history = re.sub(r"\b(?:(?:on|in|from) )?(?:(?:my|the) )?schedule\b", "", words)
-        history = " ".join(history.split())
+        # "Can you check" can arrive as "Can I check" in a live transcript.
+        # Keep this tolerance local to read-only history questions.
+        history = re.sub(
+            r"^(?:(?:can|could|may) i )?(?:please )?(?:check|look up|see|confirm)"
+            r"(?: and (?:tell|read to) me)? ",
+            "",
+            " ".join(history.split()),
+        )
         if re.fullmatch(
             r"(?:(?:what (?:have i|i have|i've|i|did i) (?:done|completed|finished|do|finish|complete|checked off)|"
             r"what's (?:done|completed)|(?:list |read |show )?(?:my )?(?:finished|completed) (?:tasks|activities)|"

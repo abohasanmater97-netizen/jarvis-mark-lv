@@ -521,7 +521,7 @@ def _complete(editor, req, rows, day):
 def execute(text):
     req = text if isinstance(text, Request) else parse(text)
     if not req or req.action == "help":
-        return req.name if req else "I missed the Forma request. For today's water, say 'water total'."
+        return req.name if req else "I missed part of your Forma request. What would you like me to check?"
     day = (date.today() + timedelta(days=int(req.tomorrow))).isoformat()
     with _LOCK:
         try:
