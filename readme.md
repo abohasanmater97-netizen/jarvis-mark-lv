@@ -172,7 +172,8 @@ Once Forma is linked, speak directly to JARVIS with the microphone on. You can k
 | Say | What happens |
 | --- | --- |
 | “Jarvis, I drank 500 ml of water.” or “جارفيس، شربت نص لتر مي” | Adds a drink to today's log and reads back the new total after saving. |
-| “How much water have I drunk today?” | Reads today's synced total. |
+| “How much water did I drink today?” or “Water total.” | Reads today's synced total directly, without opening Holo or using the camera. |
+| “Open the water tracker.” | Opens Forma's Water page in Holo Screen and reads the total. |
 | “Undo my last water entry.” | Reverses the last drink recorded by this JARVIS session within ten minutes, if the log is unchanged. |
 | “Move my gym session to 6 PM tomorrow.” | Moves tomorrow's training block once. |
 | “Move my first study session to 7:30 PM.” | Changes today's first study block. |

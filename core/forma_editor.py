@@ -81,6 +81,28 @@ class Editor:
                 raise forma.Expired("Project changed.")
             http.headers.update({"apikey": key, "Authorization": "Bearer " + session["access"]})
             base = url + "/rest/v1/"
+            if message.get("action") == "water_total":
+                # Read only today's water, without loading the planner, meals or full day history.
+                response = http.get(
+                    base + "daily_logs",
+                    params={
+                        "select": "water_ml,water:details->water",
+                        "user_id": "eq." + self.account[1],
+                        "date": "eq." + date.fromisoformat(message["date"]).isoformat(),
+                    },
+                    timeout=(3, 4),
+                    allow_redirects=False,
+                )
+                if response.status_code in (401, 403) or identity() != self.account:
+                    raise forma.Expired("Account unavailable.")
+                if response.status_code != 200:
+                    raise forma.SetupError("Water log unavailable.")
+                return {
+                    "daily_logs": [
+                        {"water_ml": row["water_ml"], "details": {"water": row["water"]}}
+                        for row in response.json()
+                    ]
+                }
             if message.get("action") == "load":
                 return self.load(http, base, message.get("date"), message.get("water_only", False))
             if message.get("action") != "save":

@@ -64,6 +64,7 @@ class Bridge(QObject):
     @pyqtSlot(str)
     def section(self, name):
         self.section_name = name
+        self.view.navigate()
 
     @pyqtSlot(str, bool)
     def state(self, status, dirty):
@@ -167,11 +168,11 @@ class FormaView(QWebEngineView):
         self.setZoomFactor(max(0.65, min(1.5, scale)))
 
     def navigate(self):
-        if self.next_page and self.bridge.status == "Synced":
+        # The snapshot and React's navigation handler may become ready in either order.
+        if self.next_page and self.bridge.status == "Synced" and self.bridge.section_name:
             dest = self.next_page
             self.next_page = ""
-            # React mounts SyncIndicator after the first snapshot is applied.
-            self.page().runJavaScript("setTimeout(()=>window.formaGo?.(" + json.dumps(dest) + "),60)")
+            self.page().runJavaScript("window.formaGo?.(" + json.dumps(dest) + ")")
 
     def pointer(self, p, down=False):
         coords = self.coords(p) if p and FORMA.contains(p) else (-1, -1)

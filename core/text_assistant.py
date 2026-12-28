@@ -723,8 +723,12 @@ class TextAssistant:
             return self.registry.run("clap_wake", {"action": "workspace", "workspace": value[10:].strip()},
                                      {"player": self.player})
         if command == "/holoscreen":
-            return self.registry.run("device_hub", {"action": "holo_screen", "target": value or "open"},
-                                     {"player": self.player})
+            status = self.registry.run("device_hub", {"action": "holo_screen", "target": value or "open"},
+                                       {"player": self.player})
+            if value == "forma water":
+                from core.forma_voice import execute
+                return f"{status} {execute('water total')}"
+            return status
         if command == "/whiteboard":
             command, value = "/air", "board " + value
         if command == "/air":
@@ -823,6 +827,7 @@ class TextAssistant:
         result = self._reply(command, spoken=spoken)
         if (command.partition(" ")[0] not in {"/reset", "/profile", "/recall", "/job", "/jobs", "/send", "/forma",
                                              "/schedule-ai", "/input", "/learning-profile", "/upgrade", "/widget", "/hearing"} and result
+                and command != "/holoscreen forma water"
                 and not personal_memory.sensitive(text) and not personal_memory.sensitive(result)):
             try:
                 conversation_recall.save(text, result)

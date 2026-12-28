@@ -9,6 +9,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 from core import forma, forma_editor
+from core.holo_commands import FORMA_WAKE
 
 _LOCK = threading.Lock()
 _recent = {}
@@ -80,7 +81,10 @@ def _water(text, branded):
     if re.fullmatch(r"undo (?:my |the )?last (?:water (?:entry|log)|drink)|تراجع عن آخر شربة", text):
         return Request("undo")
     if re.fullmatch(
-        r"(?:how much water (?:have i (?:drunk|had)|did i drink)|(?:my )?water total)(?: today)?|قديش شربت مي(?: اليوم)?",
+        r"(?:(?:tell me |check |look up )?(?:how much water (?:have i (?:drunk|had|drank|consumed)|"
+        r"did i (?:drink|have|consume)|i (?:drank|had|drink)|i(?:'ve| have) (?:drunk|had))|"
+        r"(?:(?:what's|what is) )?(?:my )?(?:water (?:total|intake)|hydration total))"
+        r"(?: so far)?(?: today)?(?: so far)?|(?:قديش|كم) (?:شربت (?:مي|ماء)|مي شربت)(?: اليوم)?)",
         text,
     ):
         return Request("total")
@@ -138,12 +142,12 @@ def parse(text):
     text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
     text = re.sub(r"[\s،,]+", " ", text).strip(" .!؟?")
     text = re.sub(
-        r"^(?:(?:(?:hey |hi |ok |okay )?jarvis|(?:يا )?جار[فڤ]يس|please|can you|could you|لو سمحت)[.:!]? )+",
+        rf"^(?:(?:{FORMA_WAKE}|please|can you|could you|لو سمحت)[.:!؟?]? )+",
         "",
         text,
         flags=re.IGNORECASE,
     )
-    text = re.sub(r" please$", "", text, flags=re.IGNORECASE)
+    text = re.sub(rf" (?:please|{FORMA_WAKE})$", "", text, flags=re.IGNORECASE).rstrip(".?!؟")
     branded = bool(re.search(rf"\b{_BRAND}\b", text, re.IGNORECASE))
     text = re.sub(rf"^(?:(?:on|in|على|في) )?{_BRAND} ", "", text, flags=re.IGNORECASE)
     text = re.sub(
@@ -288,18 +292,21 @@ def _drink(req, day, rows):
 def execute(text):
     req = parse(text)
     if not req or req.action == "help":
-        return req.name if req else "Say 'I drank 500 ml of water' or 'move my workout to 6 PM'."
+        return req.name if req else "I missed the Forma request. For today's water, say 'water total'."
     day = (date.today() + timedelta(days=int(req.tomorrow))).isoformat()
     with _LOCK:
         try:
             editor = forma_editor.Editor()
+            if req.action == "total":
+                rows = editor.exchange({"action": "water_total", "date": day})
+                return _drink(req, day, rows)
             key = (editor.account, day, req)
             for old, stamp in list(_recent.items()):
                 if time.monotonic() - stamp > 20:
                     del _recent[old]
             if key in _recent:
                 return "I just saved that in Forma. I skipped the repeat."
-            hydration = req.action in ("water", "total", "undo")
+            hydration = req.action in ("water", "undo")
             rows = editor.exchange({"action": "load", "date": day, "water_only": hydration})
             if req.action == "undo":
                 # Undo only our own last confirmed write, never a later phone/Holo edit.
@@ -344,5 +351,7 @@ def execute(text):
         except forma_editor.Conflict:
             return "Forma changed on another device. I didn't overwrite it. Check the latest entry."
         except Exception:  # noqa: BLE001 — never leak a network URL, account ID or server error to speech.
+            if req.action == "total":
+                return "I couldn't reach today's water log. Please ask for your water total again."
             # A write may have reached the server even if we lost the response.
             return "I couldn't confirm this with Forma. Check the app before trying again."

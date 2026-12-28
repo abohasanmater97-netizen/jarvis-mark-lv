@@ -185,15 +185,31 @@ def research_command(text):
     return "research " + subject.strip()
 
 
+# Common microphone transcriptions of the wake word. Only strip at the edges
+# of an otherwise complete Forma command.
+FORMA_WAKE = r"(?:(?:hey|hi|ok|okay) )?(?:jarv[ieu]s|joves|javis|jar vis|(?:يا )?جار[فڤ]يس)"
+
+
 def forma_target(text):
     """Match whole requests to display Forma. Never rewrite a note or a message body."""
     words = re.sub(r"[\s،,.!?:؟]+", " ", text.casefold()).strip()
-    words = re.sub(r"^(?:(?:hey|hi|ok|okay) )?(?:jarvis|(?:يا )?جارفيس) ", "", words)
+    words = re.sub(rf"^{FORMA_WAKE} ", "", words)
     words = re.sub(r"^(?:please |can you |could you )+", "", words).removesuffix(" please")
     words = re.sub(r"^(?:open|start|show) (?:the )?holo ?screen (?:and )?", "", words)
     words = re.sub(r" (?:on|in) (?:the )?holo ?screen$", "", words)
     words = re.sub(r" على (?:شاشة )?الهولو$", "", words)
     brand = r"(?:forma|froma|for ma|form a|فورما)"
+    # Open the water page directly instead of asking vision to read the screen.
+    tracker = r"(?:water|hydration) (?:tracker|tracking|trucking|log|intake)"
+    check = (r"(?:see|check|show(?: me)?|tell me) (?:what|how much)(?: water)? "
+             r"(?:i (?:drink|drank|had)|i(?:'ve| have) (?:drunk|had)|did i drink)(?: today)?")
+    if re.fullmatch(
+        rf"(?:yeah )?(?:open|show(?: me)?|bring up|display) (?:my |the )?"
+        rf"(?:{brand}(?: app)?(?: (?:on|in) (?:the )?holo ?screen)? and {check}|"
+        rf"(?:{brand} )?{tracker}(?: and (?:{check}|(?:see|check) how much)(?: and tell me)?)?)",
+        words,
+    ):
+        return "forma water"
     match = re.fullmatch(
         rf"(?:show(?: me)?|pull up|bring up|display|open|launch|edit|افتح|اعرض|ورجيني|فرجيني) "
         rf"(?:(?:my|the) )?{brand}(?: app)?(?: (.+?))?(?: (?:for )?today)?",

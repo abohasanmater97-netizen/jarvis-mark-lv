@@ -1101,7 +1101,10 @@ class JarvisLive:
                     result = "Install the voice dependencies in requirements-personal.txt to use local speech recognition."
             try:
                 self.ui.write_log(f"JARVIS: {result}")
-                if text.startswith("/forma voice ") or (voice and forma_voice.parse(text)):
+                forma_request = forma_voice.parse(text.removeprefix("/forma voice ")) if (
+                    text.startswith("/forma voice ") or voice
+                ) else None
+                if forma_request and forma_request.action not in {"total", "help"}:
                     self.ui.refresh_forma()
                 if text.startswith("/study "):
                     question = "Explain " + text[len("/study "):].strip()
@@ -1595,9 +1598,12 @@ class JarvisLive:
                      "Do not search the web or invent schedule details. "
                      "Use targets 'forma schedule', 'forma water', 'forma training', 'forma nutrition', "
                      "'forma progress' or 'forma settings' to open the linked Forma editor in Holo Screen. "
+                     "For explicit requests to open the water tracker and read the total, use 'forma water' "
+                     "directly. The desktop reads it from the linked account. Never use screen vision for that. "
                      "Opening a section does not edit anything. For direct reports of water consumed, water "
                      "totals, and Forma schedule edits, the desktop handles the user's exact speech after "
-                     "the turn and speaks its own receipt. Just say 'Checking Forma'. Never invent a result, "
+                     "the turn and speaks its own receipt. Say 'Checking Forma' briefly and end the turn. "
+                     "If the request is unclear ask for clarification instead. Never invent a result, "
                      "open a panel, use memory, create a job or call tools for those requests. "
                      "Inside Holo Screen, use target=explain for 'explain this', engine for a car engine, simulate "
                      "for piston motion, explode to separate parts, xray for transparent layers and close to exit. "
@@ -2117,11 +2123,13 @@ class JarvisLive:
         from core.desktop_screen import desktop_unlocked
         from core.whatsapp_attendant import call_active
 
+        request = forma_voice.parse(text)
         result = await asyncio.to_thread(forma_voice.execute, text)
         self.ui.write_log(f"JARVIS: {result}")
-        self.ui.refresh_forma()
+        if request and request.action not in {"total", "help"}:
+            self.ui.refresh_forma()
         if self._dashboard:
-            await self._dashboard.broadcast({"type": "log", "speaker": "jarvis", "text": result})
+            asyncio.create_task(self._dashboard.broadcast({"type": "log", "speaker": "jarvis", "text": result}))
         for _ in range(80):
             if (self._last_user_speech != heard_at or self.ui.muted or self._phone_active
                     or not self._awake or self._interrupted):
@@ -2263,13 +2271,18 @@ class JarvisLive:
                                 full_in = exact
                             else:
                                 forma_edit = forma_voice.parse(full_in)
-                            requested_panel = None if forma_edit else forma_target(full_in)
+                            requested_panel = None if forma_edit else (forma_target(full_in) or forma_target(exact))
+                            # The panel can take longer than the one-field lookup. Start the spoken
+                            # answer independently, even when a tool already opened the panel.
+                            read_water = requested_panel == "forma water"
+                            if read_water:
+                                asyncio.create_task(self._forma_voice_receipt("water total", self._last_user_speech))
                             if requested_panel and requested_panel != forma_used:
                                 result = await asyncio.to_thread(self.ui.control_holo_screen, requested_panel)
                                 self.ui.write_log(f"SYS: {result}")
                             forma_used = ""
                             if full_in:
-                                history_request = "" if forma_edit else full_in
+                                history_request = "" if forma_edit or read_water else full_in
                             elif not history_request and self._typed_history:
                                 history_request = self._typed_history.popleft()
                             if full_in:
@@ -2289,7 +2302,13 @@ class JarvisLive:
                                 self.ui.write_log(f"You: {full_in}")
                                 if forma_edit:
                                     asyncio.create_task(self._forma_voice_receipt(full_in, self._last_user_speech))
-                                elif not personal_memory.sensitive(full_in):
+                                elif not requested_panel and re.fullmatch(
+                                    r"checking (?:forma|froma|for ma)[.!… ]*", " ".join(out_buf).strip(), re.I
+                                ):
+                                    # An unmatched transcript must not leave a promise hanging.
+                                    # Never infer an account edit from the assistant's output.
+                                    asyncio.create_task(self._forma_voice_receipt("", self._last_user_speech))
+                                elif not read_water and not personal_memory.sensitive(full_in):
                                     self._session_log.append(f"User: {full_in}")
                                 if self._dashboard:
                                     asyncio.create_task(self._dashboard.broadcast({

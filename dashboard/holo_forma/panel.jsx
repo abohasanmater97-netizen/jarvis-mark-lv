@@ -177,7 +177,6 @@ export function SyncIndicator() {
   const { status, go, t, toast, date, page } = useApp();
   const [water, showWater] = useState(false);
   useEffect(() => {
-    channel?.section(water ? "water" : page);
     const localOnly = (e) => {
       if (
         e.target.closest(
@@ -205,6 +204,7 @@ export function SyncIndicator() {
       showWater(page === "water");
       go(page === "water" ? "nutrition" : page);
     };
+    channel?.section(water ? "water" : page);
     return () => {
       delete window.formaGo;
       if (main) main.inert = false;

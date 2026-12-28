@@ -16,6 +16,29 @@ STAMP = "2025-03-04T15:30:00+00:00"
 
 
 class Commands(unittest.TestCase):
+    def test_water_total_and_tracker_routes(self):
+        for text in (
+            "Joves, how much water did I drink today?",
+            "Can you tell me how much water I drank today?",
+            "What's my water intake so far today?",
+            "How much water have I had today, Jarvis?",
+            "جارفيس، قديش شربت مي اليوم؟",
+        ):
+            self.assertEqual(voice.parse(text), voice.Request("total"), text)
+            self.assertTrue(direct_phrase(text).startswith("/forma voice "))
+        for text in (
+            "Open Forma on Holo Screen and see what I drink today",
+            "Open the water tracker",
+            "Yeah, open the water trucking and see how much and tell me.",
+        ):
+            self.assertEqual(direct_phrase(text), "/holoscreen forma water", text)
+        for text in (
+            "How much water should I drink today?",
+            "How much water did I drink yesterday?",
+            "Message Jim how much water did I drink today?",
+        ):
+            self.assertIsNone(voice.parse(text))
+
     def test_water_speech(self):
         for text in [
             EXAMPLE,
@@ -101,7 +124,12 @@ class AccountTests(unittest.TestCase):
         def load(url, **kwargs):
             rows = {"user_profiles": [self.profile], "daily_logs": self.logs, "workout_sessions": []}
             response = Mock()
+            response.status_code = 200
             response.json.return_value = rows[url.rsplit("/", 1)[1]]
+            if kwargs["params"]["select"] == "water_ml,water:details->water":
+                response.json.return_value = [
+                    {"water_ml": row["water_ml"], "water": row["details"]["water"]} for row in self.logs
+                ]
             return response
 
         self.http.get.side_effect = load
@@ -190,7 +218,58 @@ class AccountTests(unittest.TestCase):
         self.assertIn("/forma connect", voice.execute(EXAMPLE))
         self.write.assert_not_called()
 
+    def test_local_panel_reads_water_once(self):
+        assistant = TextAssistant.__new__(TextAssistant)
+        assistant.player = Mock(holo_active=False)
+        assistant.registry = Mock()
+        assistant.registry.run.return_value = "Opening Forma in Holo Screen."
+        answer = assistant.reply("Open Forma on Holo Screen and see what I drink today", spoken=True)
+        self.assertIn("0 millilitres", answer)
+        self.assertEqual(assistant.registry.run.call_args.args[1]["target"], "forma water")
+        self.http.get.assert_called_once()
+        self.http.request.assert_not_called()
+
+    def test_water_read_failure_is_spoken(self):
+        self.http.get.side_effect = TimeoutError("secret")
+        live = self.live_turn(["Water total"])
+        self.assertIn("couldn't reach", live._speak_local.call_args.args[0])
+        self.http.request.assert_not_called()
+
+    def test_live_misheard_wake_word(self):
+        self.logs.append({"water_ml": 750, "details": {"water": [250, 500]}})
+        live = self.live_turn(["joves", " How much water did I drink today?"], "Checking Forma.")
+        self.http.get.assert_called_once()
+        params = self.http.get.call_args.kwargs["params"]
+        self.assertEqual(
+            params,
+            {"date": "eq." + self.day, "user_id": "eq.owner", "select": "water_ml,water:details->water"},
+        )
+        self.http.request.assert_not_called()
+        live._speak_local.assert_called_once_with("Forma shows 750 millilitres of water today.")
+        live.ui.refresh_forma.assert_not_called()
+        live.ui.control_holo_screen.assert_not_called()
+
+    def test_live_tracker_without_vision(self):
+        live = self.live_turn(["Open Forma on Holo Screen", " and see what I drink today."])
+        live.ui.control_holo_screen.assert_called_once_with("forma water")
+        live._speak_local.assert_called_once_with("Forma shows 0 millilitres of water today.")
+        self.http.request.assert_not_called()
+
+    def test_unknown_command_does_not_leave_a_pending_check(self):
+        live = self.live_turn(["Check fra ma"], "Checking Forma.")
+        self.assertIn("missed", live._speak_local.call_args.args[0])
+        self.http.get.assert_not_called()
+        self.http.request.assert_not_called()
+
     def test_live_complete_transcript_only(self):
+        live = self.live_turn(["Jarvis, I drank 5", "00 ml of water."])
+        self.assertEqual(self.http.request.call_count, 1)
+        self.assertIn("Logged 500", live._speak_local.call_args.args[0])
+        live.ui.refresh_forma.assert_called_once()
+        live.ui.control_holo_screen.assert_not_called()
+        live._session_log.append.assert_not_called()
+
+    def live_turn(self, chunks, reply=""):
         from main import JarvisLive
 
         live = Mock(
@@ -210,9 +289,10 @@ class AccountTests(unittest.TestCase):
         live._forma_voice_receipt = JarvisLive._forma_voice_receipt.__get__(live)
 
         async def receive():
-            for chunk, last in [("Jarvis, I drank 5", False), ("00 ml of water.", True)]:
+            for index, chunk in enumerate(chunks):
+                last = index == len(chunks) - 1
                 sc = SimpleNamespace(
-                    output_transcription=None,
+                    output_transcription=SimpleNamespace(text=reply) if last and reply else None,
                     input_transcription=SimpleNamespace(text=chunk, finished=last),
                     turn_complete=last,
                 )
@@ -227,8 +307,4 @@ class AccountTests(unittest.TestCase):
             self.assertRaises(asyncio.CancelledError),
         ):
             asyncio.run(JarvisLive._receive_audio(live))
-        self.assertEqual(self.http.request.call_count, 1)
-        self.assertIn("Logged 500", live._speak_local.call_args.args[0])
-        live.ui.refresh_forma.assert_called_once()
-        live.ui.control_holo_screen.assert_not_called()
-        live._session_log.append.assert_not_called()
+        return live
