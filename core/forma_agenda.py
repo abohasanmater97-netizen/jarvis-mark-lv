@@ -21,16 +21,46 @@ _PLAN = (
 )
 
 
-def intent(text):
+def _completed_question(words, branded, forma_context):
+    """Allow speech errors only inside a read-only question about today's activities."""
+    if not (branded or forma_context or "schedule" in words.split()):
+        return False
+    # An ambiguous pronoun is only safe to interpret as the owner's progress
+    # when the speaker explicitly says "my schedule".
+    if "my schedule" in words:
+        words = re.sub(r"\bwhat they have\b", "what i have", words)
+    words = re.sub(r"\b(?:(?:on|in|from|like|for) )?(?:(?:my|the) )?schedule\b", "", words)
+    words = re.sub(r"\b(?:so far|today|اليوم)\b", "", words)
+    words = re.sub(
+        r"^(?:(?:can|could|may) i )?(?:please )?(?:check|look up|see|confirm)"
+        r"(?: and (?:tell|read to) me)? ",
+        "",
+        " ".join(words.split()),
+    )
+    return bool(
+        re.fullmatch(
+            r"(?:what (?:(?:tasks|activities|things) )?(?:(?:have i|i have|i've|i) "
+            r"(?:already )?(?:done|completed|finished|checked off)|did i (?:do|finish|complete|check off))|"
+            r"what(?:'s| is| has) (?:been )?(?:done|completed|finished|checked off)|"
+            r"(?:list |read )?(?:my )?(?:finished|completed) (?:tasks|activities)|"
+            r"شو (?:خلصت|عملت|أنجزت)|ايش خلصت)",
+            words,
+        )
+    )
+
+
+def intent(text, *, forma_context=False):
     """Only match complete questions. Never turn quoted requests or messages into lookups."""
     words = re.sub(r"[\s،,.!?:؟]+", " ", text.casefold().replace("’", "'")).strip()
-    words = re.sub(rf"^{FORMA_WAKE} ", "", words)
+    words = re.sub(rf"^(?:{FORMA_WAKE}|(?:(?:hey|hi|ok|okay) )?jerv[ie]s) ", "", words)
     words = re.sub(r"^(?:please |can you |could you |would you |لو سمحت )+", "", words)
     words = re.sub(rf" (?:please|{FORMA_WAKE})$", "", words)
     words = re.sub(r" (?:without (?:opening|using) (?:the )?holo ?screen|بدون (?:فتح )?الهولو)$", "", words)
     words = re.sub(r" (?:by voice|out loud|aloud|to me|بالصوت)(?: too)?$", "", words)
     if re.match(r"^(?:open|show|display|launch|افتح|اعرض|فرجيني|ورجيني)\b", words):
         return
+    if forma_context:
+        words = re.sub(r"\bfra ma\b", "forma", words)
     branded = bool(re.search(rf"\b{_BRAND}\b", words))
     words = re.sub(r"\b(?:scadule|schudule|shedule|schedual|schedul|skedule|scheduel)\b", "schedule", words)
     words = re.sub(r"\b(in|on|from|my|the)(?: \1)+\b", r"\1", words)
@@ -46,25 +76,8 @@ def intent(text):
         "",
         words,
     )
-    if branded or "schedule" in words:
-        # Speech recognition can repeat the planner name. Keep generic history
-        # queries without any Forma/schedule context on the normal task route.
-        history = re.sub(r"\b(?:(?:on|in|from) )?(?:(?:my|the) )?schedule\b", "", words)
-        # "Can you check" can arrive as "Can I check" in a live transcript.
-        # Keep this tolerance local to read-only history questions.
-        history = re.sub(
-            r"^(?:(?:can|could|may) i )?(?:please )?(?:check|look up|see|confirm)"
-            r"(?: and (?:tell|read to) me)? ",
-            "",
-            " ".join(history.split()),
-        )
-        if re.fullmatch(
-            r"(?:(?:what (?:have i|i have|i've|i|did i) (?:done|completed|finished|do|finish|complete|checked off)|"
-            r"what's (?:done|completed)|(?:list |read |show )?(?:my )?(?:finished|completed) (?:tasks|activities)|"
-            r"شو (?:خلصت|عملت|أنجزت)|ايش خلصت)(?: so far)?(?: today| اليوم)?(?: so far)?)",
-            history,
-        ):
-            return "completed"
+    if _completed_question(words, branded, forma_context):
+        return "completed"
     if re.fullmatch(rf"{_NEXT}(?: on my (?:schedule|agenda))?", words) or (
         branded and words in {"next", "شو عندي"}
     ):

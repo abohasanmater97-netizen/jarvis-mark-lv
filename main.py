@@ -2293,13 +2293,23 @@ class JarvisLive:
                                 full_in = exact
                             else:
                                 forma_edit = forma_voice.parse(full_in)
-                            checkin = None
+                            checking_forma = re.fullmatch(
+                                r"(?:checking|cheking) (?:forma|froma|for ma|former|fra ma)[.!… ]*",
+                                " ".join(out_buf).strip(), re.I,
+                            )
+                            # Acknowledgement supplies context when speech recognition dropped
+                            # the planner name. Only recover a read-only completion question.
+                            if not forma_edit and checking_forma and any(
+                                phrase and len(phrase) <= 260 and
+                                forma_agenda.intent(phrase, forma_context=True) == "completed"
+                                for phrase in (exact, full_in)
+                            ):
+                                forma_edit = forma_voice.Request("agenda", "completed")
                             if full_in:
                                 pending, self._forma_question = getattr(self, "_forma_question", None), None
                                 if (isinstance(pending, forma_voice.Question) and not self._phone_active
                                         and not self.ui.muted and self._awake):
-                                    checkin = pending.reply(full_in) or pending.reply(exact)
-                                    forma_edit = checkin or forma_edit
+                                    forma_edit = pending.reply(full_in) or pending.reply(exact) or forma_edit
                             requested_panel = None if forma_edit else (forma_target(full_in) or forma_target(exact))
                             # The panel can take longer than the one-field lookup. Start the spoken
                             # answer independently, even when a tool already opened the panel.
@@ -2330,10 +2340,8 @@ class JarvisLive:
                                 self._last_out_logged = ""   # new exchange
                                 self.ui.write_log(f"You: {full_in}")
                                 if forma_edit:
-                                    asyncio.create_task(self._forma_voice_receipt(checkin or full_in, self._last_user_speech))
-                                elif not requested_panel and re.fullmatch(
-                                    r"(?:checking|cheking) (?:forma|froma|for ma|former|fra ma)[.!… ]*", " ".join(out_buf).strip(), re.I
-                                ):
+                                    asyncio.create_task(self._forma_voice_receipt(forma_edit, self._last_user_speech))
+                                elif not requested_panel and checking_forma:
                                     # An unmatched transcript must not leave a promise hanging.
                                     # Never infer an account edit from the assistant's output.
                                     asyncio.create_task(self._forma_voice_receipt("", self._last_user_speech))

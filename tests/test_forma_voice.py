@@ -19,6 +19,11 @@ class Commands(unittest.TestCase):
     def test_completed_questions(self):
         for text in (
             "Can you check what I have done today on my Forma schedule?",
+            "Jervis, can you check what I have done today in my former schedule?",
+            "What they have done today like my schedule.",
+            "Hey Jervis, what activities have I finished on my schedule so far today?",
+            "Check my Forma schedule and tell me what I've done so far.",
+            "What's been checked off on my schedule today?",
             "Can I check what I have done? Today in in my former schedule.",
             "Could you please check what I've finished so far today on on my Formar schedule?",
             "Jarvis, check my Forma schedule and tell me what I've completed today.",
@@ -37,6 +42,10 @@ class Commands(unittest.TestCase):
             "Can you check what I have done yesterday on Forma?",
             "Can I check off dinner on Forma?",
             "Can you check my messages about what I've done on Forma today?",
+            "What have I done today?",
+            "What have they finished on their schedule today?",
+            "What have I not done today on my schedule?",
+            "What do I have to do on my schedule today?",
         ):
             self.assertIsNone(voice.parse(text), text)
 
@@ -470,6 +479,10 @@ class AccountTests(unittest.TestCase):
 
     def test_live_history_with_transcription_errors(self):
         for chunks in (
+            ["Jervis, can you check what I have", " done today in my former schedule?"],
+            ["What they have done today", " like my schedule."],
+            ["Can you check what I've", " done today?"],
+            ["What have I fin", "ished today on fra ma?"],
             ["Can I check what I have done?", " Today in in my former schedule."],
             ["Can you check what I have done today on my For", "ma schedule?"],
         ):
@@ -482,6 +495,20 @@ class AccountTests(unittest.TestCase):
                 live._speak_local.assert_called_once_with("Two activities done.")
                 live.ui.control_holo_screen.assert_not_called()
                 self.http.request.assert_not_called()
+
+    def test_checking_forma_does_not_guess_actions_or_unrelated_history(self):
+        for text in (
+            "What have I done yesterday?",
+            "Message Sam what I've finished today",
+            "I haven't finished studying",
+            "What has Sam finished today?",
+            "Add some water for me",
+        ):
+            with self.subTest(text=text), patch("core.forma_agenda.answer") as answer:
+                live = self.live_turn([text], "Checking Forma.")
+                answer.assert_not_called()
+                self.http.request.assert_not_called()
+                live.ui.refresh_forma.assert_not_called()
 
     def test_live_spoken_history_and_checkin(self):
         with patch(
