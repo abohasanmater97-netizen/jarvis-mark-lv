@@ -194,6 +194,14 @@ class PhoneDeck(unittest.TestCase):
         tap("Live laptop stats")
         phone.wait_for_selector("#deck-monitor")
         self.assertIn("%", phone.locator("#metric-ram b").inner_text())
+        tap("Orbit")
+        phone.wait_for_selector("#orbit-stage")
+        for width, height in ((360, 740), (740, 360), (1366, 768), (1920, 1080)):
+            phone.set_viewport_size({"width": width, "height": height})
+            self.assertTrue(phone.evaluate("document.getElementById('deck-monitor').getBoundingClientRect().right <= innerWidth"))
+        phone.set_viewport_size({"width": 740, "height": 360})
+        tap("Compact")
+        self.assertTrue(phone.locator("#orbit-stage").is_hidden())
         tap("Done")
         foreground.return_value = "spotify.exe"
         phone.wait_for_selector('#deck-grid[aria-label="Media"]')

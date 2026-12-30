@@ -475,6 +475,7 @@ class DashboardServer:
         self._token_keys: dict[str, str]  = {}   # auth_token → session_key
         self._aes_cache:  dict[str, bytes]= {}   # session_key → AES bytes
         self._clients: set[WebSocket]     = set()
+        self._signal = None
         self._history: list[dict]         = []
         self._command_queue               = asyncio.Queue(maxsize=12)
         self._wake_callback               = None
@@ -575,6 +576,18 @@ class DashboardServer:
         self._connect_callback = fn
 
     # ── broadcast ────────────────────────────────────────────────────────
+
+    async def signal(self, state, watch):
+        # Status has a single current value. Never replay stale sensor states.
+        msg = {"type": "instrument", "state": state, "watch": bool(watch)}
+        if self._signal == msg:
+            return
+        self._signal = msg
+        for ws in list(self._clients):
+            try:
+                await asyncio.wait_for(ws.send_json(msg), timeout=2)
+            except Exception:
+                self._clients.discard(ws)
 
     async def broadcast(self, msg: dict) -> None:
         self._history.append(msg)
@@ -1004,6 +1017,8 @@ class DashboardServer:
             from core.phone_pointer import PhonePointer
 
             pointer = PhonePointer()
+            if self._signal:
+                await websocket.send_json(self._signal)
             self._clients.add(websocket)
             for entry in self._history[-50:]:
                 try:

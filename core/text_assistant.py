@@ -185,6 +185,8 @@ def _model_phrase(request):
 def direct_phrase(text):
     if text.startswith("/"):
         return None
+    if re.fullmatch(r"(?:(?:hey )?jarvis[, ]+)?(?:(?:give|read|show) me )?(?:my |a )?(?:daily|morning|evening) (?:brief|briefing|overview)[.!?]*", text.strip(), re.I):
+        return "/daily"
     from core.forma_voice import parse as forma_request
     if request := forma_request(text):
         if request.action == "agenda" and request.name in {"next", "today"}:
@@ -533,6 +535,9 @@ class TextAssistant:
         if command == "/forma":
             from core.forma import command as forma_command
             return forma_command(value)
+        if command == "/daily":
+            from core.daily_watch import brief
+            return brief()
         if command == "/hearing":
             return speech_input.configure(value)
         if command == "/widget":
@@ -577,7 +582,7 @@ class TextAssistant:
                 return "Try 'move the mouse to display 2', 'point at Save' or 'press Control Shift S'."
             return self.registry.run("computer_control", request, {"player": self.player})
         if command == "/help":
-            return ("Commands: /globe [place], /open <app>, /brief, "
+            return ("Commands: /globe [place], /open <app>, /daily, /brief, "
                     "/chrome [profile], /site <page> [query] [in profile <name>], /radio [wifi|bluetooth] [on|off], "
                     "/media [status|play|pause|next|previous|stop], "
                     "/widget show my habits, /upgrade <improvement|status|review|publish|retry|install>, "
@@ -605,6 +610,8 @@ class TextAssistant:
             self.history.clear()
             conversation_recall.reset_context()
             return "Started a new conversation."
+        if command == "/stage":
+            return self.player.control_visual_briefing("stage-off" if value == "off" else "stage")
         if command == "/briefing":
             action, _, number = value.casefold().partition(" ")
             if action == "photo" and (not number or number.isdecimal()):

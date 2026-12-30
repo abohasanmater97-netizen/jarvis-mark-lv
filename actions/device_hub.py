@@ -272,6 +272,9 @@ def device_hub(parameters, player=None):
             if not (_settings().get("projector_host") or os.getenv("MARK_LV_PROJECTOR_HOST")):
                 lines.append("PJLink projector address pending.")
             result = "\n".join(lines)
+        elif action == "mqtt":
+            from core.device_topics import command
+            return command(_settings().get("mqtt", {}), parameters.get("target"), parameters.get("mode", "list"))
         elif action == "projector":
             result = _projector(parameters)
         elif action == "home":
@@ -297,6 +300,7 @@ TOOL = {
     "name": "device_hub",
     "description": (
         "Discover active displays and Cast devices; control a configured PJLink projector or Home Assistant entity; "
+        "use mqtt with mode list, on or off only for named MQTT outputs, requiring confirmation. "
         "preview lighting/environment designs or apply on request; sample acoustic microphone levels on request; "
         "open a HUD or desk Camera HUD on a display; turn webcam Air Mouse or Virtual Touchpad on and off. "
         "Use pair to show the phone dashboard QR, or playstation or phone_link to open the matching Windows app. "
@@ -314,7 +318,7 @@ TOOL = {
     ),
     "parameters": {"type": "OBJECT", "properties": {
         "action": {"type": "STRING", "enum": ["discover", "pair", "playstation", "phone_link", "hud", "ar_hud", "hud_close", "air_mouse", "touchpad",
-                                               "air_stop", "air_practice", "air_calibrate", "air_board", "holo_screen", "boot", "home", "projector", "cast", "environment", "lighting", "acoustics"]},
+                                               "air_stop", "air_practice", "air_calibrate", "air_board", "holo_screen", "boot", "home", "mqtt", "projector", "cast", "environment", "lighting", "acoustics"]},
         "display": {"type": "INTEGER"},
         "target": {"type": "STRING", "description": "Exact device/entity name or a PJLink input such as digital 1."},
         "mode": {"type": "STRING", "enum": ["list", "status", "on", "off", "input", "volume", "preview", "apply", "light"]},

@@ -8,6 +8,24 @@ Maintained by [@abohasanmater97-netizen](https://github.com/abohasanmater97-neti
 
 ![JARVIS Windows dashboard with a green 3D avatar, system monitor, activity log, and command input](docs/images/dashboard.png)
 
+## Stage and Orbit
+
+Say **“Jarvis, open Stage”** or press **F10** on the dashboard. Ask **“What do we know about Mars?”** The blue orb moves into the corner as JARVIS presents the answer. Gemini Live can start drawing cards as the transcript arrives. Local text mode uses the completed reply. Stage prefers a second Windows display and fills the current one when it is the only screen.
+
+| Control | Action |
+|---|---|
+| F9 in Stage | Move to the next connected display |
+| Hover or ← / → | Focus a finding |
+| Click or Enter | Enlarge the selection |
+| Space | Pause or resume available video previews |
+| R or “Back to the orb” | Clear the current briefing |
+| Esc | Leave the expanded card, then exit Stage |
+| F10 or “Close Stage” | Exit the presentation |
+
+While Stage is open, eligible public topics can go to external media providers even if automatic briefings are normally off. Images and clips depend on availability. Keep private questions off shared displays. Stage does not activate screen or camera capture. Use **HUD** in the dashboard controls to cycle between Orbit, the animated face and the reactor.
+
+Try `/daily` for the next commitments and machine status. For optional local semantic recall, run `.\.venv\Scripts\python.exe -m core.semantic_recall` from the repository root after setup. The [engineering log](PROGRESS.md) covers privacy controls, devices, verification and remaining work.
+
 ## Holo Research
 
 > **“Jarvis, open Holo Screen and show me photos of Apollo 11.”**

@@ -94,6 +94,8 @@ def request(key: str, title: str, detail: str, run: Callable[[], str]) -> str:
                 f"not available, so I have not done it.")
 
     with _lock:
+        if _pending and time.monotonic() - _pending.at <= TIMEOUT_SECONDS:
+            return "A confirmation is already on screen. Finish that decision, then ask again."
         _pending = _Pending(key=key, title=title, detail=detail,
                             run=run, at=time.monotonic())
 

@@ -215,7 +215,16 @@
     $('deck-action').value = '-2';
     $('deck-action').dispatchEvent(new Event('change'));
   };
+  function orbit(open) {
+    $('orbit-stage').hidden = !open;
+    $('monitor-orbit').setAttribute('aria-pressed', String(open));
+    $('monitor-orbit').textContent = open ? 'Compact' : 'Orbit';
+    sheet.classList.toggle('ambient', open);
+    sheet.scrollTop = 0;
+  }
+  $('monitor-orbit').onclick = () => orbit($('orbit-stage').hidden);
   function closeSheet() {
+    orbit(false);
     sheet.hidden = true;
     if (!$('page-manager').hidden) {
       if (manager.finish()) { manualUntil = 0; monitor.reset(); monitor.poll(); }

@@ -41,7 +41,7 @@ _PERSONAL = re.compile(
 )
 _QUESTION_PREFIX = re.compile(
     r"^(?:(?:please|can you|could you|would you)\s+)*(?:search (?:the web )?for|tell me about|"
-    r"give me an overview of|explain(?: to me)?|describe|define|research|what (?:is|are)|"
+    r"what do we know about|who (?:is|was|are|were)|give me an overview of|explain(?: to me)?|describe|define|research|what (?:is|are)|"
     r"what(?:'|’)s|what causes|how (?:do|does|did|is|are)|why (?:do|does|is|are)|where (?:is|are)|"
     r"اشرح(?: لي)?|ما (?:هو|هي)|شو (?:هو|هي)|ابحث عن)\s+", re.IGNORECASE,
 )
@@ -445,7 +445,10 @@ class VisualBriefs:
     """Publish immediately, then enrich the latest briefing without blocking the assistant."""
 
     def __init__(self, publish):
-        self._publish = publish
+        self._send = publish
+        self._stage = False
+        self._stream = None
+        self._latest = None
         self._lock = threading.RLock()
         self._work = threading.Condition(self._lock)
         self._revision = 0
@@ -460,22 +463,56 @@ class VisualBriefs:
     @property
     def enabled(self):
         with self._lock:
-            return self._enabled
+            return self._enabled or self._stage
 
     @property
     def revision(self):
         with self._lock:
             return self._revision
 
+    def stage(self, active):
+        """A presentation can use public briefings without changing startup preferences."""
+        with self._lock:
+            self._stage = active
+            if not active and not self._enabled:
+                self.invalidate()
+
+    def latest_for(self, number):
+        # A worker's queued media signal may arrive after the final voice transcript.
+        with self._lock:
+            if self._latest and self._latest.number == number == self._revision:
+                return self._latest
+
+    def _publish(self, brief):
+        if self._stream and self._latest and brief.number == self._latest.number:
+            brief = replace(brief, answer=self._latest.answer, summary=self._latest.summary)
+        self._latest = brief
+        self._send(brief)
+
+    def narrate(self, question, answer, revision):
+        """Start public media once, after the input transcript is complete."""
+        question = _question(question)
+        with self._lock:
+            if (not self._stage or self._closed or not _public_topic(question)
+                    or not information_request(question) or not substantive_answer(answer)):
+                return
+            if self._stream == (question, revision):
+                self._latest = replace(self._latest, answer=answer, summary=_summary(answer))
+            elif revision == self._revision and len(answer) >= 25:
+                if self.present(question, answer, revision=revision):
+                    self._stream = (question, revision)
+
     def configure(self, enabled):
         with self._lock:
             save_visual_brief_enabled(enabled)
             self._enabled = enabled
             if not enabled:
+                self._stage = False
                 self.invalidate()
 
     def invalidate(self, *, artifact=False):
         with self._lock:
+            self._stream = self._latest = None
             self._revision += 1
             if not artifact:
                 self._last_reset = self._revision
@@ -516,7 +553,11 @@ class VisualBriefs:
         topic = refresh.topic if refresh else _public_topic(question)
         with self._lock:
             stale = revision is not None and revision < self._last_reset
-            if self._closed or (not manual and not self._enabled) or stale:
+            if not manual and self._stream == (question, revision) and not self._closed:
+                self._latest = replace(self._latest, summary=summary, answer=answer)
+                self._send(self._latest)
+                return True
+            if self._closed or (not manual and not self._enabled and not (self._stage and topic)) or stale:
                 return False
             alongside = refresh.alongside if refresh else revision is not None and revision != self._revision
             self.invalidate()

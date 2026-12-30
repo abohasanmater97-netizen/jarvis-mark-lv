@@ -163,6 +163,8 @@ function deckMonitor($, onPage, onDisconnect, settings) {
     $('deck-power').hidden = values.battery == null;
     $('deck-power').style.setProperty('--charge',(values.battery || 0)+'%');
     $('deck-power').textContent = values.battery == null ? '' : values.battery+'%';
+    $('orbit-stage').style.setProperty('--cpu', (values.cpu || 0) * 3.6 + 'deg');
+    $('orbit-stage').style.setProperty('--ram', (values.ram || 0) * 3.6 + 'deg');
     const seconds = values.uptime || 0;
     status.textContent = values.cpu == null ? 'Waiting for laptop…' :
       'Uptime '+Math.floor(seconds/3600)+'h '+Math.floor(seconds/60)%60+'m  ·  Refreshes every 2s';
@@ -213,7 +215,12 @@ function deckMonitor($, onPage, onDisconnect, settings) {
     online = !!ws && ws.readyState === WebSocket.OPEN;
     $('deck-link').classList.toggle('online',online);
     $('deck-link').textContent = online ? 'Online' : 'Linking';
-    if (!online) { update({}); onDisconnect(); }
+    if (!online) {
+      $('orbit-voice').textContent = 'OFFLINE';
+      $('orbit-watch').textContent = '';
+      update({});
+      onDisconnect();
+    }
     else poll();
   }
   auto.onclick = () => {

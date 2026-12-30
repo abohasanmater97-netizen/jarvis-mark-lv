@@ -69,6 +69,7 @@ class _DisplayState:
         self.previous = None
         self.recent_text = {}
         self.active_window = None
+        self.next_read = 0.0
 
     def inspect(self, pixels, active_window, ocr, runner):
         import cv2
@@ -80,6 +81,11 @@ class _DisplayState:
         if not changed and not window_changed:
             return "", ""
 
+        # A fast burst coalesces animation frames into one OCR pass per second.
+        # Keep the previous baseline until the pass, so the final change isn't lost.
+        if not window_changed and time.monotonic() < self.next_read:
+            return "", ""
+        self.next_read = time.monotonic() + .95
         visible = None
         if ocr is not None:
             try:
@@ -184,7 +190,13 @@ class ScreenWatch:
                 if ocr is None and not session.is_set():
                     self._on_update(session, "Windows text recognition is unavailable. Visual changes still work.", "")
 
+                from core.local_vision import LocalVision
+                from memory.config_manager import load_api_keys
+                model = str(load_api_keys().get("local_vision_model") or "")
+                vision = LocalVision(model, lambda: self.can_speak(session) and ready.is_set(),
+                                     lambda text: self._on_update(session, text, ""))
                 history = {}
+                burst_until = 0
                 deadline = time.monotonic()
                 while not session.is_set():
                     displays = []
@@ -225,6 +237,9 @@ class ScreenWatch:
                                 pixels, active if n == focus else (0, ""), ocr, runner,
                             )
                             if message:
+                                burst_until = time.monotonic() + 2
+                                if n == focus:
+                                    vision.offer(display_name(index, display), pixels)
                                 reports.append(f"{display_name(index, display)} — {message}")
                                 narration.append(f"Display {index}. {spoken}")
                     else:
@@ -237,7 +252,8 @@ class ScreenWatch:
                                 self._on_displays(session, ())
                             if reports:
                                 self._on_update(session, "\n".join(reports), " ".join(narration))
-                    deadline = max(deadline + _INTERVAL, time.monotonic())
+                    interval = .35 if frames and time.monotonic() < burst_until else _INTERVAL
+                    deadline = max(deadline + interval, time.monotonic())
                     session.wait(max(0.0, deadline - time.monotonic()))
         except Exception as exc:
             if not session.is_set():

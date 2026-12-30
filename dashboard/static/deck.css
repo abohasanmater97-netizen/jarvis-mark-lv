@@ -226,3 +226,46 @@ footer {padding:8px;gap:5px}
 }
 @media(max-height:315px) and (orientation:landscape){.deck-top{height:38px}}
 @media(prefers-reduced-motion:reduce){#deck *,#deck *:before,#deck *:after {transition:none!important;animation:none!important}}
+
+/* Presentation mode uses the authenticated deck's current samples. */
+#deck-sheet.ambient {
+  background: radial-gradient(ellipse at 40% 35%, #0b243c, #030914 70%);
+  padding:clamp(8px,2vw,36px);
+}
+#deck-monitor { background:#0a1421; border-color:#235270 }
+#deck #monitor-orbit {margin-left:auto; margin-right:8px; color:#ffca80; background:#30291f}
+#deck-sheet.ambient #deck-monitor {max-width:1400px; border:0; box-shadow:none; background:transparent}
+.ambient #deck-monitor {display:grid; grid-template-columns: .85fr 1.25fr; gap:18px; align-items:center}
+.ambient .sheet-title,.ambient #monitor-state {grid-column:1/-1}
+.ambient #deck-metrics {margin:0}
+.ambient #deck-metrics article {border-radius:4px; border-color:#255375; background:#061526cc}
+.ambient #deck-metrics b {font-size:clamp(18px,2.6vw,44px); font-variant-numeric:tabular-nums}
+.ambient #deck-metrics article:nth-child(even) {--line:#ffbe64}
+.ambient #deck-metrics article:nth-child(odd) {--line:#5edaff}
+#orbit-stage {width:min(35vw,58vh);height:min(35vw,58vh);position:relative;justify-self:center;
+ display:grid;place-items:center; border-radius:50%; background:radial-gradient(circle,#0c3151 0%,#051828 54%,#133750 55%,transparent 56%)}
+#orbit-stage:before,#orbit-stage:after,.orbit-halo {content:'';position:absolute;inset:0;border-radius:50%}
+#orbit-stage:before {background:conic-gradient(#64dbff var(--cpu),#163749 0);
+ -webkit-mask:radial-gradient(circle,transparent 65%,#000 65.5% 67%,transparent 67.5%)}
+#orbit-stage:after {background:conic-gradient(from 180deg,#ffbe64 var(--ram),#112d43 0);
+ -webkit-mask:radial-gradient(circle,transparent 60%,#000 60.5% 61.5%,transparent 62%)}
+.orbit-halo {background:repeating-conic-gradient(#60dcff88 0 1deg, transparent 1deg 4deg);
+ -webkit-mask:radial-gradient(circle,transparent 68%,#000 69%);animation:azimuth 55s linear infinite}
+.orbit-label {display:grid;gap:7px;justify-items:center;color:#93d5f0;font-size:clamp(10px,1.2vw,21px)}
+.orbit-label strong {color:white;font-weight:500;font-size:clamp(13px,2vw,36px)}
+.orbit-label .warn {color:#ffbd62}
+@keyframes azimuth {to{transform:rotate(360deg)}}
+@media(max-aspect-ratio:1/1) {
+ .ambient #deck-monitor {display:flex; flex-direction:column; gap:12px}
+ .ambient .sheet-title,.ambient #deck-metrics {width:100%}
+ #orbit-stage {width: min(59vw,33vh);height:min(59vw,33vh)}
+}
+@media(max-width:520px) { #deck-sheet #deck-monitor {padding:10px} #deck-sheet #deck-monitor h2 {font-size:14px} }
+@media(max-height:430px) {
+ .ambient #deck-monitor {gap:7px; padding:4px}
+ .ambient #deck-metrics article {padding:6px}
+ .ambient #deck-metrics small {display:none}
+ .ambient #deck-metrics b {padding-bottom:18px}
+ .ambient #deck #deck-metrics svg {height:19px}
+}
+@media(prefers-reduced-motion:reduce){.orbit-halo {animation:none}}

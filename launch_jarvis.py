@@ -2,7 +2,6 @@
 
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -24,13 +23,10 @@ def main():
                 show_existing_dashboard()
             return 0
     try:
-        for attempt in range(3):
-            result = subprocess.run([sys.executable, str(ROOT / "main.py"), *args], cwd=ROOT)
-            if result.returncode == 0:
-                return 0
-            if attempt < 2:
-                time.sleep(3 * (attempt + 1))
-        return int(result.returncode)
+        from core.runtime_guard import supervise
+        return supervise(lambda: subprocess.run(
+            [sys.executable, str(ROOT / "main.py"), *args], cwd=ROOT
+        ).returncode)
     finally:
         if lock is not None:
             lock.Close()

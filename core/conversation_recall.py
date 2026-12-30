@@ -51,6 +51,25 @@ def _indexed(db):
 
 
 def recall(query, limit=5):
+    results = _lexical(query, limit)
+    # Keep exact matches first. Don't broaden date filters or Arabic queries
+    # with an English embedding model.
+    if (len(results) >= limit or not re.search(r"[a-zA-Z]{3}", query)
+            or re.search(r"\b(today|yesterday)\b|[\u0600-\u06ff]", query, re.I)):
+        return results
+    try:
+        from core.semantic_recall import search
+        with closing(_connect()) as db:
+            related = search(db, query, limit)
+        for row in related:
+            if row not in results:
+                results.append(row)
+    except Exception as exc:
+        print(f"[Recall] Semantic search unavailable ({type(exc).__name__})")
+    return results[:limit]
+
+
+def _lexical(query, limit=5):
     stop = {"about", "what", "where", "when", "which", "that", "this", "remember", "jarvis", "recall",
             "please", "tell", "with", "from", "did", "the", "you", "talk", "discuss", "discussed",
             "last", "time", "our", "earlier", "previous", "شو", "حكينا", "عن", "قبل"}

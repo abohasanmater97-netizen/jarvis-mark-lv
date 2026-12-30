@@ -4,11 +4,16 @@ import re
 
 
 BRIEFING_CONTROLS = (
+    "stage", "stage-off", "orb",
     "next", "previous", "pause", "resume", "photo", "close-photo",
     "hands-on", "hands-off", "brief-hands-on", "brief-hands-off", "zoom-in", "zoom-out", "reset-photo",
     "overview", "sources", "media", "compare", "save", "refresh", "next-photo", "previous-photo", "latest",
 )
 _PHRASES = {
+    "stage": ("open stage", "open the stage", "stage mode", "open stage mode", "open cinema mode",
+              "open the big screen", "افتح شاشة العرض", "افتح وضع العرض"),
+    "stage-off": ("close stage", "close the stage", "exit stage mode", "close stage mode", "سكر شاشة العرض"),
+    "orb": ("back to the orb", "back to orb", "that'll be all", "that will be all", "ارجع للكرة"),
     "overview": ("briefing overview", "show the briefing overview", "back to the overview", "ارجع للموجز", "عرض الملخص"),
     "sources": ("show briefing sources", "show the sources", "show sources", "briefing sources", "ورجيني المصادر", "اعرض المصادر"),
     "media": ("show briefing media", "show the media", "show the photos and videos", "ورجيني الصور والفيديوهات", "اعرض الوسائط"),
@@ -54,6 +59,8 @@ def briefing_control(text):
     phrase = re.sub(r"^(?:(?:hey )?jarvis|(?:يا )?جارفيس)[، ,]+", "", phrase)
     phrase = re.sub(r"^(?:please |can you |could you )?(?:(?:go|skip) to (?:the )?)?", "", phrase)
     phrase = phrase.removesuffix(" please")
+    phrase = phrase.replace("’", "'")
+    phrase = re.sub(r"[, .!]+(?:thanks|thank you)(?: jarvis)?$", "", phrase)
     if action := _CONTROL_PHRASES.get(phrase):
         return action, 1
     if phrase in {"افتح الصورة الأولى", "افتح الصورة الثانية"}:
@@ -96,6 +103,7 @@ TOOL = {
     "description": (
         "Control the central visual briefing. For an explicitly requested visual briefing, use the user's public "
         "topic and optionally a short grounded answer. The panel looks up sources, images and playable media itself. "
+        "Use stage to open the full-screen orb and cards, orb to clear the stage and stage-off to exit it. "
         "Use next or previous for briefing history, pause or resume for the briefing's video previews, "
         "latest for the newest brief, overview, media or sources to focus, compare for adjacent briefs, "
         "refresh to repeat the public lookup, save only when explicitly asked to save this brief to local notes, "

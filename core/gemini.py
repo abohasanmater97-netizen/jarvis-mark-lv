@@ -303,7 +303,8 @@ def api_key(refresh: bool = False) -> str:
             return _cached_key
         try:
             data = json.loads(_KEY_FILE.read_text(encoding="utf-8"))
-            _cached_key = str(data.get("gemini_api_key") or "")
+            from core.credential_store import reveal
+            _cached_key = reveal(data.get("gemini_api_key"))
         except Exception:
             _cached_key = ""
         return _cached_key

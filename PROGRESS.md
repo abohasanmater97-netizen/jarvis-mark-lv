@@ -1,0 +1,92 @@
+# JARVIS engineering log
+
+## Checkpoint 0 • Baseline at 5e6770c
+
+Windows, Python 3.13, PyQt6. Audited the tracked tree by subsystem and parsed all 189 Python files with the Python AST. This is an inventory plus targeted source review, not a line-by-line security audit. The separate Forma web app and English practice app are outside the HUD release. Preserve the user's uncommitted Forma work.
+
+| Area | Existing implementation | Gap or constraint |
+|---|---|---|
+| Desktop | `main.py`, `ui.py`, 51 action modules, Qt avatar, reactor, Holo, scenes and gesture input | Static “SEC CLEARED” and “AI CORE ACTIVE” labels do not measure anything. Idle and active paint rates differ. |
+| Runtime | Sign-in and unlock task enabled here, launcher mutex, desktop mutex, reconnect loop | Three process attempts total, no durable lifecycle diagnostics. Interactive Windows apps need a signed-in user. |
+| Awareness | `core/screen_watch.py` samples all displays once per second, masks JARVIS, checks desktop lock and capture indicator, runs WinRT OCR | No continuous local vision model. Leave capture off until requested. |
+| Memory | SQLite organizer, FTS5 conversation search, facts, project jobs and reminders | Keyword search misses related concepts. Ollama loopback did not answer the baseline probe. |
+| Voice | Gemini Live, local faster-whisper, interruption, wake word, Piper/Kokoro, Forma question recovery | Accuracy under real microphone noise and headset switching needs physical tests. |
+| Devices | FastAPI over TLS, paired WebSocket deck, Android client and ADB helpers, casting and PJLink code | No evidence of a live watch, TV or projector. A web client cannot promise arbitrary watch haptics. |
+| Calls | `actions/phone.py` requests confirmation before native or provider calls. WhatsApp attendant and notes use separate audio routing. | Actual call audio depends on Windows routing. No outbound calls in automated checks. |
+| Privacy | Ignored config and memory directories, human confirmations, on-screen capture border | Gemini credential read from JSON by multiple entry points. Plugins and generated code execute as the Windows user. No general OS sandbox. |
+
+## Six-phase plan
+
+1. **Runtime and privacy** — Windows user-scoped [DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) via [pywin32](https://github.com/mhammond/pywin32), atomic key migration, restart throttling, private local diagnostics and a desktop stop control.
+2. **Situational HUD** — PyQt6 QPainter layers, [psutil](https://github.com/giampaolo/psutil) sampling, animated diagnostics and reversible existing views. [Cantina Creative's HUD work](https://www.cantinacreative.com/film/iron-man-3) informs visual hierarchy. Use original geometry and purpose-driven motion.
+3. **Private context** — existing [MSS](https://github.com/BoboTiG/python-mss), OpenCV and Windows OCR. Add local vector ranking alongside SQLite FTS. Evaluate [Ollama embeddings](https://github.com/ollama/ollama/blob/main/docs/capabilities/embeddings.mdx) and local VLM inference only with installed models, explicit capture and a resource budget.
+4. **Voice and initiative** — integrate calendar and system alerts with the existing scheduler. Preserve the [faster-whisper](https://github.com/SYSTRAN/faster-whisper) fallback and speech interruption. Keep dial confirmation and exercise with a simulated provider before a supervised hardware call.
+5. **Shared displays** — extend the existing [FastAPI](https://github.com/fastapi/fastapi) authenticated socket. Add a display-only presentation, test touch layouts, reconnect and stale data. Plan scoped device roles before unattended external displays.
+6. **Devices and release** — opt-in [Paho MQTT](https://github.com/eclipse-paho/paho.mqtt.python) integrations with an explicit topic allowlist. Validate hardware, isolate untrusted code, test failure paths and publish only reviewed source.
+
+## Dependencies and release limits
+
+Installed versions observed on the development machine include psutil 7.2.2 (BSD-3), pywin32 312 (PSF), MSS 10.2.0 (MIT), OpenCV 4.14 (Apache-2.0), FastAPI 0.141.1 (MIT), faster-whisper 1.2.1 (MIT) and Paho 2.1.0 (EPL-2.0 or BSD-3). These are existing dependencies. Check model weights separately from engine code. PyQt6 6.11 here reports GPL-3.0-only and the base project carries a CC BY-NC 4.0 notice. Review licensing before packaging or distributing a combined product. No third-party film, voice or art assets are included in this change.
+
+## Checkpoint 1 • Runtime and credentials
+
+Baseline passed 188 tests. Added bounded crash recovery with a five-minute healthy-run reset and rotating numeric-only lifecycle details in ignored `logs/runtime.jsonl`. Three new tests passed, including DPAPI round trip, key rotation and failed-write preservation. Migration runs before the dashboard starts on Windows. Only the Gemini field is migrated. A key sealed on one account may require re-entry on a different PC. Other plugin credentials still need separate review.
+
+Privacy Stop (Ctrl+Shift+F12 in JARVIS) mutes and closes the session and requests consent before the next start. This stops jobs and remote access along with JARVIS, not unrelated apps or independent processes. It is a software exit, not a physical sensor disconnect. Keep the machine signed in and awake for scheduled work. The launcher stops after six consecutive early failures. Inspect the local runtime log before manually relaunching.
+
+## Checkpoint 2 • Orbit
+
+A third, reversible HUD now renders a cached instrument layer, responsive voice core and rolling machine samples. The existing controls still cycle to the face and reactor. Live microphone state, screen watch and connected display count replace fixed badges. Active Orbit frames target a 16 ms timer, idle frames update at a lower rate. At 892 × 714 on this Windows machine, 60 hidden Qt widget renders with synthetic metrics averaged 5.8 ms per grab. This is not a sustained display or battery benchmark. Preview used synthetic dialogue, no screen capture.
+
+## Checkpoint 3 • Memory and screen awareness
+
+Installed and verified the pinned [all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) quantized ONNX file and tokenizer under ignored config. Apache-2.0 model, ONNX Runtime CPU and Hugging Face tokenizers. English recall keeps lexical results first and fills gaps using 384-dimensional sentence vectors. Arabic and explicit dates retain their lexical filters. Embeddings are private derived data stored in the same local SQLite file, not encrypted. Reinstall with `python -m core.semantic_recall` after installing requirements-personal.txt. The app never downloads model files during a search.
+
+Screen watch still requires an explicit start. Active changes briefly increase sampling to ~3 Hz with OCR throttled to ~1 Hz. To opt in to the experimental [Ollama vision adapter](https://docs.ollama.com/capabilities/vision), set `local_vision_model` in ignored config/api_keys.json to a locally installed vision model tag. One masked, resized focus frame can go to loopback every 12 seconds. No proxies or redirects. Empty or missing setting disables vision. Real local VLM inference remains unverified here. Stop watching before entering sensitive information.
+
+## Checkpoint 4 • Daily watch and calls
+
+Ask for a daily briefing or type `/daily`. When the desktop is unlocked, a local check runs every 30 seconds. The first check in the 07:00 and 19:00 hours produces a daily summary. Calendar, meeting and scheduled project notices have a ten-minute lead. Forma retains its own reminder system. Alerts cover low battery and disk space, with SQLite deduplication. Current conditions use the existing Open-Meteo adapter only when `weather_city` in ignored config/personal.json is set to a public city name. No location is inferred.
+
+Personal update calls now require the same visible confirmation as manual phone actions. A second request cannot replace a pending confirmation. Existing explicit SMS settings remain separate. No live call or SMS was sent.
+
+## Checkpoint 5 • Shared displays and Stage
+
+Use **F10**, **Open stage** or `/stage`. The second screen is preferred when present. On one display Stage fills that display. **F9** cycles displays. **Esc** exits Stage. Say **Back to the orb** or press **R** to clear the briefing. Public queries can use external media while Stage is open. Closing it restores the existing automatic-briefing preference. The stage reuses the primary briefing's media and does not start another camera or player. Visit laptop stats → Orbit on a paired deck for the ambient view. It shares the session's privileges and should only run on trusted devices. First local check detected one 1920 × 1080 Windows display. Physical secondary-display placement needs a connected monitor.
+
+## Checkpoint 6 • Device controls and verification
+
+The device hub now accepts the MQTT action with list, on and off modes. A named output needs interactive approval before publishing. To try a loopback broker, merge this example into the corresponding section of ignored `config/personal.json` without replacing existing devices.
+
+```json
+{
+  "device_hub": {
+    "mqtt": {
+      "host": "127.0.0.1",
+      "outputs": {
+        "desk lamp": {"topic": "workshop/lamp/set", "on": "ON", "off": "OFF"}
+      }
+    }
+  }
+}
+```
+
+Use a private IP with trusted TLS for a different machine. Optional broker credentials come from JARVIS_MQTT_USER and JARVIS_MQTT_PASSWORD. A broker receipt does not verify the physical device. No physical output was triggered during testing.
+
+Passed 198 tests with the optional deck and Holo Forma suites enabled. Rendered hidden Qt widgets at 1280 × 720, 1920 × 1080, 2560 × 1080 and 768 × 1024. The desktop-to-Stage check used a simulated five-sentence response with two public images. Verified late media preserves the full answer. Restarted the Windows launcher with Orbit, checked Gemini credential round-trip through both readers, and verified both local HTTPS endpoints served updated deck assets. Existing pairing was retained. No live microphone, personal screen capture, calls or physical device tests were used for this check.
+
+### Reproduce on Windows after Quick start
+
+```powershell
+$env:JARVIS_TEST_HOLO_FORMA='1'
+$env:JARVIS_TEST_DECK='1'
+$env:QT_QPA_PLATFORM='offscreen'
+.\.venv\Scripts\python.exe -m unittest discover -s tests
+Remove-Item Env:QT_QPA_PLATFORM
+```
+
+### Next session
+
+1. Exercise voice timing and interruption on the physical laptop. Test F9 with an extended display and mixed DPI, then unplug the second display during narration. Check frame pacing and idle power on battery.
+2. Test the paired phone, call routing and headset handoff with the owner. Validate device permissions before exposing the HUD to an unattended screen. Test an actual broker and verify device state separately.
+3. Evaluate a local vision model if installed. Keep context capture opt-in. Isolate plugin execution and review remaining credentials. The launcher runs after Windows sign-in. Pre-login background services, a physical sensor cutoff and dedicated smartwatch controls remain open.

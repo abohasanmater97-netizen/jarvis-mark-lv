@@ -400,6 +400,8 @@ class _SourceLoop(QWidget):
 
 
 class BriefingPanel(QWidget):
+    displayed = pyqtSignal(object)
+
     def __init__(self, accent, parent=None, *, camera_index=0, camera_ready=None, service=None):
         super().__init__(parent)
         self.setObjectName("visualBrief")
@@ -816,6 +818,7 @@ class BriefingPanel(QWidget):
         self._close_photo()
         self.stop_photo_camera()
         self._current = None
+        self.displayed.emit(None)
         self._recap.pause()
         for clip in self._source_loops:
             clip.load(None)
@@ -1152,6 +1155,7 @@ class BriefingPanel(QWidget):
     def _display(self, brief):
         previous = self._current
         self._current = brief
+        self.displayed.emit(brief)
         new = previous is None or previous.number != brief.number
         if new:
             self._close_photo()

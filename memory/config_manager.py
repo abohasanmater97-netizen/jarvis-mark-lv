@@ -18,21 +18,8 @@ def config_exists() -> bool:
     return CONFIG_FILE.exists()
 
 def save_api_keys(gemini_api_key: str) -> None:
-    ensure_config_dir()
-
-    data: dict = {}
-    if CONFIG_FILE.exists():
-        try:
-            data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-        except Exception:
-            data = {}
-
-    data["gemini_api_key"] = gemini_api_key.strip()
-
-    CONFIG_FILE.write_text(
-        json.dumps(data, indent=2),
-        encoding="utf-8"
-    )
+    from core.credential_store import update
+    update(CONFIG_FILE, gemini_api_key)
 
 def load_api_keys() -> dict:
     if not CONFIG_FILE.exists():
@@ -44,7 +31,8 @@ def load_api_keys() -> dict:
         return {}
 
 def get_gemini_key() -> str | None:
-    return load_api_keys().get("gemini_api_key")
+    from core.credential_store import reveal
+    return reveal(load_api_keys().get("gemini_api_key"))
 
 def is_configured() -> bool:
     key = get_gemini_key()
@@ -130,7 +118,7 @@ def save_push_to_talk_enabled(enabled: bool) -> None:
     _save_flag("push_to_talk_enabled", enabled)
 
 
-HUD_STYLES = ("face", "core")
+HUD_STYLES = ("face", "core", "orbit")
 
 
 def get_hud_style() -> str:

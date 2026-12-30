@@ -1603,6 +1603,9 @@ class JarvisLive:
                      "Use screen_process only for one-time screen questions or camera requests. "
                      "Screen watch includes every active display. The app reports ongoing changes itself. "
                      "Briefly confirm the command.")
+        parts.append("Use assistant_brief with focus=daily for a daily, morning or evening overview. "
+                     "Give the next commitment first. Never invent weather or a deadline. "
+                     "If the plan contains a conflict, offer one concrete option and wait before editing it.")
         parts.append("For personal facts call recall_memory for the latest value even if an older one is in context. "
                      "Use save_memory for clear personal details and corrections. To search previous conversations "
                      "call intelligence with action=recall and a topic or yesterday. Use project_job for tasks. "
@@ -1646,7 +1649,11 @@ class JarvisLive:
                      "local project priorities. Use live_traffic for a driving route or an explicitly requested traffic watch. "
                      "When explicitly asked for calm, focus, or normal mode, use intelligence with action=presence.")
         parts.append("For information requests, lead with the answer and then give distinct, concrete findings. "
-                     "The desktop turns your finished answer into a situation briefing. Use visual_briefing "
+                     "For a broad 'what do we know about' question, narrate one clear finding per sentence. "
+                     "Start with the identity, add useful context and one surprising verified detail, then offer "
+                     "two specific avenues for deeper exploration. Stop when dismissed. "
+                     "Use visual_briefing action=stage for open stage, orb for back to orb or that'll be all, "
+                     "stage-off for close stage. The desktop presents the spoken answer. Use visual_briefing "
                      "when the user explicitly asks to open, close, configure, or control that panel. "
                      "Use it for next or previous brief, pausing or resuming the briefing videos, opening or "
                      "zooming a briefing photo, and enabling or disabling briefing or photo hand controls. "
@@ -2209,6 +2216,7 @@ class JarvisLive:
         print("[JARVIS] 👂 Recv started")
         out_buf, in_buf = [], []
         raw_input = []
+        transcript_ready = False
         screen_control_used = False
         briefing_control_used = False
         forma_used = ""
@@ -2271,6 +2279,9 @@ class JarvisLive:
                                 # alone cannot show. Pure string work — it adds
                                 # nothing measurable to the response path.
                                 self._visemes.feed_text(txt)
+                                if in_buf and not self._interrupted:
+                                    self.ui.stage_preview(" ".join(in_buf), " ".join(out_buf)[:4000],
+                                                          voice_brief_revision, transcript_ready)
 
                         if sc.input_transcription and sc.input_transcription.text:
                             txt = _clean_transcript(sc.input_transcription.text)
@@ -2279,6 +2290,7 @@ class JarvisLive:
                                     voice_brief_revision = self.ui.visual_briefs.revision
                                 in_buf.append(txt)
                                 raw_input.append(sc.input_transcription.text)
+                                transcript_ready = bool(getattr(sc.input_transcription, "finished", False))
                                 self._last_user_speech = time.monotonic()
                                 if getattr(sc.input_transcription, "finished", False) and self._stop_screen_requested(
                                     " ".join(in_buf)
@@ -2936,6 +2948,45 @@ class JarvisLive:
                 print(f"[Dashboard] Command error: {e}")
                 await asyncio.sleep(0.5)
 
+    async def _sync_instruments(self):
+        while self._dashboard and not self.ui.job_stop.is_set():
+            state = ("PHONE" if self._phone_active else "SLEEPING" if not self._awake else
+                     "SPEAKING" if self._is_speaking else "MIC OFF" if self.ui.muted else
+                     "RECONNECTING" if not self._local_mode and not self.session else
+                     "PUSH TO TALK" if self._ptt_enabled and not self._ptt_held else "READY")
+            await self._dashboard.signal(state, self._screen_watch.active())
+            await asyncio.sleep(.5)
+
+    async def _run_daily_watch(self):
+        from core import daily_watch
+        from core.desktop_screen import desktop_unlocked
+        from core.whatsapp_attendant import call_active
+
+        while not self.ui.job_stop.is_set():
+            await asyncio.sleep(30)
+            try:
+                if not desktop_unlocked() or call_active() or self._phone_active:
+                    continue
+                for line, urgent in await asyncio.to_thread(daily_watch.alerts, datetime.now()):
+                    if not desktop_unlocked() or call_active():
+                        break
+                    self.ui.write_log("AGENDA: " + line)
+                    if self._dashboard:
+                        await self._dashboard.broadcast({"type": "job-update", "text": line,
+                                                         "urgent": urgent, "at": int(time.time() * 1000)})
+                    if (urgent and self.ui.presence_mode == "normal" and self._awake and not self.ui.muted and not self._phone_active
+                            and not self._is_speaking and not self._tail_active() and not self._text_lock.locked()
+                            and time.monotonic() - self._last_user_speech > 4):
+                        async with self._text_lock:
+                            self._local_speech_stop.clear()
+                            self.set_speaking(True)
+                            try:
+                                await asyncio.to_thread(self._speak_local, line)
+                            finally:
+                                self.set_speaking(False)
+            except Exception as exc:
+                self.ui.write_log(f"SYS: Daily monitor will retry ({type(exc).__name__}).")
+
     async def _run_personal_brief(self):
         from core import personal_brief, telephone
 
@@ -2955,8 +3006,12 @@ class JarvisLive:
                         destination = config.get("alert_number", "")
                         method = config.get("alert_method", "")
                         if method in {"call", "sms"} and destination:
-                            result = await asyncio.to_thread(telephone.send, method, destination,
-                                                             f"JARVIS update. {summary}. Open your dashboard for details.")
+                            from core.daily_watch import approve_call
+                            message = f"JARVIS update. {summary}. Open your dashboard for details."
+                            if method == "call":
+                                result = approve_call(destination, message)
+                            else:
+                                result = await asyncio.to_thread(telephone.send, method, destination, message)
                             self.ui.write_log(f"SYS: {result}")
             except Exception as exc:
                 self.ui.write_log(f"SYS: Briefing check failed ({type(exc).__name__}).")
@@ -3140,7 +3195,10 @@ class JarvisLive:
         # for host-API enumeration on the Qt thread.
         audio_devices.prefetch()
 
+        from core.semantic_recall import backfill
+        threading.Thread(target=backfill, args=(self.ui.job_stop,), daemon=True, name="recall-index").start()
         asyncio.create_task(self._run_personal_brief())
+        asyncio.create_task(self._run_daily_watch())
         try:
             await asyncio.to_thread(project_jobs.recover)
         except Exception as exc:
@@ -3153,6 +3211,7 @@ class JarvisLive:
                 asyncio.create_task(self._dashboard.serve())
                 asyncio.create_task(self._process_dashboard_commands())
                 asyncio.create_task(self._relay_phone_audio())
+                asyncio.create_task(self._sync_instruments())
             except Exception as e:
                 self.ui.write_log(f"SYS: Phone dashboard could not start ({type(e).__name__}).")
                 self._dashboard = None
@@ -3410,6 +3469,14 @@ def main():
             dashboard_lock.Close()
             show_existing_dashboard()
             return
+    from core.runtime_guard import allow_start
+    if not allow_start():
+        return
+    from core.credential_store import update
+    try:
+        update(API_CONFIG_PATH)
+    except Exception:
+        print("[Config] Windows key migration failed. Original configuration preserved.")
     ui = JarvisUI("face.png")
 
     def runner():
