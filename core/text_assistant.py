@@ -611,6 +611,8 @@ class TextAssistant:
             conversation_recall.reset_context()
             return "Started a new conversation."
         if command == "/stage":
+            if value.lower() in ("auto", "manual"):
+                return self.player.control_visual_briefing("stage-" + value.lower())
             return self.player.control_visual_briefing("stage-off" if value == "off" else "stage")
         if command == "/briefing":
             action, _, number = value.casefold().partition(" ")

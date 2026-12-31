@@ -257,6 +257,15 @@ def get_brief_enabled() -> bool:
     return load_api_keys().get("morning_brief_enabled", True)
 
 
+def get_auto_stage() -> bool:
+    # Fullscreen and online media are opt-in, separately from the dashboard.
+    return load_api_keys().get("auto_stage") is True
+
+
+def save_auto_stage(enabled: bool) -> None:
+    _save_flag("auto_stage", bool(enabled))
+
+
 def get_visual_brief_enabled() -> bool:
     return bool(load_api_keys().get("visual_brief_enabled", True))
 

@@ -14,7 +14,7 @@ from urllib.parse import quote, unquote, urlsplit
 
 import requests
 
-from memory.config_manager import get_visual_brief_enabled, save_visual_brief_enabled
+from memory.config_manager import get_auto_stage, get_visual_brief_enabled, save_auto_stage, save_visual_brief_enabled
 
 _COMMONS = "https://commons.wikimedia.org/w/api.php"
 _MEDIA_HOST = "upload.wikimedia.org"
@@ -29,7 +29,7 @@ _ACTION = re.compile(
 )
 _INFORMATION = re.compile(
     r"^(?:(?:please|can you|could you|would you)\s+)*(?:what|when|where|which|who|why|how|"
-    r"explain|describe|compare|define|research|find information|search|tell me about|give me an overview|"
+    r"explain|describe|compare|define|research|find information|search|tell me about|give me an overview|show me (?:photos|pictures|images|videos)|مين|من هو|من هي|احكيلي عن|"
     r"is|are|does|do|شو|ما|ماذا|كيف|لماذا|اشرح|قارن|ابحث)\b", re.IGNORECASE,
 )
 _PERSONAL = re.compile(
@@ -41,9 +41,10 @@ _PERSONAL = re.compile(
 )
 _QUESTION_PREFIX = re.compile(
     r"^(?:(?:please|can you|could you|would you)\s+)*(?:search (?:the web )?for|tell me about|"
+    r"show me (?:photos|images|pictures|videos)(?: and (?:photos|images|pictures|videos))? (?:of|about)|"
     r"what do we know about|who (?:is|was|are|were)|give me an overview of|explain(?: to me)?|describe|define|research|what (?:is|are)|"
     r"what(?:'|’)s|what causes|how (?:do|does|did|is|are)|why (?:do|does|is|are)|where (?:is|are)|"
-    r"اشرح(?: لي)?|ما (?:هو|هي)|شو (?:هو|هي)|ابحث عن)\s+", re.IGNORECASE,
+    r"اشرح(?: لي)?|ما (?:هو|هي)|شو (?:هو|هي)|ابحث عن|من (?:هو|هي)|مين(?: هو| هي)?|احكيلي عن)\s+", re.IGNORECASE,
 )
 _SPACE = re.compile(
     r"\b(?:nasa|space|solar|spacecraft|shuttle|rocket|astronaut|planet|planetary|moon|lunar|"
@@ -126,6 +127,31 @@ def _public_topic(text):
         query = re.sub(r"\s+(?:work|function)$", "", query, flags=re.I)
     query = re.sub(r"^(?:a|an|the)\s+", "", query, flags=re.IGNORECASE)
     return " ".join(query.split()[:16])[:128]
+
+
+# Require a research intent, not just a transcriber's question mark.
+_SKIP_STAGE = re.compile(
+    r"\b(?:you|your|we|us|it|this|that|here|there|now|today|tomorrow|yesterday|"
+    r"forma|froma|former schedule|inbox|mail|emails?|messages?|calendar|schedule|homework|"
+    r"calls?|calling|called|caller|contacts?|notifications?|reminders?|whatsapp|clipboard|desktop|webcam|screens?|"
+    r"tasks?|current time|time is it|what time|date is it|phone number|address|"
+    r"sign in|log in|passphrase|verification code|token|jarvis|stage|briefing|holo screen|"
+    r"أنت|انت|إنت|أنا|انا|اليوم|الساعة|عندي|علي|جدولي|فورما|رسائلي|شغلي|جهازي)\b"
+    r"|[\w.-]+\.(?:com|net|org|edu|gov|io|co\.uk)\b|(?:\d{1,3}\.){3}\d{1,3}|[\\/=@]",
+    re.IGNORECASE,
+)
+
+
+def auto_stage_topic(question):
+    from core.personal_memory import sensitive
+
+    query = _question(question)
+    if not information_request(query) or not _INFORMATION.match(query) or sensitive(query):
+        return ""
+    topic = _public_topic(query)
+    if not topic or _SKIP_STAGE.search(topic) or not re.search(r"[^\W\d_]", topic):
+        return ""
+    return topic
 
 
 def _summary(text):
@@ -382,7 +408,9 @@ def public_clips(query):
         for page in pages:
             info = (page.get("imageinfo") or [{}])[0]
             url = info.get("url")
-            if info.get("mime") not in {"video/webm", "video/ogg", "video/mp4"} or not _valid_link(url, _MEDIA_HOST):
+            # Commons labels Ogg video as application/ogg. Only accept .ogv, never generic audio.
+            ogv = info.get("mime") == "application/ogg" and page.get("title", "").lower().endswith(".ogv")
+            if (not ogv and info.get("mime") not in {"video/webm", "video/ogg", "video/mp4"}) or not _valid_link(url, _MEDIA_HOST):
                 continue
             asset = _attribution(page, info)
             if asset is None:
@@ -447,6 +475,9 @@ class VisualBriefs:
     def __init__(self, publish):
         self._send = publish
         self._stage = False
+        self._auto_stage = get_auto_stage()
+        self._opening = None
+        self._automatic = False
         self._stream = None
         self._latest = None
         self._lock = threading.RLock()
@@ -470,12 +501,45 @@ class VisualBriefs:
         with self._lock:
             return self._revision
 
+    def configure_stage(self, enabled):
+        with self._lock:
+            save_auto_stage(enabled)
+            self._auto_stage = enabled
+            if not enabled and self._opening is not None:
+                self.invalidate()
+
+    def begin_stage(self, question, revision):
+        """Queue media before generating speech. Late chunks cannot reopen a dismissed turn."""
+        question = _question(question)
+        with self._lock:
+            if (self._closed or not (self._auto_stage or self._stage) or revision != self._revision
+                    or not auto_stage_topic(question)):
+                return False
+            return self.present(question, revision=revision, _starting=True)
+
+    def take_open(self, number):
+        """Only the first delivery of this turn may raise the window."""
+        with self._lock:
+            if self._opening != number or number != self._revision:
+                return False
+            self._opening = None
+            self._automatic = True
+            return True
+
+    def can_preview(self, question, revision):
+        with self._lock:
+            if self._automatic:
+                return self._stream == (_question(question), revision)
+            return self._stage and (revision == self._revision or self._stream == (_question(question), revision))
+
     def stage(self, active):
         """A presentation can use public briefings without changing startup preferences."""
         with self._lock:
             self._stage = active
-            if not active and not self._enabled:
-                self.invalidate()
+            if not active:
+                if self._automatic or not self._enabled:
+                    self.invalidate()
+                self._automatic = False
 
     def latest_for(self, number):
         # A worker's queued media signal may arrive after the final voice transcript.
@@ -507,12 +571,14 @@ class VisualBriefs:
             save_visual_brief_enabled(enabled)
             self._enabled = enabled
             if not enabled:
+                self.configure_stage(False)
+                self._automatic = False
                 self._stage = False
                 self.invalidate()
 
     def invalidate(self, *, artifact=False):
         with self._lock:
-            self._stream = self._latest = None
+            self._opening = self._stream = self._latest = None
             self._revision += 1
             if not artifact:
                 self._last_reset = self._revision
@@ -540,11 +606,11 @@ class VisualBriefs:
                                 status="Enter a public topic above or choose one below."))
             return True
 
-    def present(self, question, answer="", *, revision=None, manual=False, refresh=None):
+    def present(self, question, answer="", *, revision=None, manual=False, refresh=None, _starting=False):
         question = _question(question)
         answer = str(answer or "").strip()
         summary = _summary(answer)
-        if not question or (not manual and (not summary or not information_request(question))):
+        if not question or (not manual and not _starting and (not summary or not information_request(question))):
             return False
         if not manual and answer.casefold().startswith(
             ("the request failed", "ollama http error", "unknown command", "i didn't hear any speech")
@@ -557,10 +623,18 @@ class VisualBriefs:
                 self._latest = replace(self._latest, summary=summary, answer=answer)
                 self._send(self._latest)
                 return True
-            if self._closed or (not manual and not self._enabled and not (self._stage and topic)) or stale:
+            # Auto-open is consent for the matching public turn only. An open window
+            # must not widen which subsequent questions are sent to media providers.
+            if self._automatic and not manual and not _starting and not auto_stage_topic(question):
+                return False
+            if self._closed or (not _starting and not manual and not self._enabled and not (self._stage and topic)) or stale:
                 return False
             alongside = refresh.alongside if refresh else revision is not None and revision != self._revision
             self.invalidate()
+            if _starting:
+                self._stream = (question, revision)
+                if not self._stage:
+                    self._opening = self._revision
             title = question.strip()[:120]
             status = "" if topic else "Private briefing · No web lookup"
             if not topic and not summary:

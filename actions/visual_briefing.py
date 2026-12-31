@@ -4,12 +4,16 @@ import re
 
 
 BRIEFING_CONTROLS = (
-    "stage", "stage-off", "orb",
+    "stage", "stage-off", "stage-auto", "stage-manual", "orb",
     "next", "previous", "pause", "resume", "photo", "close-photo",
     "hands-on", "hands-off", "brief-hands-on", "brief-hands-off", "zoom-in", "zoom-out", "reset-photo",
     "overview", "sources", "media", "compare", "save", "refresh", "next-photo", "previous-photo", "latest",
 )
 _PHRASES = {
+    "stage-auto": ("enable auto stage", "turn on auto stage", "enable automatic stage",
+                   "open stage automatically", "شغل العرض التلقائي"),
+    "stage-manual": ("disable auto stage", "turn off auto stage", "disable automatic stage",
+                     "stop opening stage automatically", "وقف العرض التلقائي"),
     "stage": ("open stage", "open the stage", "stage mode", "open stage mode", "open cinema mode",
               "open the big screen", "افتح شاشة العرض", "افتح وضع العرض"),
     "stage-off": ("close stage", "close the stage", "exit stage mode", "close stage mode", "سكر شاشة العرض"),
@@ -104,6 +108,7 @@ TOOL = {
         "Control the central visual briefing. For an explicitly requested visual briefing, use the user's public "
         "topic and optionally a short grounded answer. The panel looks up sources, images and playable media itself. "
         "Use stage to open the full-screen orb and cards, orb to clear the stage and stage-off to exit it. "
+        "Use stage-auto or stage-manual only for an explicit request to enable or disable automatic Stage. "
         "Use next or previous for briefing history, pause or resume for the briefing's video previews, "
         "latest for the newest brief, overview, media or sources to focus, compare for adjacent briefs, "
         "refresh to repeat the public lookup, save only when explicitly asked to save this brief to local notes, "

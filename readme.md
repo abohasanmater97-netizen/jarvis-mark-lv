@@ -10,10 +10,13 @@ Maintained by [@abohasanmater97-netizen](https://github.com/abohasanmater97-neti
 
 ## Stage and Orbit
 
-Say **“Jarvis, open Stage”** or press **F10** on the dashboard. Ask **“What do we know about Mars?”** The blue orb moves into the corner as JARVIS presents the answer. Gemini Live can start drawing cards as the transcript arrives. Local text mode uses the completed reply. Stage prefers a second Windows display and fills the current one when it is the only screen.
+Say **“Jarvis, enable auto Stage”** once or type `/stage auto`. Then ask **“What do we know about Mars?”** or **“Who is Cristiano Ronaldo?”** from the dashboard. JARVIS opens the presentation and starts searching for photos and muted video clips as soon as it identifies a public question. The blue orb moves into the corner as content arrives. Gemini Live can fill in cards during speech. Local mode starts the searches while it prepares the answer.
+
+Auto Stage is opt-in on a fresh installation. Public search terms go to external media services, and the topic and answer may appear on another display. Filters skip common personal queries and desktop commands, but they cannot identify every sensitive question. Use **“Disable auto Stage”** or `/stage manual` for manual presentation. The inline briefing preference is separate. Press **F10** or say **“Jarvis, open Stage”** to present manually. Stage prefers a second Windows display and fills the current one when it is the only screen.
 
 | Control | Action |
 |---|---|
+| Disable auto Stage | Close Stage and keep future presentations manual |
 | F9 in Stage | Move to the next connected display |
 | Hover or ← / → | Focus a finding |
 | Click or Enter | Enlarge the selection |

@@ -3476,6 +3476,8 @@ class MainWindow(QMainWindow):
         brief = self._visual_briefs.latest_for(brief.number)
         if brief is None or (self._brief_panel and self._brief_panel._current is brief):
             return
+        if self._visual_briefs.take_open(brief.number):
+            self._set_stage(True, restore=False)
         if self._brief_panel is None:
             from core.visual_brief_ui import BriefingPanel
 
@@ -3524,7 +3526,7 @@ class MainWindow(QMainWindow):
                 self._reference_close.hide()
 
     def _stage_preview(self, question, answer, revision, finished):
-        if self._stage and self._stage.isVisible() and self._visual_briefs.enabled:
+        if self._stage and self._stage.isVisible() and self._visual_briefs.can_preview(question, revision):
             from core.stage import public_question
             if public_question(question):
                 self._stage.preview(question, answer)
@@ -3535,7 +3537,7 @@ class MainWindow(QMainWindow):
         if self._stage:
             self._stage.present(brief)
 
-    def _set_stage(self, show):
+    def _set_stage(self, show, *, restore=True):
         if not show:
             if self._stage:
                 self._stage.close()
@@ -3547,7 +3549,7 @@ class MainWindow(QMainWindow):
         self._stage.setScreen(target)
         self._stage.setGeometry(target.geometry())
         self._stage.showFullScreen()
-        if self._brief_panel and self._brief_panel.isVisible():
+        if restore and self._brief_panel and self._brief_panel.isVisible():
             self._stage.present(self._brief_panel._current)
         return "Stage is open. Ask a question or say back to the orb."
 
@@ -3567,7 +3569,13 @@ class MainWindow(QMainWindow):
         if not reply.set_running_or_notify_cancel():
             return
         try:
-            if action in ("stage", "stage-off"):
+            if action in ("stage-auto", "stage-manual"):
+                automatic = action == "stage-auto"
+                self._visual_briefs.configure_stage(automatic)
+                if not automatic:
+                    self._set_stage(False)
+                result = "Automatic Stage is on." if automatic else "Stage will open only when requested."
+            elif action in ("stage", "stage-off"):
                 result = self._set_stage(action == "stage")
             elif action == "orb":
                 self._close_visual_brief()
@@ -6610,8 +6618,7 @@ class JarvisUI:
             return "The widget did not respond in time."
 
     def stage_preview(self, question, answer, revision, finished):
-        if self._win._stage is not None:
-            self._win._stage_preview_sig.emit(question, answer, revision, finished)
+        self._win._stage_preview_sig.emit(question, answer, revision, finished)
 
     def control_visual_briefing(self, action, photo=1):
         reply = Future()

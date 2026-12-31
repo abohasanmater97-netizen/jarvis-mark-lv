@@ -90,3 +90,11 @@ Remove-Item Env:QT_QPA_PLATFORM
 1. Exercise voice timing and interruption on the physical laptop. Test F9 with an extended display and mixed DPI, then unplug the second display during narration. Check frame pacing and idle power on battery.
 2. Test the paired phone, call routing and headset handoff with the owner. Validate device permissions before exposing the HUD to an unattended screen. Test an actual broker and verify device state separately.
 3. Evaluate a local vision model if installed. Keep context capture opt-in. Isolate plugin execution and review remaining credentials. The launcher runs after Windows sign-in. Pre-login background services, a physical sensor cutoff and dedicated smartwatch controls remain open.
+
+## Checkpoint 7 • Automatic Stage
+
+Added optional `/stage auto` and `/stage manual` modes, also available as “Enable auto Stage” and “Disable auto Stage”. The preference is local and separate from automatic inline briefings. Voice starts the public lookup when the transcript finishes or when the first reply arrives if the completion signal is absent. Desktop text starts before the local answer is ready. Dismissing the window invalidates the active turn. The existing providers handle photos, source excerpts and muted clips in parallel. Added support for .ogv video described as application/ogg, including small WebM derivatives.
+
+Tested with synthetic narration and real public Mars media in hidden Qt windows. The first run opened in 0.11 s, received two photos in 2.9 s and decoded a video preview in 3.5 s. A separate two-display run verified secondary selection, F9 relocation, pause, resume, close and no late re-opening. No capture of either desktop. Media timing varies with network and search availability. On some queries the source returned a busy error. Live microphone timing and mixed-DPI hot unplug still need confirmation.
+
+Released after all 202 tests passed. Enabled the local Auto Stage preference, restarted the dashboard and verified that both HTTPS listeners returned the current phone UI. The restart ended the previous screen-watch session. No monitoring was started by the tests.

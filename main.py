@@ -989,6 +989,16 @@ class JarvisLive:
             # Keep a gap for voice commands and announce only the latest pending change.
             await asyncio.sleep(0.75)
 
+    def _begin_stage(self, question, revision):
+        """Give media a head start, without waiting for the model or blocking playback."""
+        if revision is None or self.ui.holo_active is True or not information_request(question):
+            return
+        from core.desktop_screen import desktop_unlocked
+        from core.whatsapp_attendant import call_active
+
+        if not call_active() and desktop_unlocked():
+            self.ui.visual_briefs.begin_stage(question, revision)
+
     async def _submit_text(self, text: str, *, remote=False, voice=False) -> bool | None:
         text = str(text).strip()
         if not text:
@@ -1061,6 +1071,8 @@ class JarvisLive:
                 if self._typed_visual_turn is visual_turn:
                     self._typed_visual_turn = None
                 raise
+            if visual_turn:
+                self._begin_stage(*visual_turn)
             return
         if self._text_lock.locked():
             if text.startswith("/input "):
@@ -1108,6 +1120,8 @@ class JarvisLive:
                             text = "/forma answer"
                             result = await asyncio.to_thread(forma_voice.execute, checkin)
                         else:
+                            if text and not direct_phrase(text):
+                                self._begin_stage(text, visual_revision)
                             result = (await asyncio.to_thread(self._text_assistant.reply, text, spoken=True)
                                       if text else "I didn't hear any speech.")
                 elif text.startswith("/say "):
@@ -1115,6 +1129,10 @@ class JarvisLive:
                     result = spoken or "Add the words to speak after /say."
                     voice = True
                 else:
+                    if not text.startswith("/"):
+                        self._begin_stage(question, visual_revision)
+                    elif text.startswith("/study "):
+                        self._begin_stage("Explain " + text[len("/study "):].strip(), visual_revision)
                     result = await asyncio.to_thread(self._text_assistant.reply, text, spoken=voice)
             except Exception as exc:
                 handled = False
@@ -2279,9 +2297,6 @@ class JarvisLive:
                                 # alone cannot show. Pure string work — it adds
                                 # nothing measurable to the response path.
                                 self._visemes.feed_text(txt)
-                                if in_buf and not self._interrupted:
-                                    self.ui.stage_preview(" ".join(in_buf), " ".join(out_buf)[:4000],
-                                                          voice_brief_revision, transcript_ready)
 
                         if sc.input_transcription and sc.input_transcription.text:
                             txt = _clean_transcript(sc.input_transcription.text)
@@ -2290,14 +2305,28 @@ class JarvisLive:
                                     voice_brief_revision = self.ui.visual_briefs.revision
                                 in_buf.append(txt)
                                 raw_input.append(sc.input_transcription.text)
-                                transcript_ready = bool(getattr(sc.input_transcription, "finished", False))
                                 self._last_user_speech = time.monotonic()
                                 if getattr(sc.input_transcription, "finished", False) and self._stop_screen_requested(
                                     " ".join(in_buf)
                                 ):
                                     self._screen_watch.stop()
 
+                        # Live providers may send an empty "finished" event or omit it.
+                        # Start once on completion, otherwise when the reply begins.
+                        if not self._interrupted:
+                            output = sc.output_transcription and sc.output_transcription.text
+                            if in_buf and not transcript_ready and (
+                                getattr(sc.input_transcription, "finished", False) or output or sc.turn_complete
+                            ):
+                                transcript_ready = True
+                                self._begin_stage(" ".join(in_buf), voice_brief_revision)
+                            turn = ((" ".join(in_buf), voice_brief_revision) if in_buf else
+                                    pending_brief or self._typed_visual_turn)
+                            if turn and out_buf and (output or sc.input_transcription):
+                                self.ui.stage_preview(turn[0], " ".join(out_buf)[:4000], turn[1], True)
+
                         if sc.turn_complete:
+                            transcript_ready = False
                             if self._turn_done_event:
                                 self._turn_done_event.set()
                             if self._screen_watch.active() and self._stop_screen_requested(" ".join(in_buf)):

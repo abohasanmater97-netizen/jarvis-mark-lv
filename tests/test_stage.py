@@ -1,5 +1,6 @@
 """Use synthetic briefings and images only. Do not open hardware or external services."""
 
+import asyncio
 import os
 import time
 import unittest
@@ -56,6 +57,112 @@ class StageRouting(unittest.TestCase):
             service.stage(False)
             self.assertFalse(service.enabled)
             self.assertFalse(service.present(question, final, revision=rev))
+
+    def test_automatic_topics_and_switches(self):
+        self.assertEqual(direct_phrase("Jarvis, enable auto stage"), "/briefing stage-auto")
+        self.assertEqual(direct_phrase("Disable auto stage"), "/briefing stage-manual")
+        for q, topic in (
+            ("Jarvis, what do we know about Bruce Wayne?", "Bruce Wayne"),
+            ("How do solar panels work?", "solar panels"),
+            ("Who is Cristiano Ronaldo?", "Cristiano Ronaldo"),
+            ("Show me photos and videos of Mars", "Mars"),
+            ("مين هو كريستيانو رونالدو؟", "كريستيانو رونالدو"),
+        ):
+            self.assertEqual(vb.auto_stage_topic(q), topic)
+        for q in ("Who is calling?", "What is my account?", "What time is it?",
+                  "What did I finish on Forma?", "Show me my screen", "How are you?", "Explain this file",
+                  "What is a verification code?", "افتح شاشة العرض", "شو عندي اليوم؟",
+                  "Can you open calculator?", "Tell me about user@example.org", "Close stage"):
+            self.assertFalse(vb.auto_stage_topic(q), q)
+
+    def test_auto_window_is_opened_once_and_only_for_current_public_turn(self):
+        output = []
+        question = "Tell me about Mars"
+        with (patch.object(vb, "get_auto_stage", return_value=False),
+              patch.object(vb, "save_auto_stage") as save,
+              patch.object(vb, "get_visual_brief_enabled", return_value=False),
+              patch.object(vb, "public_images", return_value=()) as images,
+              patch.object(vb, "public_clips", return_value=()) as clips,
+              patch.object(vb, "public_sources", return_value=())):
+            service = vb.VisualBriefs(output.append)
+            self.addCleanup(service.shutdown)
+            self.assertFalse(service.begin_stage(question, 0))
+            service.configure_stage(True)
+            save.assert_called_once_with(True)
+            self.assertTrue(service.begin_stage(question, 0))
+            self.assertEqual(output[0].answer, "")
+            self.assertTrue(service.take_open(1))
+            service.stage(True)
+            self.assertFalse(service.take_open(1))
+            self.assertFalse(service.begin_stage(question, 0))
+            self.assertTrue(service.can_preview(question, 0))
+            service.narrate(question, "Mars is red.", 0)
+            for _ in range(100):
+                if not output[-1].pending:
+                    break
+                time.sleep(.01)
+            self.assertTrue(service.present(question, "Mars is red. It has two moons.", revision=0))
+            self.assertFalse(service.begin_stage("Who is calling?", 1))
+            self.assertFalse(service.can_preview("Who is calling?", 1))
+            self.assertFalse(service.present("Who is calling?", "A private answer.", revision=1))
+            service.stage(False)
+            self.assertFalse(service.begin_stage(question, 0))
+            self.assertFalse(service.present(question, "A late chunk.", revision=0))
+            self.assertEqual(output[-1].answer, "Mars is red. It has two moons.")
+            images.assert_called_once_with("Mars")
+            clips.assert_called_once_with("Mars")
+
+    def test_ogg_video_gets_a_small_webm_preview(self):
+        page = {"title": "File:Test.ogv", "imageinfo": [{
+            "mime": "application/ogg", "url": "https://upload.wikimedia.org/test.ogv",
+            "size": 100_000_000, "extmetadata": {"LicenseShortName": {"value": "CC BY"}},
+        }]}
+        preview = "https://upload.wikimedia.org/preview.webm"
+        derivative = {"videoinfo": [{"derivatives": [{"type": "video/webm", "src": preview, "width": 426}]}]}
+        with patch.object(vb, "_api", side_effect=[[page], [derivative]]):
+            self.assertEqual(vb.public_clips("sample")[0].video, preview)
+
+    def test_live_opens_before_speech_and_handles_missing_final_flag(self):
+        from main import JarvisLive
+
+        def message(text=None, finished=False, output=None):
+            sc = SimpleNamespace(
+                input_transcription=SimpleNamespace(text=text, finished=finished) if text is not None else None,
+                output_transcription=SimpleNamespace(text=output) if output else None, turn_complete=False,
+            )
+            return SimpleNamespace(server_content=sc, tool_call=None, data=None)
+
+        for final in (True, False):
+            live = Mock(_dashboard=None, _interrupted=False, _typed_visual_turn=None, _turn_done_event=None)
+            live.ui.holo_active = False
+            live.ui.visual_briefs.revision = 7
+            live._begin_stage = JarvisLive._begin_stage.__get__(live)
+            start = live.ui.visual_briefs.begin_stage
+
+            async def receive():
+                yield message("Tell me")
+                start.assert_not_called()
+                yield message("about Mars")
+                start.assert_not_called()
+                if final:
+                    yield message("", finished=True)
+                    start.assert_called_once_with("Tell me about Mars", 7)
+                yield message(output="Mars is red.")
+                start.assert_called_once_with("Tell me about Mars", 7)
+                live.ui.stage_preview.assert_called_once_with("Tell me about Mars", "Mars is red.", 7, True)
+                yield message(output="It has two moons.")
+                start.assert_called_once()
+                raise asyncio.CancelledError
+
+            live.session.receive = receive
+            with (patch("core.desktop_screen.desktop_unlocked", return_value=True),
+                  patch("core.whatsapp_attendant.call_active", return_value=False),
+                  self.assertRaises(asyncio.CancelledError)):
+                asyncio.run(JarvisLive._receive_audio(live))
+            start.reset_mock()
+            with patch("core.desktop_screen.desktop_unlocked", return_value=False):
+                live._begin_stage("Explain gravity", 8)
+                start.assert_not_called()
 
     def test_day_and_call_gate(self):
         now = datetime(2026, 1, 5, 7, 30)

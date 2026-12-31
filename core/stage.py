@@ -262,13 +262,18 @@ class Stage(QWidget):
                 tag, copy = "Media", title
             else:
                 continue
+            if i == 0 and clip:
+                paused = getattr(self.owner._brief_panel, "_paused", False)
+                tag = "Video   /   Paused" if paused else "Video   /   Muted"
             cards.append((tag, copy, picture))
         return cards
 
     def paintEvent(self, event):
         w, h = self.width(), self.height()
         now = time.monotonic()
-        active = bool(self.question)
+        waiting = bool(self.question and not self.lines and not self.photos
+                       and not (self.brief and (self.brief.sources or self._clip())))
+        active = bool(self.question and not waiting)
         level = self.owner.hud._amp_disp if not self.owner.hud.muted else 0
         fps = 16 if not active and (level > 0.025 or self.owner.hud.speaking) else 33 if not active else 48
         if self.timer.interval() != fps:
@@ -289,7 +294,11 @@ class Stage(QWidget):
         size = max(14, min(27, h * 0.025))
         if not active:
             state = "MIC OFF" if self.owner.hud.muted else self.owner.hud.state
-            text(p, QRectF(0, h * 0.758, w, 32), "J  A  R  V  I  S", size, ICE, True, True)
+            title = self.question if waiting else "J  A  R  V  I  S"
+            if waiting:
+                state = "GATHERING MEDIA" if self.brief and self.brief.pending else "AWAITING ANSWER"
+                self.started = now
+            text(p, QRectF(w * .08, h * 0.758, w * .84, 32), title, size, ICE, True, True)
             text(p, QRectF(0, h * 0.758 + 33, w, 25), state, size * 0.75, CYAN, True)
         else:
             text(
