@@ -89,6 +89,7 @@ def save_voice(voice_name: str) -> None:
             data = {}
     v = (voice_name or "").strip()
     data["voice_name"] = v if v in AVAILABLE_VOICES else DEFAULT_VOICE
+    data["live_studio"] = False
     CONFIG_FILE.write_text(json.dumps(data, indent=4), encoding="utf-8")
 
 

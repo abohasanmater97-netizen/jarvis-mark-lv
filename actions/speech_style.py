@@ -9,7 +9,7 @@ def speech_style(parameters):
 
 TOOL = {
     "name": "speech_style",
-    "description": "Change JARVIS's speaking manner, voice, or regional Arabic profile. Use manner=jarvis for a composed British assistant style, natural to restore the default, or voice for the requested Gemini Live voice. If the user explicitly asks which voices are available, call without arguments.",
+    "description": "Change JARVIS's speaking manner, voice, or regional Arabic profile. Use manner=jarvis for a composed British assistant style, natural to restore the default, or voice for the requested Gemini Live voice. For the preview voice or JARVIS voice use local_voice=jarvis. This also enables Studio for English in Live mode. If the user explicitly asks which voices are available, call without arguments.",
     "parameters": {"type": "OBJECT", "properties": {
         "profile": {"type": "STRING", "enum": [*PROFILES, "off"]},
         "manner": {"type": "STRING", "enum": list(STYLES)},

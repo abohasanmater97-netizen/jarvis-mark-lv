@@ -171,7 +171,9 @@ Say “Hey Jarvis” to wake the local assistant, then “Preview your voice”.
 
 | Try it | Result |
 | --- | --- |
-| “Use the Jarvis voice” or `/voice jarvis` | Select the studio voice and concise speaking style. `/voice classic` restores the earlier tuned Alan preset. |
+| “Use the Jarvis voice” or `/voice jarvis` | Select the same Studio preset for local and live English replies. |
+| `/voice Charon` | Return live output to the selected Gemini voice. The local preset stays available. |
+| `/voice classic` | Use the earlier tuned Alan preset for local speech. |
 | “Use the George voice” | Try a richer offline voice. George, Fable, Daniel and Lewis use Kokoro and can be slower on a laptop CPU. |
 | “Say that again” or “عيدها” | Replay the last local reply without re-running its command. |
 | “Use accurate listening” or “Use fast listening” | Switch between multilingual Whisper small and base. Models download on first use. |
@@ -181,6 +183,8 @@ Say “Hey Jarvis” to wake the local assistant, then “Preview your voice”.
 **Forma voice questions.** Ask “Jarvis, what have I done today on my Forma schedule?” to hear the activities marked complete. If Gemini Live says “Checking Forma” and JARVIS cannot match the transcript, it retries the last ten seconds of laptop speech with a cached Whisper model. The retry uses memory only and can read your schedule or water total. Changes to your account require a recognized command on the first pass.
 
 For a new Windows installation, use `requirements-personal.txt`. Store model files under `%LOCALAPPDATA%\MARK LV\voices`. Select `/voice jarvis` before `/whatsapp-answer` or `/whatsapp-away` to use the same studio voice for WhatsApp greetings and follow-ups. Gemini Live chat keeps its separate voice.
+
+In Live mode, Gemini still handles conversation and receives microphone audio when active. With Studio selected, JARVIS renders the output transcript locally in short phrases. It waits for enough words to speak naturally, which can add a pause. The live player keeps the waveform, echo guard and interruption controls. Press Esc on the main dashboard to interrupt. Arabic and other non-Latin scripts can use the provider's audio. When a transcript is unavailable or rendering fails before playback begins, the original audio is used when available.
 
 * **Studio** – Put [Piper VCTK medium](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_GB/vctk/medium) and its matching `.onnx.json` file in the voices folder. In the project environment, install `onnx` and run `python -m core.cinematic_voice` once. This builds the custom speaker locally. The source is the [CSTR VCTK Corpus 0.92](https://doi.org/10.7488/ds/2645) by Junichi Yamagishi, Christophe Veaux and Kirsten MacDonald, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The builder blends four speaker embeddings. The original model stays intact.
 * **Classic** – [Alan medium](https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_GB/alan/medium) and its JSON file provide a fallback when the studio model is absent.

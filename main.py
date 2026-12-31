@@ -551,6 +551,7 @@ class JarvisLive:
         self._asst_name     = "JARVIS"   # updated each session from config
         self.session              = None
         self.audio_in_queue       = None
+        self._live_voice = None
         self.out_queue            = None
         self._loop                     = None
         self._is_speaking         = False
@@ -599,7 +600,7 @@ class JarvisLive:
         self.ui.ptt_hold          = self._on_ptt
         self.ui.on_text_command   = self._on_text_command
         self.ui.on_remote_clicked = self._make_remote_key
-        self.ui.on_interrupt      = self.interrupt
+        self.ui.on_interrupt      = self._interrupt_from_dashboard
         self.ui.on_voice_change   = self._on_voice_change     # voice picker → rebuild session
         self.ui.on_audio_device_change = self._on_audio_device_change
         self.ui.recover_audio = self._on_audio_device_change
@@ -1493,12 +1494,25 @@ class JarvisLive:
         except Exception:
             pass
 
+    def _interrupt_from_dashboard(self):
+        # Qt owns the button. The asyncio loop owns both playback queues.
+        if self._loop and self._loop.is_running():
+            self._loop.call_soon_threadsafe(self.interrupt)
+        else:
+            self.interrupt()
+
     def interrupt(self) -> None:
         """Stop JARVIS mid-speech: drain queued audio and open mic immediately."""
         if self._screen_speech_stop is not None:
             self._screen_speech_stop.set()
             return
-        self._interrupted = True
+        # The server may already have finished while the local narrator is playing.
+        # Do not discard the start of the user's next reply in that case.
+        if self._live_voice is not None:
+            self._interrupted = self._interrupted or self._live_voice.turn is not None
+            self._live_voice.cancel()
+        else:
+            self._interrupted = True
         self._local_speech_stop.set()
         q = self.audio_in_queue
         if q:
@@ -1681,6 +1695,16 @@ class JarvisLive:
                      "Use it for next or previous brief, pausing or resuming the briefing videos, opening or "
                      "zooming a briefing photo, and enabling or disabling briefing or photo hand controls. "
                      "Report the tool result.")
+        if speech_profiles.live_studio_enabled():
+            parts.append("Talk as a trusted colleague sitting beside the owner. Use natural contractions, "
+                         "complete sentences and a varied rhythm. Lead with a short useful thought, then pause. "
+                         "For example, if a demo is in five minutes and the radio is untested, say "
+                         "‘I'd check the radio first, sir. One successful call should tell us whether we can "
+                         "go ahead.’ Adapt the reasoning to the real situation. Avoid clipped status labels, "
+                         "military jargon, and stock endings like ‘Proceed?’. Follow the thread when corrected "
+                         "or interrupted. Do not repeat the question or offer a menu. Ask a follow-up only "
+                         "when the answer changes the next step. Keep the user's Arabic register on language "
+                         "switches. Never dictate stage directions or imply that an unchecked result is verified.")
         if manner := speech_profiles.instruction():
             parts.append(manner)
 
@@ -2276,18 +2300,19 @@ class JarvisLive:
                         else:
                             if self._turn_done_event and self._turn_done_event.is_set():
                                 self._turn_done_event.clear()
-                            # Split into ~50 ms chunks so interrupt() stops audio within 50 ms
-                            # (24000 Hz × 2 bytes/sample × 0.05 s = 2400 bytes per slice)
-                            _audio_data = response.data
-                            _SLICE = 2400
-                            for _i in range(0, len(_audio_data), _SLICE):
-                                self.audio_in_queue.put_nowait(_audio_data[_i : _i + _SLICE])
+                            self._live_voice.audio(response.data)
 
                     if response.server_content:
                         sc = response.server_content
 
-                        if sc.output_transcription and sc.output_transcription.text:
-                            txt = _clean_transcript(sc.output_transcription.text)
+                        if getattr(sc, "interrupted", False) and not self._interrupted:
+                            self.interrupt()
+                            self._interrupted = True
+                        if sc.output_transcription and sc.output_transcription.text and not self._interrupted:
+                            raw_output = sc.output_transcription.text
+                            txt = _clean_transcript(raw_output)
+                            if not txt and raw_output.isspace():
+                                self._live_voice.transcript(" ")
                             # A turn that involves a tool call passes through
                             # several turn_completes, and the API re-sends the
                             # tail of the transcript across them. Comparing only
@@ -2297,6 +2322,7 @@ class JarvisLive:
                             # twice AND made the avatar mouth it twice.
                             if txt and not _is_repeat_chunk(txt, out_buf):
                                 out_buf.append(txt)
+                                self._live_voice.transcript(_CTRL_RE.sub("", raw_output))
                                 # Hand the words to the mouth as they arrive, so
                                 # the avatar can form the consonants the audio
                                 # alone cannot show. Pure string work — it adds
@@ -2332,6 +2358,7 @@ class JarvisLive:
 
                         if sc.turn_complete:
                             transcript_ready = False
+                            self._live_voice.finish()
                             if self._turn_done_event:
                                 self._turn_done_event.set()
                             if self._screen_watch.active() and self._stop_screen_requested(" ".join(in_buf)):
@@ -2571,6 +2598,7 @@ class JarvisLive:
                         self._turn_done_event
                         and self._turn_done_event.is_set()
                         and self.audio_in_queue.empty()
+                        and not self._live_voice.busy
                     ):
                         if self._screen_speech_stop is None:
                             self.set_speaking(False)
@@ -2578,15 +2606,16 @@ class JarvisLive:
                     continue
 
                 if self._screen_speech_stop is not None:
+                    token = self._live_voice.stop
                     self._screen_speech_stop.set()
                     await self._screen_speech_done.wait()
+                    if token.is_set():
+                        continue
                 self.set_speaking(True)
 
-                # Batch all immediately-available chunks into one write to reduce
-                # thread-pool round-trips (was one asyncio.to_thread per 50ms slice).
-                # Cap at ~200 ms so interrupt() still stops audio within ~200 ms.
+                # Keep at most 80 ms in a write so barge-in can cut a long sentence short.
                 batch = bytearray(chunk)
-                while len(batch) < 9600:   # 9600 bytes ≈ 200 ms at 24 kHz / 16-bit mono
+                while len(batch) < 3840:
                     try:
                         batch.extend(self.audio_in_queue.get_nowait())
                     except asyncio.QueueEmpty:
@@ -3320,6 +3349,8 @@ class JarvisLive:
                     self._typed_history.clear()
                     self._typed_visual_turn = None
                     self.audio_in_queue   = asyncio.Queue()
+                    from core.live_voice import LiveVoice
+                    self._live_voice = LiveVoice(self.audio_in_queue, self.ui.write_log, RECEIVE_SAMPLE_RATE)
                     self.out_queue        = asyncio.Queue(maxsize=200)
                     self._turn_done_event = asyncio.Event()
 
@@ -3347,6 +3378,8 @@ class JarvisLive:
                     else:
                         self.ui.set_state("MUTED" if self.ui.muted else "LISTENING")
                         self.ui.write_log("SYS: JARVIS online.")
+                    if speech_profiles.live_studio_enabled():
+                        self.ui.write_log("SYS: JARVIS Studio · live English voice ready.")
 
                     if self._dashboard:
                         await self._dashboard.broadcast({"type": "status", "state": "active"})
@@ -3355,6 +3388,7 @@ class JarvisLive:
                     tg.create_task(self._watch_reconnect())
                     tg.create_task(self._send_realtime())
                     tg.create_task(self._listen_audio())
+                    tg.create_task(self._live_voice.run())
                     tg.create_task(self._receive_audio())
                     tg.create_task(self._play_audio())
                     tg.create_task(self._run_system_monitor())

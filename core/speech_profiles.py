@@ -95,6 +95,7 @@ def configure(*, profile=None, manner=None, voice=None, local_voice=None):
         if value is None:
             return f"Choose a Gemini Live voice: {', '.join(AVAILABLE_VOICES)}."
         fields["voice_name"] = value
+        fields["live_studio"] = False
     if local_voice is not None and str(local_voice).strip():
         value = str(local_voice).strip().lower()
         if value != "system" and value not in LOCAL_VOICES:
@@ -110,9 +111,13 @@ def configure(*, profile=None, manner=None, voice=None, local_voice=None):
         if value in ("jarvis", "classic") and manner is None:
             fields["speech_manner"] = "jarvis"
         fields["local_voice"] = value
+        if value == "jarvis" and not voice:
+            fields["live_studio"] = True
     if fields:
         _patch_config(**fields)
     profile, manner, live, local = preferences()
+    if live_studio_enabled():
+        live = f"JARVIS Studio for English, {live} for other languages"
     status = f"Live voice {live}. Speaking style {manner}. Offline voice {local}."
     if profile in PROFILES:
         status += f" Regional profile: {PROFILES[profile]}."
@@ -138,6 +143,10 @@ def change(profile):
 def _model_path(name):
     data_dir = Path(os.getenv("LOCALAPPDATA") or Path.home() / ".local" / "share")
     return data_dir / "MARK LV" / "voices" / (LOCAL_VOICES[name] + ".onnx")
+
+
+def live_studio_enabled():
+    return load_api_keys().get("live_studio") is True and studio_ready()
 
 
 def studio_ready():
