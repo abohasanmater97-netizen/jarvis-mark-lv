@@ -87,7 +87,11 @@ class Orbit:
     def paint(self, p, w, h, amplitude, muted, theme):
         p.save()
         cx, cy = w / 2, (h - 58) / 2
-        r = max(50, min(0.43 * w, cy - 22))
+        # Reserve a top strip for readings when there is no room beside the ring.
+        compact = w < 580 or h <= 315
+        if compact:
+            cy += 18
+        r = max(50, min(.42 * w, cy - 56) if compact else min(cx - 144, cy - 22))
         key = (w, h, theme.PRI)
         if key != self.key:
             self.background(w, h, r, cx, cy, theme)
@@ -129,8 +133,8 @@ class Orbit:
                     4,
                 )
         room = cx - r - 38
-        if room > 100 and h > 315:
-            aux = ("gpu", "GRAPHICS") if metrics.get("gpu", -1) >= 0 else ("disk", "SYSTEM DISK")
+        if not compact:
+            aux = ("disk", "SYSTEM DISK")
             width = min(162, room)
             for i, (name, title) in enumerate(
                 (("cpu", "PROCESSOR"), ("mem", "MEMORY"), ("net", "NETWORK"), aux)
@@ -152,8 +156,17 @@ class Orbit:
                             QPointF(xx, y + 32),
                             QPointF(xx, y + 31 - max(0, sample.get(name, 0)) / scale * 13),
                         )
+        elif w >= 300:
+            # Keep the status line and waveform beneath the circle unobstructed.
+            col = w / 4
+            for i, name in enumerate(("cpu", "mem", "net", "disk")):
+                value = metrics.get(name, -1)
+                reading = "—" if value < 0 else f"{value:.1f} MB/s" if name == "net" else f"{value:.0f}%"
+                x = -cx + i * col
+                label(p, x, 16 - cy, col, ("CPU", "RAM", "NETWORK", "DISK")[i], 10, "#83bacc")
+                label(p, x, 32 - cy, col, reading, 12, "#e0f9ff")
         p.restore()
-        if w >= 550:
+        if not compact:
             label(
                 p,
                 20,

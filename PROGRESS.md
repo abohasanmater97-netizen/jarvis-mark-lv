@@ -112,3 +112,11 @@ Select `/voice jarvis` with the installed Studio preset to route English Live tr
 The installed preference is enabled and the previous Arabic profile and automatic Stage setting were preserved. Two live synthetic speech exchanges exercised a follow-up question with real provider audio and transcripts. In the second exchange Studio audio began about 1.1 and 2.0 seconds after the respective first provider audio packets. The extra delay varies with sentence length and CPU load. Saved a 13.5-second answer sample locally outside Git. A separate in-memory test of the receive and playback methods confirmed 24 kHz output, echo reference, maximum 80 ms writes and no duplicate provider sound. Physical microphone echo, interruption timing in a room and non-English voice switching still need listening tests.
 
 The full rerun passed 213 tests. The first run had one Forma timeline error, which passed in isolation before the clean rerun. Verified that the restarted dashboard responded and both local HTTPS ports served the current deck.
+
+## Checkpoint 10 • Desktop console and English Studio delivery
+
+Kept the animated Orbit centre and CPU, RAM, network and disk readouts at both wide and compact sizes. Added a timestamped activity timeline, an on-demand saved-call panel with refresh and expand, attachment details and clearer send, microphone and interrupt controls.
+
+Kept the Studio speaker and pitch. Removed six delayed copies from the effect, softened equalisation, trimmed phrase padding and moved live speech delivery to earlier clause breaks. In five local samples, leading padding fell from roughly 250 ms to 45–51 ms. In two synthetic live turns, Studio audio reached the playback queue 0.40 and 0.96 seconds after the first provider audio arrived. This excludes model response time, cold startup and hardware playback.
+
+217 tests passed. Checked sample windows at 820×580, 980×700, 1366×768 and 1920×1080. Restarted the desktop app and verified both HTTPS dashboard listeners and existing pairing status. Physical laptop microphone and speaker quality still need a listening check.

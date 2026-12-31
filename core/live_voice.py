@@ -19,10 +19,10 @@ def split_phrase(text, final=False):
         if len(head) <= 165:
             return head.strip(), text[match.end():].lstrip()
         break
-    if len(text) > 48:
-        pause = re.search(r"[,;:]\s|\s[—–]\s", text[36:165])
+    if len(text) >= 21:
+        pause = re.search(r"(?<!\d)[,;:](?=\s|$)|\s[—–]\s", text[18:165])
         if pause:
-            end = 36 + pause.end()
+            end = 18 + pause.end()
             return text[:end].strip(), text[end:].lstrip()
     if len(text) > 165:
         end = text.rfind(" ", 65, 165)
@@ -90,9 +90,9 @@ class LiveVoice:
         elif turn.mode == "waiting":
             turn.backup.extend(pcm)
             # Give long unpunctuated speech a natural break without cutting a token.
-            if not turn.queued and len(turn.backup) >= self.rate * 10:
+            if not turn.queued and len(turn.backup) >= self.rate * 5:
                 boundary = turn.text.rfind(" ")
-                if boundary > 32:
+                if boundary > 30 and len(turn.text[:boundary].split()) >= 5:
                     head, turn.text = turn.text[:boundary], turn.text[boundary + 1:]
                     self._enqueue(turn, profiles.spoken_reply(head))
                     turn.queued = True

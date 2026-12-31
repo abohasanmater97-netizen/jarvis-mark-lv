@@ -8,6 +8,15 @@ Maintained by [@abohasanmater97-netizen](https://github.com/abohasanmater97-neti
 
 ![JARVIS Windows dashboard with a green 3D avatar, system monitor, activity log, and command input](docs/images/dashboard.png)
 
+## Desktop console
+
+The Orbit display keeps CPU, RAM, network and system disk readings around the animated centre. Smaller windows move the four readings into a strip above it.
+
+* **Activity Log** shows timestamped entries for you, JARVIS and the system. While you read Call Notes, a counter tracks new activity.
+* **Call Notes** loads saved messages on demand. Refresh to check for new notes or choose **Expand** for a larger view.
+* **File Upload** accepts a drop or a click to browse. Check the file name and size, then use the × to detach it.
+* **Command Input** accepts Enter or the send button. Use F4 to toggle the mic and Esc to interrupt speech.
+
 ## Project briefings
 
 Ask **“Jarvis, what needs my attention?”**, **“Give me a situation report”**, **“شو أولوياتي؟”** or type `/priorities`. JARVIS checks the local task ledger for approvals, missing messages, upcoming work, running jobs, failures and expired tasks from the last day, and open to-dos. The dashboard lists up to five items. Ask for a job number with `/job 7` to inspect its report.
@@ -167,7 +176,7 @@ The writer can edit up to three existing modules in `core/` or `actions/` plus o
 
 ## Laptop voice
 
-Say “Hey Jarvis” to wake the local assistant, then “Preview your voice”. The `jarvis` preset blends four British voices, with a gentle pitch adjustment and short electronic reflections. It uses no film audio. The optional Druze style guides Arabic wording while English questions still get English replies.
+Say “Hey Jarvis” to wake the local assistant, then “Preview your voice”. The `jarvis` preset blends four British voices with a gentle pitch adjustment and light equalisation. It trims quiet padding around each phrase and preserves pauses inside it. It uses no film audio. The optional Druze style guides Arabic wording while English questions still get English replies.
 
 | Try it | Result |
 | --- | --- |

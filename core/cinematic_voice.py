@@ -43,29 +43,42 @@ def build(folder):
         tmp.replace(target)
 
 
+def trim_padding(pcm, rate):
+    """Trim only the outside of a phrase. Keep breaths, quiet consonants and internal pauses."""
+    hop = max(1, rate // 100)
+    if pcm.size < hop * 3:
+        return pcm
+    frames = pcm[:pcm.size // hop * hop].reshape(-1, hop).astype(np.float32)
+    # Measure after high-pass filtering, so slow model drift cannot mask silence.
+    power = np.mean(frames * frames, axis=1)
+    active = np.flatnonzero(power > min(145 / 32768, np.sqrt(power.max()) * .03) ** 2)
+    if not active.size:
+        return pcm
+    start = max(0, int(active[0]) * hop - round(rate * .045))
+    end = min(pcm.size, (int(active[-1]) + 1) * hop + round(rate * .105))
+    return pcm[start:end]
+
+
 def finish(pcm, rate):
-    """Keep the centre voice clear and add a quiet, short, modulated reflection."""
+    """Keep the Studio speaker and pitch, without doubling the voice with delayed copies."""
     if not pcm.size:
         return pcm
     source = pcm.astype(np.float32) / 32768
-    # Ease the pitch down just over half a semitone. A gentle presence lift
-    # keeps consonants intelligible on the laptop's small speakers.
-    x = np.interp(np.arange(0, len(source), 0.966), np.arange(len(source)), source)
+    x = np.interp(np.arange(0, len(source), .966), np.arange(len(source)), source)
     n = len(x)
-    size = 1 << (n + int(rate * .15) - 1).bit_length()
+    size = 1 << (n + int(rate * .015) - 1).bit_length()
     hz = np.fft.rfftfreq(size, 1 / rate)
     gain_db = np.interp(hz, [0, 55, 90, 145, 300, 520, 1100, 2200, 3600, 5700, 8500, 11000],
-                        [-48, -15, -3, 1.4, -1, -1.7, 0, 2.4, 2.7, .2, 1, -6])
+                        [-48, -15, -3, 1.1, -.6, -1.3, 0, 1.4, 1.7, .2, 0, -6])
     dry = np.fft.irfft(np.fft.rfft(x, size) * 10 ** (gain_db / 20), size)[:n]
-    mixed = np.pad(dry, (0, round(rate * .14)))
-    t = np.arange(len(mixed)) / rate
-    indices = np.arange(n)
-    for delay_ms, level, frequency in ((9, .145, .6), (17, .105, .87), (34, .065, 1.1),
-                                       (53, .045, .24), (81, .031, .77), (116, .018, .44)):
-        delay = (delay_ms + .9 * np.sin(2 * np.pi * frequency * t)) / 1000
-        mixed += level * np.interp((t - delay) * rate, indices, dry, left=0, right=0)
-    limited = np.tanh(mixed * 1.55)
-    return (limited * (30000 / max(.75, np.max(np.abs(limited))))).astype("<i2")
+    dry = trim_padding(dry, rate)
+    edge = min(round(rate * .004), dry.size // 2)
+    if edge:
+        fade = np.linspace(0, 1, edge)
+        dry[:edge] *= fade
+        dry[-edge:] *= fade[::-1]
+    limited = np.tanh(dry * 1.32)
+    return (limited * (29500 / max(.75, np.max(np.abs(limited))))).astype("<i2")
 
 
 if __name__ == "__main__":
