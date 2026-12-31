@@ -8,6 +8,12 @@ Maintained by [@abohasanmater97-netizen](https://github.com/abohasanmater97-neti
 
 ![JARVIS Windows dashboard with a green 3D avatar, system monitor, activity log, and command input](docs/images/dashboard.png)
 
+## Project briefings
+
+Ask **“Jarvis, what needs my attention?”**, **“Give me a situation report”**, **“شو أولوياتي؟”** or type `/priorities`. JARVIS checks the local task ledger for approvals, missing messages, upcoming work, running jobs, failures and expired tasks from the last day, and open to-dos. The dashboard lists up to five items. Ask for a job number with `/job 7` to inspect its report.
+
+The JARVIS speaking style leads with the result, explains the most important constraint and recommends a next step when useful. English uses a measured British delivery. Regional Arabic settings remain separate. Approval and missing-message reminders can appear in the last 30 minutes before the cutoff while JARVIS is running on an unlocked desktop. Reviewing a job leaves its status unchanged.
+
 ## Stage and Orbit
 
 Say **“Jarvis, enable auto Stage”** once or type `/stage auto`. Then ask **“What do we know about Mars?”** or **“Who is Cristiano Ronaldo?”** from the dashboard. JARVIS opens the presentation and starts searching for photos and muted video clips as soon as it identifies a public question. The blue orb moves into the corner as content arrives. Gemini Live can fill in cards during speech. Local mode starts the searches while it prepares the answer.

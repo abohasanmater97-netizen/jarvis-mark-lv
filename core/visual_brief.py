@@ -134,7 +134,7 @@ _SKIP_STAGE = re.compile(
     r"\b(?:you|your|we|us|it|this|that|here|there|now|today|tomorrow|yesterday|"
     r"forma|froma|former schedule|inbox|mail|emails?|messages?|calendar|schedule|homework|"
     r"calls?|calling|called|caller|contacts?|notifications?|reminders?|whatsapp|clipboard|desktop|webcam|screens?|"
-    r"tasks?|current time|time is it|what time|date is it|phone number|address|"
+    r"tasks?|needs attention|situation report|project priorities|أولوياتي|اولوياتي|انتباهي|current time|time is it|what time|date is it|phone number|address|"
     r"sign in|log in|passphrase|verification code|token|jarvis|stage|briefing|holo screen|"
     r"أنت|انت|إنت|أنا|انا|اليوم|الساعة|عندي|علي|جدولي|فورما|رسائلي|شغلي|جهازي)\b"
     r"|[\w.-]+\.(?:com|net|org|edu|gov|io|co\.uk)\b|(?:\d{1,3}\.){3}\d{1,3}|[\\/=@]",

@@ -34,6 +34,9 @@ def _list(parameters, player):
 def project_job(parameters, player=None):
     action = parameters.get("action", "list")
     try:
+        if action == "priorities":
+            from core.project_brief import priorities
+            return priorities(player, arabic=parameters.get("language") == "ar")
         if action == "projects":
             projects = project_jobs.available_projects()
             report = "\n".join(f"{path.name} · {path}" for path in projects) or "No tracked project folders."
@@ -101,7 +104,8 @@ def project_job(parameters, player=None):
 TOOL = {
     "name": "project_job",
     "description": (
-        "Use list for saved tasks and reminders. Use scope=created for what the user asked on a day, "
+        "Use priorities for a situation report or what needs attention. This reads the local task ledger. "
+        "Use language=ar for an Arabic priorities report. Use list for saved tasks and reminders. Use scope=created for what the user asked on a day, "
         "open for pending tasks, updated for outcomes, latest for the last submission. Default day refers to due time. "
         "Use todo for a personal task with no time. It never executes. Use done only when the user says they "
         "finished a to-do. Use remind for an alert and set_reminder to time an existing to-do or move an alert by ID. "
@@ -116,7 +120,8 @@ TOOL = {
         "JARVIS with microphone and camera off. Only report admission if the job report confirms it."
     ),
     "parameters": {"type": "OBJECT", "properties": {
-        "action": {"type": "STRING", "enum": ["start", "projects", "list", "report", "approve", "decline", "cancel", "todo", "done", "set_reminder", "remind", "meeting", "prompt", "prompt_draft", "fill_prompt", "routine", "open_app"]},
+        "action": {"type": "STRING", "enum": ["start", "projects", "priorities", "list", "report", "approve", "decline", "cancel", "todo", "done", "set_reminder", "remind", "meeting", "prompt", "prompt_draft", "fill_prompt", "routine", "open_app"]},
+        "language": {"type": "STRING", "enum": ["en", "ar"]},
         "scope": {"type": "STRING", "enum": ["all", "open", "created", "updated", "latest", "attention"]},
         "day": {"type": "STRING", "enum": ["yesterday", "today", "tomorrow", "last night"]},
         "kind": {"type": "STRING", "enum": ["todo", "reminder", "project", "workflow", "meeting", "prompt"]},

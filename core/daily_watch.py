@@ -27,7 +27,7 @@ def snapshot(now):
         events.append((stamp.timestamp(), f"calendar-{ident}", title))
     jobs = project_jobs.jobs(limit=64, scope="open")
     for job in jobs:
-        if job["due_timestamp"] and job["kind"] in ("meeting", "project", "workflow"):
+        if job["state"] == "queued" and job["due_timestamp"] and job["kind"] in ("meeting", "project", "workflow"):
             events.append((job["due_timestamp"], f"job-{job['id']}", job["title"]))
     try:
         _, state = forma.read()
@@ -76,8 +76,17 @@ def brief(now=None, data=None):
 
 
 def due(now, data):
-    events, _, (_, free, battery, plugged) = data
+    events, jobs, (_, free, battery, plugged) = data
     day = now.date().isoformat()
+    for job in jobs:
+        if job.get("state") not in ("awaiting approval", "awaiting prompt"):
+            continue
+        needs_text = job["state"] == "awaiting prompt"
+        cutoff = job["due_timestamp"] if needs_text else job["deadline_timestamp"]
+        if cutoff and 0 < cutoff - now.timestamp() <= 1800:
+            action = "the message to send" if needs_text else "your approval"
+            key = f"blocked-{job['id']}-{job['state']}-{int(cutoff)}"
+            yield key, f"Job {job['id']} needs {action} before {datetime.fromtimestamp(cutoff):%H:%M}."
     for stamp, key, title in events:
         minutes = (stamp - now.timestamp()) / 60
         if key and 0 < minutes <= 10:

@@ -303,6 +303,7 @@ def public(row):
         "due_timestamp": None if row["kind"] == "todo" else row["due"],
         "created": _fmt(row["created"]) if row["created"] is not None else "",
         "deadline": "" if row["kind"] == "todo" else _fmt(row["deadline"]),
+        "deadline_timestamp": None if row["kind"] == "todo" else row["deadline"],
         "approval": approval, "latest": results[-1]["summary"] if results else "",
     }
 

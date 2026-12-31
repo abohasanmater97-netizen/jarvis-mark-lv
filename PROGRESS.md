@@ -98,3 +98,9 @@ Added optional `/stage auto` and `/stage manual` modes, also available as “Ena
 Tested with synthetic narration and real public Mars media in hidden Qt windows. The first run opened in 0.11 s, received two photos in 2.9 s and decoded a video preview in 3.5 s. A separate two-display run verified secondary selection, F9 relocation, pause, resume, close and no late re-opening. No capture of either desktop. Media timing varies with network and search availability. On some queries the source returned a busy error. Live microphone timing and mixed-DPI hot unplug still need confirmation.
 
 Released after all 202 tests passed. Enabled the local Auto Stage preference, restarted the dashboard and verified that both HTTPS listeners returned the current phone UI. The restart ended the previous screen-watch session. No monitoring was started by the tests.
+
+## Checkpoint 8 • JARVIS manner and project priorities
+
+The JARVIS speech profile now gives Live and local chat the same guidance for concise analysis, measured British delivery and useful next steps. The voice model and regional Arabic preference remain separate. `/priorities` or “What needs my attention?” uses saved jobs and returns a short response with up to five dashboard entries. `/priorities ar` provides Arabic. The report does not execute or approve jobs. The existing daily monitor can notify the owner once in the last 30 minutes before a missing-message or approval cutoff. Project titles are omitted from these notifications. The check runs while the desktop is awake and unlocked.
+
+The suite passed 206 tests. Rechecked the four focused tests after refining spoken deadlines. Simulated muted, call, new speech and normal cases for the proactive check. Rendered an offline sample with fictional task data. Live voice delivery, microphone performance and actual deadline notification timing remain unverified.

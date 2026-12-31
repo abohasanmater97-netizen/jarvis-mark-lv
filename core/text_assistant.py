@@ -77,7 +77,7 @@ INTENTS = {
     "clap_wake": r"\b(double clap|double-clap|clap wake|wake by clapping)\b",
     "routine": r"\b(routines?|study setup|electronics bench)\b|روتين",
     "action_activity": r"\b(recent activity|action history|which tools|what did you do)\b",
-    "project_job": r"\b(overnight|job report|project job|morning report|approval|meeting|remind me|schedule|tomorrow|midnight|at \d|stay awake|my tasks)\b",
+    "project_job": r"\b(priorities|situation report|needs attention|overnight|job report|project job|morning report|approval|meeting|remind me|schedule|tomorrow|midnight|at \d|stay awake|my tasks)\b",
     "device_hub": r"\b(projector|cast device|home assistant|air mouse|whiteboard|touchpad|lighting|acoustics|hud|holo ?screen)\b",
     "intelligence": r"\b(memory galaxy|predict|fact.check|synthesi[sz]e|uncertainty|hypothes[ie]s|index|parts list)\b",
     "live_traffic": r"\b(traffic|driving directions|congestion)\b",
@@ -187,6 +187,13 @@ def direct_phrase(text):
         return None
     if re.fullmatch(r"(?:(?:hey )?jarvis[, ]+)?(?:(?:give|read|show) me )?(?:my |a )?(?:daily|morning|evening) (?:brief|briefing|overview)[.!?]*", text.strip(), re.I):
         return "/daily"
+    phrase = re.sub(r"^(?:(?:hey )?jarvis|(?:يا )?جار[فڤ]يس)[، ,]+", "", text.strip().casefold()).rstrip(" .!?؟")
+    if re.fullmatch(r"(?:(?:can you |please )?(?:give me |show me |read me )?(?:a |my |the )?"
+                    r"(?:situation report|project priorities|priority report)|what needs (?:my )?attention"
+                    r"(?: (?:right now|today|first))?|what should i work on (?:first|next))", phrase):
+        return "/priorities"
+    if phrase in {"شو بدو انتباهي", "شو بده انتباهي", "شو أولوياتي", "شو اولوياتي", "شو أهم شي عندي", "اعطيني تقرير الوضع"}:
+        return "/priorities ar"
     from core.forma_voice import parse as forma_request
     if request := forma_request(text):
         if request.action == "agenda" and request.name in {"next", "today"}:
@@ -598,7 +605,7 @@ class TextAssistant:
                     "/3d-detail <subject>, /3d-photo-detail, "
                     "/scene <JSON>, /holo, /holoscreen [open|forma|forma water|research <topic>|videos <topic>|play-video <topic>|earth|workshop|whiteboard|explain|close], /strings, /desk, /freeze, "
                     "/inventory [scan|save|list], /cad <JSON>, /schematic <esp32|PDF>, /clap [enable|disable], "
-                    "/draft callback, /map <JSON>, /routine [name|JSON], /jobs, /job <id|JSON>, /projects, "
+                    "/draft callback, /map <JSON>, /routine [name|JSON], /jobs, /job <id|JSON>, /priorities, /projects, "
                     "/profile, /forma [connect|today|next|sync|pause|resume|disconnect], /schedule-ai <JSON>, /move-window <JSON>, "
                     "/devices, /hud [display|camera|close], /air [board|mouse|all|display number|practice|calibrate|touchpad|stop], /galaxy, /predict, "
                     "/pair-phone, /phone-link, /playstation, /mail-cleanup [daily HH:MM|off], /inspect-app <name>, "
@@ -657,6 +664,9 @@ class TextAssistant:
             elif action not in {"list", "pair"}:
                 return "Use /android list, pair, name, status, mirror, apps, look, open, key, tap, swipe or type."
             return self.registry.run("android_phone", parameters, {"player": self.player})
+        if command == "/priorities":
+            data = {"action": "priorities", "language": "ar" if value == "ar" else "en"}
+            return self.registry.run("project_job", data, {"player": self.player})
         if command == "/job":
             if value.isdecimal():
                 data = {"action": "report", "id": int(value)}
@@ -836,7 +846,7 @@ class TextAssistant:
                 return self.command("/holoscreen " + holo)
         command = direct_phrase(text) or text
         result = self._reply(command, spoken=spoken)
-        if (command.partition(" ")[0] not in {"/reset", "/profile", "/recall", "/job", "/jobs", "/send", "/forma",
+        if (command.partition(" ")[0] not in {"/reset", "/profile", "/recall", "/job", "/jobs", "/priorities", "/send", "/forma",
                                              "/schedule-ai", "/input", "/learning-profile", "/upgrade", "/widget", "/hearing"} and result
                 and command != "/holoscreen forma water"
                 and not personal_memory.sensitive(text) and not personal_memory.sensitive(result)):
