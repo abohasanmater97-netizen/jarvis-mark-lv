@@ -64,6 +64,20 @@ def list_entries(kind, *, upcoming=False, limit=12):
         ).fetchall()
 
 
+def recent_events(now, minutes=15):
+    """Events already in progress after a short lock, call or restart."""
+    if not DATABASE.is_file():
+        return []
+    end = now.astimezone(timezone.utc)
+    start = end - timedelta(minutes=minutes)
+    with closing(_connect()) as db:
+        return db.execute(
+            "SELECT id,title,happened FROM entries WHERE kind='event' AND happened>=? "
+            "AND happened<=? AND (end_at IS NULL OR end_at>?) ORDER BY happened DESC LIMIT 32",
+            (start.isoformat(timespec="seconds"), end.isoformat(timespec="seconds"), end.isoformat(timespec="seconds")),
+        ).fetchall()
+
+
 def read_entry(ident):
     if not DATABASE.is_file():
         return None

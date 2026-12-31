@@ -95,8 +95,10 @@ def due(now, data):
         yield day + "-battery", f"Battery at {battery}%. Connect power before starting a long task."
     if free < 5:
         yield day + "-disk", f"Only {free:g} GB free on the system drive."
-    if now.hour in (7, 19):
-        yield f"{day}-brief-{now.hour}", None
+    # Keep the same key after a short sleep or a late sign-in.
+    for hour in (7, 19):
+        if hour <= now.hour < hour + 3:
+            yield f"{day}-brief-{hour}", None
 
 
 def claim(key):
@@ -108,9 +110,30 @@ def claim(key):
         )
 
 
-def alerts(now):
+def pending(now):
+    """Build notices without consuming them. One desktop dispatcher owns delivery."""
     data = snapshot(now)
-    return [(line or brief(now, data), line is not None) for key, line in due(now, data) if claim(key)]
+    items = dict(due(now, data))
+    for ident, title, start in local_organizer.recent_events(now):
+        when = datetime.fromisoformat(start).astimezone()
+        key = f"calendar-{ident}-{int(when.timestamp())}"
+        items[key] = f"{title[:95]} started at {when:%H:%M}."
+    if not items:
+        return []
+    with closing(local_organizer._connect()) as db, db:
+        db.execute("CREATE TABLE IF NOT EXISTS watch_alerts (id TEXT PRIMARY KEY, stamp REAL)")
+        seen = {row[0] for row in db.execute("SELECT id FROM watch_alerts WHERE stamp >= ?", (time.time() - 7 * 86400,))}
+    return [(key, line, data) for key, line in items.items() if key not in seen]
+
+
+def alerts(now):
+    """Synchronous consumer for callers that take immediate receipt."""
+    result = []
+    for key, line, data in pending(now):
+        message = line or brief(now, data)
+        if claim(key):
+            result.append((message, line is not None))
+    return result
 
 
 def approve_call(destination, message):

@@ -24,7 +24,27 @@ def assistant_health(parameters, player=None):
             refresh()
             return "Requested an audio stream restart. The local job queue keeps its progress."
         return "Audio restart is available in the running assistant."
+    from core import runtime_guard, windows_startup
+
     details = list(maintenance.system_snapshot())
+    details.append(runtime_guard.recovery_status())
+    from core.screen_categories import installed
+    from memory.config_manager import load_api_keys
+
+    available = installed()
+    model = load_api_keys().get("local_vision_model", "clip-local" if available else "")
+    if model == "clip-local":
+        vision = "offline categories installed" if available else "missing CLIP files"
+    else:
+        vision = "local model configured, availability unverified" if model else "OCR and change detection only"
+    details.append("Screen watch · " + vision)
+    if runtime_guard.PAUSE.exists():
+        details.append("Startup · privacy stop active")
+    else:
+        try:
+            details.append("Windows sign-in · " + ("enabled" if windows_startup.enabled() else "disabled"))
+        except Exception:
+            details.append("Windows sign-in · check unavailable")
     for feature, module in (("Hand tracking", "mediapipe"), ("Windows OCR", "winrt"),
                             ("Cast discovery", "pychromecast"), ("PJLink", "pypjlink")):
         details.append(f"{feature} · {'installed' if importlib.util.find_spec(module) else 'dependency missing'}")

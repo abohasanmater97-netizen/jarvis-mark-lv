@@ -120,3 +120,31 @@ Kept the animated Orbit centre and CPU, RAM, network and disk readouts at both w
 Kept the Studio speaker and pitch. Removed six delayed copies from the effect, softened equalisation, trimmed phrase padding and moved live speech delivery to earlier clause breaks. In five local samples, leading padding fell from roughly 250 ms to 45–51 ms. In two synthetic live turns, Studio audio reached the playback queue 0.40 and 0.96 seconds after the first provider audio arrived. This excludes model response time, cold startup and hardware playback.
 
 217 tests passed. Checked sample windows at 820×580, 980×700, 1366×768 and 1920×1080. Restarted the desktop app and verified both HTTPS dashboard listeners and existing pairing status. Physical laptop microphone and speaker quality still need a listening check.
+
+## Checkpoint 11 • Ecosystem review at 8b51345
+
+Recounted 348 tracked files and parsed all 205 Python modules (2,761 functions and methods). Inspected the Windows launcher, daily scheduling, voice, capture, memory, call and phone dashboard boundaries. Sign-in and unlock startup is enabled, the Windows Gemini credential is sealed and the MiniLM files are present. Ollama did not respond locally and no vision model is selected. Screen observation stays opt-in. Key findings were an early reminder acknowledgement and an ambient mode sharing full controller credentials. See [the six-phase upgrade plan](docs/ecosystem.md) for scope and verification.
+
+## Checkpoint 12 • Reminder recovery
+
+The single desktop dispatcher now records delivery after the activity log accepts each notice. Remaining notices survive a lock or call. Urgent notices precede optional weather. Briefing windows are 07:00–09:59 and 19:00–21:59 local time with the original deduplication keys. Local calendar events get a 15-minute catch-up window unless already ended or delivered. This does not replay actions or place calls. Three delivery tests and ten Stage tests passed.
+
+## Checkpoint 13 • View-only Orbit display
+
+Paired controllers can issue an eight-digit invitation valid for two minutes and five attempts. The separate display WebSocket streams only six numeric measurements and fixed voice states. Locking Windows clears the instruments. The in-memory reconnect ticket expires after eight hours or on revocation, restart or tab closure (browser loses the ticket). No persistent remote control access is granted. Three isolation tests and five deck tests passed, including a new two-browser pairing and revocation flow. Inspected generated wide and portrait previews. Physical TV TLS trust and network reachability still need hardware verification.
+
+## Checkpoint 14 • Runtime and device sessions
+
+225 tests passed before the offline classifier addition. The desktop forwards an unexpected worker exit and a repeated Python callback failure to the supervisor. /health includes launch and retry information. New device logins use fresh session keys. Existing controller digests and expiry dates survive migration. The temporary-device test verified two distinct logins and no session key on disk. Windows recorded two earlier Qt6Core failures. The launcher recovered both. No root cause was established for those native exits.
+
+## Checkpoint 15 • Offline visual estimates
+
+Provisioned three pinned and checksum-verified CLIP artifacts (about 156 MB, ignored by Git). Local watch sessions can report broad categories on the focused display without Ollama. The first frame is offered after the indicator is ready. The classifier only runs on changes after that, at most every five seconds. An explicit model setting wins, including an empty string for OCR alone. This does not enable monitoring.
+
+The CPU session took 4.38 seconds to initialise and 0.17–0.20 seconds per estimate on six generated examples. Highest-ranked categories matched the spreadsheet, code editor and two synthetic dashboards. Uniform and noisy frames were rejected. These examples are a smoke test, not an accuracy benchmark. A simulated two-display session identified the dashboard on the focused second display without any network request. A separate offscreen fault injection confirmed exit code 70 and redacted diagnostics after a simulated worker failure.
+
+## Checkpoint 16 • Verification and next checks
+
+All 228 tests passed with the optional Holo Forma and Deck suites enabled, including the two-browser reconnect check and CPU classifier. One earlier combined run exited with Windows status 0xC0000005 before the test summary. The traced rerun passed. There is no confirmed cause or proof it cannot recur. The earlier Windows Qt events were a different code. Repeat with `python -X faulthandler -m unittest discover -s tests -v` if it returns.
+
+Next checks are physical audio interruption, headset switching, actual TV certificate trust and display latency, supervised call routing and sustained battery/graphics performance. No real screens, phone calls or camera feeds were used during verification. JARVIS had been closed normally by the end of the update. Launch through the usual shortcut to load the changes.

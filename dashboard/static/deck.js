@@ -223,7 +223,34 @@
     sheet.scrollTop = 0;
   }
   $('monitor-orbit').onclick = () => orbit($('orbit-stage').hidden);
+  const displayCode = $('display-code');
+  let clearCode, displayRequest = 0;
+  function hideCode() {
+    displayRequest++;
+    clearTimeout(clearCode);
+    displayCode.textContent = '';
+  }
+  async function displayLink(action) {
+    hideCode();
+    const request = displayRequest;
+    displayCode.textContent = 'Contacting laptop…';
+    try {
+      const response = await _authFetch('/api/display/'+action, {method:'POST'});
+      const payload = await response.json();
+      if (request !== displayRequest) return;
+      if (!response.ok) throw new Error(payload.error || 'Check the laptop connection.');
+      displayCode.textContent = action==='stop' ? 'Display access revoked.' :
+        'On the TV or projector open '+location.origin+'/display\nCode  '+payload.code+'  ·  valid for two minutes';
+      clearCode = setTimeout(hideCode, action==='stop'?5000:120000);
+    } catch(error) {
+      if (request === displayRequest) displayCode.textContent = error.message;
+    }
+    displayCode.scrollIntoView({block:'nearest'});
+  }
+  $('display-invite').onclick = () => displayLink('invite');
+  $('display-stop').onclick = () => displayLink('stop');
   function closeSheet() {
+    hideCode();
     orbit(false);
     sheet.hidden = true;
     if (!$('page-manager').hidden) {

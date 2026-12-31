@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JARVIS · Orbit display</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{color-scheme:dark;--ink:#defaff;--dim:#8fb7ca;--blue:#57e5ff;--gold:#ffc277;--line:#1d4154}
+body{margin:0;background:#030a11;color:var(--ink);font:clamp(12px,1.08vw,22px) Consolas,monospace}
+main{min-height:100vh;display:flex;flex-direction:column;padding:4vh 5vw;background:radial-gradient(ellipse at center,#0a2637 0,transparent 65%),linear-gradient(#0d1b2670 1px,transparent 1px),linear-gradient(90deg,#0d1b2670 1px,transparent 1px);background-size:auto,4em 4em,4em 4em}
+header,footer{display:flex;align-items:center;justify-content:space-between;letter-spacing:.13em;color:var(--dim);gap:1em}
+header{border-bottom:1px solid var(--line);padding-bottom:1em}
+header b{color:var(--blue);font-size:1.4em;letter-spacing:.32em}
+time{color:var(--ink);font-size:1.25em}
+footer{border-top:1px solid var(--line);padding-top:1em;font-size:.86em}
+section{flex:1;display:grid;grid-template-columns:1fr min(48vw,72vh) 1fr;align-items:center;gap:2vw}
+#reactor{position:relative;grid-area:1/2/3/3;display:grid;place-items:center}
+#dial{display:block;width:100%;overflow:visible}
+#dial g{transform-origin:250px 250px;animation:orbit 48s linear infinite}
+#dial g.reverse{animation:orbit 24s linear reverse infinite}
+@keyframes orbit{to{transform:rotate(360deg)}}
+#centre{position:absolute;text-align:center;color:var(--blue);letter-spacing:.23em;font-size:.85em}
+#state{display:block;color:var(--ink);font:500 clamp(14px,1.85vw,42px) 'Segoe UI',sans-serif;letter-spacing:.05em;margin:.35em 0;text-shadow:0 0 18px #44dfff77}
+#power{color:var(--dim);letter-spacing:.08em}
+article{color:var(--blue);padding:1em 0;border-top:1px solid var(--line);min-width:0}
+article:nth-of-type(even){color:var(--gold)}
+article span{letter-spacing:.13em}
+article b{display:block;font:300 clamp(21px,3.25vw,80px) 'Segoe UI',sans-serif;color:var(--ink);margin:.12em 0}
+article svg{width:100%;height:4em;display:block;background:repeating-linear-gradient(transparent 0 24%,#163044 24% 25%);overflow:visible}
+form{margin:auto;width:min(29em,100%);padding:1em 0}
+h1{font:400 2.5em 'Segoe UI',sans-serif;margin:0}
+p{font:1.14em/1.5 'Segoe UI',sans-serif;color:var(--dim)}
+input,button{border:1px solid #2c6175;background:#081c2b;color:var(--ink);padding:.7em;font:inherit;cursor:pointer}
+input{font-size:1.8em;letter-spacing:.28em;width:100%;text-align:center}
+form button{width:100%;padding:1em;background:var(--blue);color:#061624;margin-top:.7em;font-weight:bold}
+#status{min-height:1.4em;color:var(--gold);font-size:1em}
+#online{color:var(--gold)}
+.live #online{color:var(--blue)}
+@media(max-aspect-ratio:1/1){
+ section{grid-template-columns:1fr 1fr;gap:1em}
+ #reactor{grid-area:1/1/2/3;width:min(73vw,42vh);margin:auto}
+ article{padding:.4em 0}article svg{height:2em}
+ header span{display:none}#state{font-size:4vw}
+}
+@media(prefers-reduced-motion:reduce){#dial g,#dial g.reverse{animation:none}}
+</style>
+</head>
+<body>
+<main>
+<header><b>JARVIS</b><span>ORBIT &nbsp; / &nbsp; SYSTEM TELEMETRY</span><time id="clock"></time></header>
+<form id="pair">
+<h1>Connect display</h1>
+<p>On your paired phone, open <strong>Live laptop stats</strong> and tap <strong>Pair display</strong>. Enter the eight digits here.</p>
+<input id="pin" aria-label="Display code" placeholder="00000000" inputmode="numeric" autocomplete="off" maxlength="8" pattern="[0-9]{8}" required>
+<button>Connect to Orbit</button>
+<p id="status" role="status"></p>
+</form>
+<section id="hud" hidden>
+<div id="reactor">
+<svg id="dial" viewBox="0 0 500 500" fill="none" stroke="#286581" aria-hidden="true">
+ <defs><radialGradient id="glow"><stop stop-color="#081622"/><stop offset=".82" stop-color="#092133"/><stop offset="1" stop-color="#105374"/></radialGradient></defs>
+ <circle cx="250" cy="250" r="244"/><circle cx="250" cy="250" r="238" stroke-width="6" stroke-dasharray="1 5.23"/>
+ <g><circle cx="250" cy="250" r="226" stroke="#79ecff" stroke-dasharray="180 12 65 100" stroke-width="2"/>
+ <circle cx="250" cy="250" r="220" stroke-dasharray="90 46 1 16" stroke-width="4"/></g>
+ <circle cx="250" cy="250" r="201" stroke="#123548" stroke-width="12"/>
+ <circle id="cpu" cx="250" cy="250" r="201" transform="rotate(-90 250 250)" stroke-width="8" stroke="#57e5ff"/>
+ <circle cx="250" cy="250" r="186" stroke="#ffc277" id="ram" transform="rotate(-90 250 250)" stroke-width="3"/>
+ <g class="reverse"><circle cx="250" cy="250" r="175" stroke="#76ccda" stroke-dasharray="1 3 1 3 28 32"/>
+ <circle cx="250" cy="250" r="163" stroke="#2a7192" stroke-width="11" stroke-dasharray="3 6"/></g>
+ <circle cx="250" cy="250" r="148" fill="url(#glow)"/><circle cx="250" cy="250" r="136" stroke="#75dcf9" stroke-dasharray="55 30"/>
+</svg>
+<div id="centre">VOICE<strong id="state">LINKING</strong><div id="power"></div></div>
+</div>
+</section>
+<footer><span id="online">DISPLAY ONLY</span><button id="full" type="button">Full screen</button><span>READ ONLY</span></footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const metrics = ['Processor','Memory','Network','System disk'].map(label => {
+  const el = document.createElement('article');
+  el.innerHTML = '<span></span><b>—</b><svg viewBox="0 0 200 50" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+  el.firstChild.textContent = label.toUpperCase();
+  $('hud').appendChild(el);
+  return {number:el.querySelector('b'), line:el.querySelector('polyline'), samples:[]};
+});
+function paint(m, live) {
+  $('state').textContent = m.state;
+  $('power').textContent = m.battery == null ? '' : 'POWER  ' + m.battery + '%';
+  $('online').textContent = live ? '●  LIVE' : '○  ' + m.state;
+  document.body.classList.toggle('live',live);
+  ['cpu','ram'].forEach((key,i) => {
+    const c = (201-i*15)*2*Math.PI;
+    $(key).setAttribute('stroke-dasharray', c*(m[key]||0)/100+' '+c);
+  });
+  const net = m.down == null || m.up == null ? null : (m.down+m.up)/1048576;
+  [m.cpu,m.ram,net,m.disk].forEach((n,i) => {
+    const item = metrics[i];
+    item.number.textContent = n == null ? '—' : i === 2 ? n.toFixed(2)+' MB/s' : n+'%';
+    if (n == null) item.samples = [];
+    else item.samples = item.samples.concat(n).slice(-51);
+    const scale = i===2 ? Math.max(1,...item.samples) : 100;
+    item.line.setAttribute('points',item.samples.map((v,j)=> (200-4*(item.samples.length-1-j))+','+(49-48*v/scale)).join(' '));
+  });
+}
+let ticket = '', socket, watchdog, retry = 0;
+function connect(code) {
+  $('status').textContent = 'Connecting…';
+  $('pair').querySelector('button').disabled = true;
+  const ws = socket = new WebSocket((location.protocol === 'https:'?'wss://':'ws://')+location.host+'/ws/display');
+  function arm() {
+    clearTimeout(watchdog);
+    watchdog = setTimeout(()=>{paint({state:'OFFLINE'},false);ws.close();},5500);
+  }
+  arm();
+  ws.onopen = () => ws.send(code);
+  ws.onmessage = event => {
+    arm();
+    const m = JSON.parse(event.data);
+    if (m.resume) {
+      ticket = m.resume;
+      retry = 0;
+      $('pair').hidden = true;
+      $('hud').hidden = false;
+      paint({state:'LINKING'},false);
+    } else paint(m, m.cpu != null);
+  };
+  ws.onclose = event => {
+    clearTimeout(watchdog);
+    paint({state:'OFFLINE'},false);
+    if (ticket && event.code!==4001 && event.code!==1008) {
+      setTimeout(()=>connect(ticket), Math.min(15000,1000*2**retry++));
+      return;
+    }
+    ticket = '';
+    $('pair').hidden = false;
+    $('hud').hidden = true;
+    $('pair').querySelector('button').disabled = false;
+    $('status').textContent = 'Link closed. Request a new code on your phone.';
+  };
+}
+$('pair').onsubmit = event => { event.preventDefault(); connect($('pin').value); $('pin').value=''; };
+$('full').hidden = !document.fullscreenEnabled;
+$('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+function tick(){ $('clock').textContent = new Date().toLocaleTimeString('en-GB'); }
+tick();setInterval(tick,1000);
+</script>
+</body>
+</html>

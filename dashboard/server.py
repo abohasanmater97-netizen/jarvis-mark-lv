@@ -469,6 +469,9 @@ class DashboardServer:
     def __init__(self):
         from dashboard.deck_status import DeckStatus
 
+        from dashboard.ambient import Ambient
+
+        self.ambient = Ambient()
         self._deck_status = DeckStatus()
         self._ip                          = _local_ip()
         self._tokens: set[str]            = set()
@@ -485,6 +488,12 @@ class DashboardServer:
         self._audio_in_use = False
         self.ready = False
         self._device_sessions = self._read_devices()
+        # Older clients already take the fresh session key from the login reply.
+        # Retain pairings, but remove reusable session material from the disk.
+        if any("session_key" in entry for entry in self._device_sessions.values()):
+            self._device_sessions = {key: {"expires": entry["expires"]}
+                                     for key, entry in self._device_sessions.items()}
+            self._save_devices()
         self._phone_audio_queue: asyncio.Queue    = asyncio.Queue(maxsize=200)
         self._uploads_dir                 = UPLOADS_DIR
         self._login_html                  = _read("login.html")
@@ -498,7 +507,7 @@ class DashboardServer:
             return {
                 digest: entry for digest, entry in values.items()
                 if re.fullmatch(r"[0-9a-f]{64}", digest) and isinstance(entry, dict)
-                and isinstance(entry.get("session_key"), str)
+                and ("session_key" not in entry or isinstance(entry["session_key"], str))
                 and isinstance(entry.get("expires"), (int, float)) and entry["expires"] > time.time()
             }
         except (OSError, ValueError, AttributeError):
@@ -510,14 +519,14 @@ class DashboardServer:
         temporary.write_text(json.dumps(self._device_sessions), encoding="utf-8")
         temporary.replace(DEVICES_FILE)
 
-    def _remember_device(self, session_key):
+    def _remember_device(self):
         token = secrets.token_urlsafe(32)
         digest = hashlib.sha256(token.encode()).hexdigest()
         self._device_sessions = {key: entry for key, entry in self._device_sessions.items()
                                  if entry["expires"] > time.time()}
         while len(self._device_sessions) >= 20:
             self._device_sessions.pop(next(iter(self._device_sessions)))
-        self._device_sessions[digest] = {"session_key": session_key, "expires": time.time() + DEVICE_LIFETIME}
+        self._device_sessions[digest] = {"expires": time.time() + DEVICE_LIFETIME}
         self._save_devices()
         return token
 
@@ -660,6 +669,8 @@ class DashboardServer:
         async def deck_pages():
             return FileResponse(STATIC_DIR / "deck-pages.js", media_type="application/javascript")
 
+        self.ambient.mount(app, _auth, self, lambda: _read("display.html"))
+
         @app.get("/api/deck/active-app")
         async def deck_active_app(req: Request):
             if not _auth(req):
@@ -711,7 +722,7 @@ class DashboardServer:
                 del self._pending_keys[entered]          # one-time use
                 tok = secrets.token_urlsafe(32)
                 session_key = secrets.token_urlsafe(32)
-                dev_tok = self._remember_device(session_key)
+                dev_tok = self._remember_device()
                 self._tokens.add(tok)
                 self._token_keys[tok] = session_key
                 self._aes_key(session_key)
@@ -746,7 +757,7 @@ class DashboardServer:
             del self._pending_keys[key]
             tok     = secrets.token_urlsafe(32)
             session_key = secrets.token_urlsafe(32)
-            dev_tok = self._remember_device(session_key)
+            dev_tok = self._remember_device()
             self._tokens.add(tok)
             self._token_keys[tok] = session_key
             self._aes_key(session_key)
@@ -787,7 +798,7 @@ class DashboardServer:
             entry = self._device_sessions.get(hashlib.sha256(dev_tok.encode()).hexdigest())
             if entry is None or entry["expires"] <= time.time():
                 return JSONResponse({"ok": False}, status_code=401)
-            session_key = entry["session_key"]
+            session_key = secrets.token_urlsafe(32)
             tok = secrets.token_urlsafe(32)
             self._tokens.add(tok)
             self._token_keys[tok] = session_key
@@ -807,6 +818,7 @@ class DashboardServer:
             count = len(self._device_sessions)
             self._device_sessions.clear()
             self._save_devices()
+            self.ambient.revoke()
             self._tokens.clear()
             self._token_keys.clear()
             self._aes_cache.clear()

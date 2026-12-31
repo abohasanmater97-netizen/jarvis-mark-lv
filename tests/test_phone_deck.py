@@ -194,6 +194,34 @@ class PhoneDeck(unittest.TestCase):
         tap("Live laptop stats")
         phone.wait_for_selector("#deck-monitor")
         self.assertIn("%", phone.locator("#metric-ram b").inner_text())
+        # A second browser receives only allowlisted telemetry, never the controller session.
+        self.enterContext(patch("dashboard.ambient.desktop_unlocked", return_value=True))
+        with patch.object(hub._deck_status, "sample", return_value={
+            "cpu": 28, "ram": 62, "disk": 39, "battery": 87, "down": 2058120, "up": 256000,
+        }):
+            tap("Pair display")
+            phone.wait_for_function("document.querySelector('#display-code').textContent.includes('Code')")
+            text = phone.locator("#display-code").inner_text()
+            code = text.split("Code")[-1].split()[0]
+            television = browser.new_page(viewport={"width": 1366, "height": 768})
+            television.set_default_timeout(8000)
+            television.on("pageerror", lambda e: errors.append(str(e)))
+            television.goto(url + "/display")
+            television.fill("#pin", code)
+            television.click("form button")
+            television.wait_for_selector(".live #hud")
+            self.assertEqual(television.locator("article b").first.inner_text(), "28%")
+            self.assertTrue(television.evaluate("!localStorage.length && !sessionStorage.length"))
+            for width, height in ((1366, 768), (360, 740), (640, 360)):
+                television.set_viewport_size({"width": width, "height": height})
+                self.assertTrue(television.evaluate("document.body.scrollWidth <= innerWidth && document.body.scrollHeight <= innerHeight + 1"))
+            television.evaluate("socket.close()")
+            television.wait_for_selector("body:not(.live) #hud")
+            television.wait_for_selector(".live #hud")
+            tap("Stop displays")
+            television.wait_for_selector("#pair")
+            self.assertEqual(television.locator("article b").first.inner_text(), "—")
+            television.close()
         tap("Orbit")
         phone.wait_for_selector("#orbit-stage")
         for width, height in ((360, 740), (740, 360), (1366, 768), (1920, 1080)):

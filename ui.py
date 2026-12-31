@@ -6139,7 +6139,7 @@ class _RootShim:
     def __init__(self, app: QApplication):
         self._app = app
     def mainloop(self):
-        self._app.exec()
+        return self._app.exec()
     def protocol(self, *_):
         pass
 

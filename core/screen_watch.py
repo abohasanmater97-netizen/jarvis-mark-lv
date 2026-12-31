@@ -192,7 +192,10 @@ class ScreenWatch:
 
                 from core.local_vision import LocalVision
                 from memory.config_manager import load_api_keys
-                model = str(load_api_keys().get("local_vision_model") or "")
+                from core.screen_categories import installed
+
+                default = "clip-local" if installed() else ""
+                model = str(load_api_keys().get("local_vision_model", default) or "")
                 vision = LocalVision(model, lambda: self.can_speak(session) and ready.is_set(),
                                      lambda text: self._on_update(session, text, ""))
                 history = {}
@@ -222,6 +225,7 @@ class ScreenWatch:
                             # One display can disappear while the other stays active.
                             continue
                     reports, narration = [], []
+                    candidate = None
                     if frames and not session.is_set():
                         handle, title, pid, rect = foreground_window()
                         stack = window_stack(os.getpid())
@@ -233,13 +237,14 @@ class ScreenWatch:
                             if session.is_set():
                                 break
                             pixels = _omit_jarvis(pixels, display, stack)
+                            first_sample = history[display].previous is None
                             message, spoken = history[display].inspect(
                                 pixels, active if n == focus else (0, ""), ocr, runner,
                             )
+                            if n == focus and (message or first_sample):
+                                candidate = (display_name(index, display), pixels)
                             if message:
                                 burst_until = time.monotonic() + 2
-                                if n == focus:
-                                    vision.offer(display_name(index, display), pixels)
                                 reports.append(f"{display_name(index, display)} — {message}")
                                 narration.append(f"Display {index}. {spoken}")
                     else:
@@ -252,6 +257,11 @@ class ScreenWatch:
                                 self._on_displays(session, ())
                             if reports:
                                 self._on_update(session, "\n".join(reports), " ".join(narration))
+                    # The first frame is eligible only after the border is live and
+                    # the session is marked on. Never invoke the model under _lock.
+                    if candidate and ready.is_set() and self.can_speak(session):
+                        vision.offer(*candidate)
+                    candidate = None
                     interval = .35 if frames and time.monotonic() < burst_until else _INTERVAL
                     deadline = max(deadline + interval, time.monotonic())
                     session.wait(max(0.0, deadline - time.monotonic()))

@@ -3040,10 +3040,16 @@ class JarvisLive:
             try:
                 if not desktop_unlocked() or call_active() or self._phone_active:
                     continue
-                for line, urgent in await asyncio.to_thread(daily_watch.alerts, datetime.now()):
-                    if not desktop_unlocked() or call_active():
+                now = datetime.now()
+                notices = await asyncio.to_thread(daily_watch.pending, now)
+                # Deliver time-critical notices before any optional weather request.
+                for key, message, data in sorted(notices, key=lambda item: item[1] is None):
+                    urgent = message is not None
+                    line = message or await asyncio.to_thread(daily_watch.brief, now, data)
+                    if not desktop_unlocked() or call_active() or self._phone_active or self.ui.job_stop.is_set():
                         break
                     self.ui.write_log("AGENDA: " + line)
+                    await asyncio.to_thread(daily_watch.claim, key)
                     if self._dashboard:
                         await self._dashboard.broadcast({"type": "job-update", "text": line,
                                                          "urgent": urgent, "at": int(time.time() * 1000)})
@@ -3555,19 +3561,39 @@ def main():
         update(API_CONFIG_PATH)
     except Exception:
         print("[Config] Windows key migration failed. Original configuration preserved.")
+    from core import runtime_guard
+    from PyQt6.QtCore import QTimer
+    from PyQt6.QtWidgets import QApplication
+
     ui = JarvisUI("face.png")
+    restart = threading.Event()
+    runtime_guard.install_callback_guard(restart)
 
     def runner():
-        ui.wait_for_api_key()
-        jarvis = JarvisLive(ui)
         try:
+            ui.wait_for_api_key()
+            jarvis = JarvisLive(ui)
             asyncio.run(jarvis.run())
         except KeyboardInterrupt:
-            print("\n🔴 Shutting down...")
+            return
+        except (Exception, asyncio.CancelledError) as exc:
+            runtime_guard.fault("worker_error", exc, exc.__traceback__)
+        if not ui.job_stop.is_set():
+            restart.set()
 
+    # Only Qt's own thread may request shutdown. An orphaned window otherwise
+    # keeps the launcher waiting indefinitely after a failed assistant worker.
+    def check_worker():
+        if restart.is_set() and not ui.job_stop.is_set():
+            runtime_guard.event("restart_requested")
+            QApplication.exit(70)
+
+    timer = QTimer()
+    timer.timeout.connect(check_worker)
+    timer.start(1000)
     threading.Thread(target=runner, daemon=True).start()
     try:
-        ui.root.mainloop()
+        return ui.root.mainloop()
     finally:
         ui.job_stop.set()
         from core import whatsapp_attendant
@@ -3576,4 +3602,4 @@ def main():
             dashboard_lock.Close()
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

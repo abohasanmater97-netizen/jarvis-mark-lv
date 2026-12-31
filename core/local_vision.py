@@ -20,11 +20,13 @@ class LocalVision:
         self.report = report
         self.busy = threading.Lock()
         self.next_at = 0
+        self.classifier = None
+        self.last_category = {}
 
     def offer(self, name, pixels):
         if not self.model or time.monotonic() < self.next_at or not self.busy.acquire(False):
             return
-        self.next_at = time.monotonic() + 12
+        self.next_at = time.monotonic() + (5 if self.model == "clip-local" else 12)
         import cv2
 
         try:
@@ -47,6 +49,21 @@ class LocalVision:
 
         try:
             if not self.active() or not desktop_unlocked():
+                return
+            if self.model == "clip-local":
+                try:
+                    if self.classifier is None:
+                        from core.screen_categories import ScreenClassifier
+                        self.classifier = ScreenClassifier()
+                    if not self.active() or not desktop_unlocked():
+                        return
+                    label = self.classifier.classify(frame)
+                except Exception as exc:
+                    # Optional native model failures must not stop OCR or start a download.
+                    raise ValueError("Local classifier unavailable") from exc
+                if label and label != self.last_category.get(name) and self.active() and desktop_unlocked():
+                    self.last_category[name] = label
+                    self.report(f"{name} · Local estimate · Looks like {label}.")
                 return
             with requests.Session() as client:
                 client.trust_env = False

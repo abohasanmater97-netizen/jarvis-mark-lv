@@ -19,6 +19,24 @@ class RuntimeTests(unittest.TestCase):
             setting.start()
             self.addCleanup(setting.stop)
 
+    def test_callback_recovery_budget_and_private_diagnostics(self):
+        import sys
+        import threading
+
+        restart = threading.Event()
+        with patch.object(sys, "excepthook", Mock()), patch.object(sys, "stderr", None):
+            guard.install_callback_guard(restart)
+            for number in range(5):
+                try:
+                    raise ValueError("private example sentence")
+                except ValueError:
+                    sys.excepthook(*sys.exc_info())
+                self.assertEqual(restart.is_set(), number >= 2)
+        self.assertNotIn("private", guard.LOG.read_text())
+        self.assertNotIn("test_runtime_guard", guard.LOG.read_text())
+        guard.event("retry")
+        self.assertIn("restart attempts 1 · callback errors 3", guard.recovery_status())
+
     def test_failure_budget_and_intentional_exit(self):
         wait = Mock()
         run = Mock(return_value=9)

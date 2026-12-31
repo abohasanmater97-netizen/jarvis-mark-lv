@@ -10,6 +10,12 @@ Maintained by [@abohasanmater97-netizen](https://github.com/abohasanmater97-neti
 
 ## Desktop console
 
+[Architecture, audit and six-phase roadmap](docs/ecosystem.md) · [Windows setup](docs/windows-guide.md)
+
+For a TV or projector, use **Live laptop stats → Pair display** on a paired controller. Open the shown HTTPS address ending in `/display` on the other screen and enter the eight digits. The separate viewer shows current instruments and voice status without controller access. **Stop displays** revokes all viewers. Use a separate browser profile from any already paired controller.
+
+Say “Check JARVIS health” for recovery and local vision status. Screen observation starts only on request. The optional [offline classifier](docs/ecosystem.md#offline-visual-context) estimates broad activity categories without transmitting images.
+
 The Orbit display keeps CPU, RAM, network and system disk readings around the animated centre. Smaller windows move the four readings into a strip above it.
 
 * **Activity Log** shows timestamped entries for you, JARVIS and the system. While you read Call Notes, a counter tracks new activity.

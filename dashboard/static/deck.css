@@ -269,3 +269,9 @@ footer {padding:8px;gap:5px}
  .ambient #deck #deck-metrics svg {height:19px}
 }
 @media(prefers-reduced-motion:reduce){.orbit-halo {animation:none}}
+
+#display-tools {grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;width:100%;margin-top:12px}
+#deck #display-tools button {flex:1;min-height:42px;border:1px solid #27536a;color:#85edff;background:#0a2231;font-size:13px}
+#deck #display-stop {color:#ffcb85;background:#211d18;border-color:#514332}
+#display-code {white-space:pre-line;overflow-wrap:anywhere;color:#caefff;line-height:1.6;font-size:14px;flex-basis:100%;text-align:center}
+#display-code:empty {display:none}
