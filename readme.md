@@ -1,27 +1,16 @@
 # JARVIS for Windows
 
-Talk to JARVIS in English or Arabic, explore a topic on a board of movable photos and sources, or take apart a 3D model with hand gestures. The Windows dashboard also handles reminders, app controls and paired Android devices.
+Ask what changed on your second monitor, bring up a visual briefing while JARVIS speaks, or control Windows from your phone. JARVIS accepts English and Arabic voice commands, typed requests and webcam gestures.
 
-Maintained by [@abohasanmater97-netizen](https://github.com/abohasanmater97-netizen).
+**[Quick start](#quick-start)** · [Dual monitors](#dual-monitor-awareness) · [Stage](#stage-and-orbit) · [Phone deck](#jarvis-deck-on-your-phone) · [TV display](#orbit-on-a-tv-or-projector) · [Voice](#laptop-voice) · [All features](#what-jarvis-can-do) · [Windows guide](docs/windows-guide.md)
 
-**[Quick start](#quick-start)** · [Phone deck](#jarvis-deck-on-your-phone) · [Holo Research](#holo-research) · [Holo Screen](#holo-screen) · [Air Mouse](#hands-free-windows) · [Voice](#laptop-voice) · [3D models](#interactive-3d) · [Windows guide](docs/windows-guide.md) · [License](LICENSE)
+![Orbit dashboard showing live system readings, a build warning on Display 1 and a spreadsheet on Display 2](docs/images/dashboard.png)
 
-![JARVIS Windows dashboard with a green 3D avatar, system monitor, activity log, and command input](docs/images/dashboard.png)
+*Dashboard, Stage and Orbit previews use sample data.* Maintained by [@abohasanmater97-netizen](https://github.com/abohasanmater97-netizen).
 
 ## Desktop console
 
-[Architecture, audit and six-phase roadmap](docs/ecosystem.md) · [Windows setup](docs/windows-guide.md)
-
-For a TV or projector, use **Live laptop stats → Pair display** on a paired controller. Open the shown HTTPS address ending in `/display` on the other screen and enter the eight digits. The separate viewer shows current instruments and voice status without controller access. **Stop displays** revokes all viewers. Use a separate browser profile from any already paired controller.
-
-Say “Check JARVIS health” for recovery and local vision status. Screen observation starts only on request. The optional [offline classifier](docs/ecosystem.md#offline-visual-context) estimates broad activity categories without transmitting images.
-
-The Orbit display keeps CPU, RAM, network and system disk readings around the animated centre. Smaller windows move the four readings into a strip above it.
-
-* **Activity Log** shows timestamped entries for you, JARVIS and the system. While you read Call Notes, a counter tracks new activity.
-* **Call Notes** loads saved messages on demand. Refresh to check for new notes or choose **Expand** for a larger view.
-* **File Upload** accepts a drop or a click to browse. Check the file name and size, then use the × to detach it.
-* **Command Input** accepts Enter or the send button. Use F4 to toggle the mic and Esc to interrupt speech.
+Orbit keeps CPU, memory, network and disk readings around the animated centre. In smaller windows, the readings move to a strip above it. Select **HUD** to switch to the animated face or reactor.
 
 ### Dual-monitor awareness
 
@@ -35,7 +24,21 @@ Say **“Jarvis, watch both screens”** to start. Check for red edges on each d
 | “Which monitor shows Save?” | `/screen-find Save` | Look for visible words and give approximate positions without clicking |
 | “Stop watching” | `/stop-screen` | Stop capture, release the vision process and clear the current readings |
 
-The read-only commands use the current session and do not start a new capture. OCR can miss text or mistake a web page discussing errors for an actual error. Status messages are estimates. Some sensitive lines are filtered, but stop before opening private material. Locking Windows pauses observation. The live voice provider still receives spoken requests and tool results. Local watch does not need to send screenshots to it. Explicit one-time image questions are a separate feature.
+The first four commands use the current watch session. Say **“Check JARVIS health”** to check vision and recovery status. The optional [offline classifier](docs/ecosystem.md#offline-visual-context) estimates activity on each monitor independently. If the vision process exits, text recognition and change detection can continue while it recovers.
+
+**Privacy and accuracy.** OCR can miss text or mistake a web page discussing errors for an actual error. Status messages are estimates. Some sensitive lines are filtered, but stop before opening private material. Locking Windows pauses observation. The live voice provider still receives spoken requests and tool results. Screen watch processes images locally. Explicit one-time image questions are a separate feature.
+
+### Activity Log and Call Notes
+
+<p align="center">
+  <img src="docs/images/activity-log.png" width="285" alt="Activity Log showing a sample conversation about two monitors and a stop button for screen watching">
+  <img src="docs/images/call-notes.png" width="285" alt="Call Notes showing sample messages, a new activity counter and an attached Markdown file">
+</p>
+
+* **Activity Log** shows timestamped entries for you, JARVIS and the system. While you read Call Notes, a counter tracks new activity.
+* **Call Notes** loads saved messages on demand. Refresh to check for new notes or choose **Expand** for a larger view.
+* **File Upload** accepts a drop or a click to browse. Check the file name and size, then use the × to detach it.
+* **Command Input** accepts Enter or the send button. Use F4 to toggle the mic and Esc to interrupt speech.
 
 ## Project briefings
 
@@ -43,7 +46,11 @@ Ask **“Jarvis, what needs my attention?”**, **“Give me a situation report�
 
 The JARVIS speaking style leads with the result, explains the most important constraint and recommends a next step when useful. English uses a measured British delivery. Regional Arabic settings remain separate. Approval and missing-message reminders can appear in the last 30 minutes before the cutoff while JARVIS is running on an unlocked desktop. Reviewing a job leaves its status unchanged.
 
+Try `/daily` for the next commitments and machine status. For optional local semantic recall, run `.\.venv\Scripts\python.exe -m core.semantic_recall` from the repository root after setup. See the [architecture and roadmap](docs/ecosystem.md), [engineering log](PROGRESS.md) and [license](LICENSE).
+
 ## Stage and Orbit
+
+![Stage comparing a desktop CPU and an ESP32 with two model views, key findings and a follow-up question](docs/images/stage.png)
 
 Say **“Jarvis, enable auto Stage”** once or type `/stage auto`. Then ask **“What do we know about Mars?”** or **“Who is Cristiano Ronaldo?”** from the dashboard. JARVIS opens the presentation and starts searching for photos and muted video clips as soon as it identifies a public question. The blue orb moves into the corner as content arrives. Gemini Live can fill in cards during speech. Local mode starts the searches while it prepares the answer.
 
@@ -60,9 +67,15 @@ Auto Stage is opt-in on a fresh installation. Public search terms go to external
 | Esc | Leave the expanded card, then exit Stage |
 | F10 or “Close Stage” | Exit the presentation |
 
-While Stage is open, eligible public topics can go to external media providers even if automatic briefings are normally off. Images and clips depend on availability. Keep private questions off shared displays. Stage does not activate screen or camera capture. Use **HUD** in the dashboard controls to cycle between Orbit, the animated face and the reactor.
+While Stage is open, eligible public topics can go to external media providers even if automatic briefings are normally off. Images and clips depend on availability. Keep private questions off shared displays. Stage does not activate screen or camera capture.
 
-Try `/daily` for the next commitments and machine status. For optional local semantic recall, run `.\.venv\Scripts\python.exe -m core.semantic_recall` from the repository root after setup. The [engineering log](PROGRESS.md) covers privacy controls, devices, verification and remaining work.
+### Orbit on a TV or projector
+
+![Read-only Orbit viewer with CPU, memory, network and disk graphs around the voice indicator](docs/images/orbit-display.png)
+
+1. On a [paired phone](android/deck/README.md#check-laptop-activity), tap **CPU** or **RAM**, then **Pair display**.
+2. Open the HTTPS address ending in `/display` on the TV or projector. Use a separate browser profile from any paired controller and enter the eight digits shown on the phone within two minutes.
+3. Choose **Full screen** on the viewer. It shows telemetry and voice status without granting desktop controls. Tap **Stop displays** on the phone to revoke all viewers.
 
 ## Holo Research
 
@@ -92,6 +105,8 @@ Holo Research works over the internet without a paid API key. Search terms go to
 
 ## What JARVIS can do
 
+[Holo Research](#holo-research) · [Holo Screen](#holo-screen) · [Air Mouse](#hands-free-windows) · [3D models](#interactive-3d) · [WhatsApp](#whatsapp-conversations) · [Forma](#forma-schedule-reminders)
+
 | Feature | Try it |
 | --- | --- |
 | **Voice and Windows controls** | Say “Open Calculator.” Talk through your laptop microphone or type in the command box. Wake by name or double clap when enabled. |
@@ -104,7 +119,10 @@ Holo Research works over the internet without a paid API key. Search terms go to
 | **Windows Air Mouse** | “Start air mouse.” Point across the extended desktop, move apps between screens or adjust volume. Stop with Ctrl+Alt+F10. |
 | **Air Whiteboard** | “Open the whiteboard.” Draw over a live camera mirror, switch to paper or a dark grid, and practise tracing shapes. |
 | **Dashboard widgets** | “Build me a daily habit tracker for gym, reading and coding.” Try “Check habit two” and “Show my habits.” |
-| **Screen and document help** | Ask JARVIS to look at your displays or index a local document for later questions. |
+| **[Dual monitors](#dual-monitor-awareness)** | Say “Watch both screens”, then “Which monitor shows Save?” Say “Stop watching” to finish. |
+| **[Stage](#stage-and-orbit)** | Press F10 to open a presentation and F9 to move it to the next display. |
+| **[Project briefings](#project-briefings)** | Ask “What needs my attention?” to review approvals, deadlines and failed jobs. |
+| **Document help** | Index a local document for later questions. |
 | **[Phone controls](#jarvis-deck-on-your-phone)** | Tap **Laptop → Calculator** on JARVIS Deck, or name an authorized Android device and say “Mirror my old phone.” |
 | **Personal memory** | Say “Remember that I learn best with diagrams” or “What do you remember about me?” Review and correct saved details in English or Arabic. |
 | **Tasks and reminders** | Say “Remember to revise physics”, then “Remind me about that tomorrow at 6 pm”. Ask “What did I ask you to do yesterday?” to check saved work and its status. |
@@ -211,7 +229,7 @@ Say “Hey Jarvis” to wake the local assistant, then “Preview your voice”.
 
 **Forma voice questions.** Ask “Jarvis, what have I done today on my Forma schedule?” to hear the activities marked complete. If Gemini Live says “Checking Forma” and JARVIS cannot match the transcript, it retries the last ten seconds of laptop speech with a cached Whisper model. The retry uses memory only and can read your schedule or water total. Changes to your account require a recognized command on the first pass.
 
-For a new Windows installation, use `requirements-personal.txt`. Store model files under `%LOCALAPPDATA%\MARK LV\voices`. Select `/voice jarvis` before `/whatsapp-answer` or `/whatsapp-away` to use the same studio voice for WhatsApp greetings and follow-ups. Gemini Live chat keeps its separate voice.
+For a new Windows installation, use `requirements-personal.txt`. Store model files under `%LOCALAPPDATA%\MARK LV\voices`. Select `/voice jarvis` before `/whatsapp-answer` or `/whatsapp-away` to use the same studio voice for WhatsApp greetings and follow-ups.
 
 In Live mode, Gemini still handles conversation and receives microphone audio when active. With Studio selected, JARVIS renders the output transcript locally in short phrases. It waits for enough words to speak naturally, which can add a pause. The live player keeps the waveform, echo guard and interruption controls. Press Esc on the main dashboard to interrupt. Arabic and other non-Latin scripts can use the provider's audio. When a transcript is unavailable or rendering fails before playback begins, the original audio is used when available.
 
@@ -284,7 +302,7 @@ Turn your phone into a wireless control panel for Windows. **Home** puts the tou
 
 - **Pages** lets you start with a blank grid or copy a page, including its macros. Give it a name and icon, then tap **Add** to set up an empty button.
 - **App rules** can open your own page when you focus an app. For example, copy **Media** to **Studio**, focus OBS on Windows and select **Pages → App rules → Use active app → Open Studio → Save rule**. Choose **Only switch for apps I choose** to skip the built-in rules, or tap **Auto** to go fully manual. [See the setup screens](android/deck/README.md#custom-pages-and-app-rules)
-- **Live stats** open when you tap CPU or RAM. Track processor load, memory, network speed, drive usage, battery and uptime.
+- **Live stats** open when you tap CPU or RAM. Track processor load, memory, network speed, drive usage, battery and uptime. Tap **Orbit** for the [phone view](android/deck/README.md#check-laptop-activity) or **Pair display** for a [read-only viewer](#orbit-on-a-tv-or-projector).
 - **Macros** run a sequence from one button. Hold a button, choose **+ Macro** and save the **Coding** preset to open VS Code, GitHub and ChatGPT. [Build your own macro](android/deck/README.md#run-a-macro)
 
 <p align="center">

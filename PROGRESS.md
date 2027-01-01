@@ -166,3 +166,7 @@ Native screen inference now runs in a disposable Python child. The worker receiv
 ## Deployment check
 
 The updated desktop resumed normally. Screen observation stayed off. Windows reported one active monitor, so physical extended-mode behaviour remains to be confirmed. Both local dashboard HTTPS ports passed the asset checks on loopback. Verification against the current LAN address failed an IP certificate name check. Keep the paired Android app's pinned trust and origin intact until its network address and installed build can be checked together. No certificate or device pairing was replaced.
+
+## Checkpoint 19 • GitHub gallery and setup guides
+
+Refreshed the Windows dashboard and Deck stats screenshots and added Activity Log, Call Notes, Stage, phone Orbit and read-only display previews. The examples use sample conversations, call records, monitor states and telemetry. Updated the screen controls, Studio voice and display pairing instructions. Verified 75 local links and references across the three guides, including 21 distinct images. These documentation changes do not alter the running app or verify physical monitor or phone pairing.

@@ -23,6 +23,10 @@ For a fresh Python 3.13 setup, run `py -3.13 -m pip install -r requirements.txt 
 
 Say **“JARVIS, watch my screen”** or use `/watch-screen`. Each watched monitor gets a red border that lets mouse clicks pass through. Say **“Stop watching my screen”**, type `/stop-screen`, or use **Stop** on the dashboard to remove it. Screen watching pauses when you lock Windows. A one-time `/look` shows the border briefly during capture.
 
+For two independent displays, use **Extend** in Windows and say **“Watch both screens”**. The primary monitor is Display 1. While watching, try `/screens` for a comparison, `/screens 2` for a single monitor or `/screens changes` to check when each one changed. Use `/screen-find Save` to locate text without moving the pointer. These commands use the active session. They do not start capture.
+
+Activity labels and warnings are estimates. OCR may miss text. Stop before opening private material. See [dual-monitor controls and privacy](../readme.md#dual-monitor-awareness) and [optional offline vision](ecosystem.md#offline-visual-context).
+
 ### Situation briefing
 
 Say **“Open Situation Briefing”** or type `/briefing` to open the last brief or choose a topic. Enter a public topic in the search box, or say **“افتح موجز عن المريخ”**. New searches take priority. Recent public results stay in memory for five minutes. **Refresh** repeats the public lookup and keeps the original answer.
@@ -132,6 +136,8 @@ py -3.13 -m piper_tts.download_voices ar_JO-kareem-medium --download-dir $voiceF
 ### Voices and speaking style
 
 Say **“Use the JARVIS speaking style”** or type `/style jarvis` for a composed British delivery and brief replies. Use `/style natural`, `/style warm`, or `/style concise` for other styles. Say **“Switch the voice to Charon”**, use the voice picker, or type `/voice Kore` to select a Gemini Live voice. The picker offers Charon, Kore, Puck, Fenrir, Aoede, Orus, Leda, and Iapetus.
+
+Use `/voice jarvis` for the [Studio voice](../readme.md#laptop-voice) in both local and live English replies. In Gemini Live, Gemini still receives the microphone audio and generates the reply. Studio speaks the transcript locally. Choose a Gemini voice such as `/voice Charon` to return to provider speech.
 
 Say **“Use the offline voice Alan”** or type `/voice Alan` to use Piper in local mode. Alan and Cori are British English voices. Select `/voice system` to use Windows speech. To install the two Piper voices on a new PC, run `py -3.13 -m piper_tts.download_voices --download-dir $voiceFolder en_GB-alan-medium en_GB-cori-medium`. [Piper](https://github.com/OHF-Voice/piper1-gpl)
 

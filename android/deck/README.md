@@ -60,6 +60,16 @@ Tap the CPU or RAM readings for live graphs. The panel refreshes about every two
 
 ![Laptop activity with processor, memory, download and upload speed, system drive, battery and uptime](../../docs/images/deck-stats.png)
 
+Tap **Orbit** to see the voice indicator and graphs together. Choose **Compact** to return to the smaller panel. The phone stays paired as a controller in both views.
+
+<p align="center">
+  <img src="../../docs/images/deck-orbit.png" width="300" alt="Phone in portrait Orbit mode with voice status, six live graphs and display pairing controls">
+</p>
+
+### Pair a read-only display
+
+Tap **Pair display** and enter the eight-digit code at the HTTPS `/display` address shown on the phone. Use a browser profile on the TV or projector that is separate from your controller. Keep the code private. It expires after two minutes. The [Orbit viewer](../../readme.md#orbit-on-a-tv-or-projector) shows system readings and voice status. **Stop displays** revokes access for all viewers.
+
 ## Build on Windows
 
 Use the JARVIS Python environment with the dashboard running over HTTPS. Install a JDK 17, Android SDK build tools 35.0.0 and an Android 35 or 36 platform. From the repository root, with `JAVA_HOME` and `ANDROID_HOME` set, run
