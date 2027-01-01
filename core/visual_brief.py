@@ -116,7 +116,11 @@ def information_request(text):
 
 
 def _public_topic(text):
+    from core.display_context import command as display_command
+
     query = _question(text)
+    if display_command(query):
+        return ""
     if not query or len(query) > 200:
         return ""
     query = _QUESTION_PREFIX.sub("", query, count=1).strip(" ?؟.!،")

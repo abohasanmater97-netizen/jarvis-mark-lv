@@ -23,6 +23,20 @@ The Orbit display keeps CPU, RAM, network and system disk readings around the an
 * **File Upload** accepts a drop or a click to browse. Check the file name and size, then use the × to detach it.
 * **Command Input** accepts Enter or the send button. Use F4 to toggle the mic and Esc to interrupt speech.
 
+### Dual-monitor awareness
+
+Say **“Jarvis, watch both screens”** to start. Check for red edges on each display. The instrument strip below the ring shows the estimated activity, focus, recent changes and possible warnings. The primary display is first. Windows mirror mode counts as one desktop. Use extended mode for independent readings.
+
+| Ask | Command | Result |
+|---|---|---|
+| “What’s on both screens?” | `/screens` | Compare current activity and flag which display may need attention |
+| “What do you see on my second monitor?” | `/screens 2` | Summarise one display |
+| “What changed on both screens?” | `/screens changes` | Describe the last observed change and age on each display |
+| “Which monitor shows Save?” | `/screen-find Save` | Look for visible words and give approximate positions without clicking |
+| “Stop watching” | `/stop-screen` | Stop capture, release the vision process and clear the current readings |
+
+The read-only commands use the current session and do not start a new capture. OCR can miss text or mistake a web page discussing errors for an actual error. Status messages are estimates. Some sensitive lines are filtered, but stop before opening private material. Locking Windows pauses observation. The live voice provider still receives spoken requests and tool results. Local watch does not need to send screenshots to it. Explicit one-time image questions are a separate feature.
+
 ## Project briefings
 
 Ask **“Jarvis, what needs my attention?”**, **“Give me a situation report”**, **“شو أولوياتي؟”** or type `/priorities`. JARVIS checks the local task ledger for approvals, missing messages, upcoming work, running jobs, failures and expired tasks from the last day, and open to-dos. The dashboard lists up to five items. Ask for a job number with `/job 7` to inspect its report.

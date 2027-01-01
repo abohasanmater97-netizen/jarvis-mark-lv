@@ -1632,7 +1632,11 @@ class JarvisLive:
                      "cad_workshop for dimensions and print preview, and message_draft for any unsent reply.")
         parts.append("If the user says 'look at my display', 'watch my screen', or asks to keep watching, "
                      "call screen_watch with action=start. Call it with action=stop if told to stop watching. "
-                     "Use screen_process only for one-time screen questions or camera requests. "
+                     "When asked about both screens, display two, or what changed on the monitors, use "
+                     "screen_watch action=summary or changes, with display=2 for display two. "
+                     "To locate a visible label, use screen_watch action=find and query. "
+                     "Never start capture for a summary. Report only what the tool observed. "
+                     "Use screen_process only for other explicit one-time screen questions or camera requests. "
                      "Screen watch includes every active display. The app reports ongoing changes itself. "
                      "Briefly confirm the command.")
         parts.append("For a situation report, project priorities or what needs attention, call project_job "
@@ -2512,6 +2516,21 @@ class JarvisLive:
                                 asyncio.create_task(_cam_close())
 
                     if functions:
+                        from core.display_context import command as display_command
+
+                        # An exact read-only request never needs a screenshot upload,
+                        # a public web search or an action on the user's desktop.
+                        lookup = display_command(" ".join(in_buf)) or display_command("".join(raw_input))
+                        if lookup and not self._interrupted:
+                            from actions.screen_watch import lookup_request, screen_watch
+
+                            answer = screen_watch(lookup_request(lookup), self.ui)
+                            await self.session.send_tool_response(function_responses=[
+                                types.FunctionResponse(id=fc.id, name=fc.name, response={"result": answer})
+                                for fc in functions
+                            ])
+                            screen_control_used = True
+                            continue
                         if any(fc.name == "screen_watch" for fc in functions):
                             screen_control_used = True
                         fn_responses = []

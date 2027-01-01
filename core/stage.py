@@ -32,6 +32,8 @@ def public_question(question):
 
 def panels(w, h, count=5):
     """Centre-first composition that reflows below the ultra-wide breakpoint."""
+    if w <= 0 or h <= 0:
+        return [QRectF() for _ in range(count)]
     gap = max(9, int(w * 0.011))
     x, y = 0.044 * w, 0.18 * h
     width, height = w - 2 * x, h * 0.625
@@ -269,6 +271,13 @@ class Stage(QWidget):
         return cards
 
     def paintEvent(self, event):
+        if self.width() < 2 or self.height() < 2:
+            return
+        with QPainter(self) as p:
+            if p.isActive():
+                self._paint_stage(p)
+
+    def _paint_stage(self, p):
         w, h = self.width(), self.height()
         now = time.monotonic()
         waiting = bool(self.question and not self.lines and not self.photos
@@ -278,7 +287,6 @@ class Stage(QWidget):
         fps = 16 if not active and (level > 0.025 or self.owner.hud.speaking) else 33 if not active else 48
         if self.timer.interval() != fps:
             self.timer.setInterval(fps)
-        p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         p.drawPixmap(0, 0, self._background())
@@ -360,7 +368,6 @@ class Stage(QWidget):
             12,
             DIM,
         )
-        p.end()
 
     def _card(self, p, box, tag, copy, photo, size, focus, hero):
         p.fillRect(box.translated(1, 6), QColor(0, 4, 13, 160))
@@ -441,7 +448,11 @@ class Stage(QWidget):
             from PyQt6.QtWidgets import QApplication
 
             screens = QApplication.screens()
-            target = screens[(screens.index(self.screen()) + 1) % len(screens)]
+            if not screens:
+                return
+            current = self.screen()
+            index = screens.index(current) if current in screens else -1
+            target = screens[(index + 1) % len(screens)]
             self.setScreen(target)
             self.setGeometry(target.geometry())
             self.showFullScreen()

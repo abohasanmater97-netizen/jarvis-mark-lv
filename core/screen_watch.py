@@ -7,8 +7,15 @@ import sys
 import threading
 import time
 
-from core.desktop_screen import desktop_displays, desktop_unlocked, display_name
-from core.desktop_screen import foreground_window, intersection, window_stack
+from core.desktop_screen import (
+    desktop_displays,
+    desktop_unlocked,
+    display_name,
+    foreground_window,
+    intersection,
+    window_stack,
+)
+from core.display_context import Reading, describe, interpret, locate, regions, signal_phrase
 from core.windows_ocr import WindowsOCR
 
 _INTERVAL = 1.0
@@ -16,9 +23,13 @@ _CLOCK = re.compile(r"\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]m)?", re.IGNORECASE)
 
 
 def _lines(items):
+    from core.personal_memory import sensitive
+
     visible = {}
     for item in items:
         text = " ".join(item.text.split())
+        if sensitive(text) or re.search(r"\b\d{5,}\b|[A-Za-z0-9_-]{32,}", text):
+            continue
         # Clocks and cursor-sized redraws should not narrate themselves all day.
         key = _CLOCK.sub("", text).strip().casefold()
         if key and any(c.isalnum() for c in key):
@@ -68,12 +79,25 @@ class _DisplayState:
     def __init__(self):
         self.previous = None
         self.recent_text = {}
+        self.positions = None
         self.active_window = None
         self.next_read = 0.0
+        self.sampled = False
+        self.change = "First observed"
+        self.changed_at = time.monotonic()
+        self.visual = ""
+        self.last_signal = ""
+
+    def reading(self, index, name, focus):
+        title = self.active_window[1] if self.active_window else ""
+        activity, signal = interpret(title, self.recent_text, self.visual)
+        return Reading(index, name, focus, activity, signal, self.change,
+                       self.changed_at, len(self.recent_text))
 
     def inspect(self, pixels, active_window, ocr, runner):
         import cv2
 
+        self.sampled = False
         handle, title = active_window
         thumbnail = cv2.resize(pixels[:, :, :3], (300, 180), interpolation=cv2.INTER_AREA)
         window_changed = self.active_window != active_window
@@ -89,16 +113,32 @@ class _DisplayState:
         visible = None
         if ocr is not None:
             try:
-                visible = _lines(runner.run(ocr.read(pixels)))
-            except Exception:
-                # Pixel comparison still works if OCR rejects a frame.
-                pass
+                items = runner.run(ocr.read(pixels))
+                visible = _lines(items)
+                self.positions = regions(items, pixels.shape)
+            except Exception:  # noqa: BLE001 - optional WinRT recognizer can fail mid-frame
+                # Never keep searchable text from an old frame after an OCR failure.
+                self.positions = None
+        self.sampled = True
         old_text = self.recent_text
-        if visible is not None or window_changed:
+        if self.previous is not None:
+            self.changed_at = time.monotonic()
+            if window_changed:
+                self.change = "Window focus changed"
+            elif visible is not None and old_text.keys() != visible.keys():
+                self.change = "Text changed"
+            else:
+                self.change = "Movement " + area if area else "Content changed"
+        if window_changed or area == "across the display":
+            self.visual = ""
+        if visible is not None or window_changed or self.positions is None:
             self.recent_text = visible or {}
         self.previous, self.active_window = thumbnail, active_window
 
-        message = spoken = f"Active window is {title[:100]}." if window_changed and handle and title else ""
+        from core.personal_memory import sensitive
+        message = spoken = ""
+        if window_changed and handle and title and not sensitive(title):
+            message = spoken = f"Active window is {title[:100]}."
         if visible is not None:
             added = visible.keys() - old_text.keys()
             removed = old_text.keys() - visible.keys()
@@ -126,6 +166,49 @@ class ScreenWatch:
         self._session = None
         self._phase = "off"
         self._display_count = 0
+        self._readings = {}
+        self._labels = {}
+        self._positions = {}
+        self._vision = None
+        self._last_scan = 0
+
+    def _clear(self):
+        self._readings.clear()
+        self._positions.clear()
+        self._labels.clear()
+        self._display_count = 0
+        if self._vision:
+            self._vision.close()
+            self._vision = None
+
+    def readings(self):
+        with self._lock:
+            if self._phase != "on" or time.monotonic() - self._last_scan > 8:
+                return ()
+            return tuple(self._readings.values())
+
+    def summary(self, monitor=0, changes=False):
+        rows = self.readings()
+        if not rows:
+            return self.status() if not self.active() else "No recent readings. Check that the red borders are visible."
+        if not desktop_unlocked():
+            return "Screen watch is paused."
+        return describe(rows, monitor, changes, time.monotonic())
+
+    def find(self, query):
+        if not desktop_unlocked():
+            return "Screen watch is paused."
+        with self._lock:
+            if self._phase != "on":
+                return self._status()
+            if time.monotonic() - self._last_scan > 8:
+                return "No recent readings."
+            return locate(self._positions, query)
+
+    def _classified(self, source, name, label):
+        with self._lock:
+            if self._vision is source and name in self._readings:
+                self._labels[name] = label
 
     def start(self):
         if sys.platform != "win32":
@@ -144,6 +227,7 @@ class ScreenWatch:
             if self._session is None:
                 return "Screen watch is already off."
             self._session.set()
+            self._clear()
             self._on_displays(self._session, ())
             self._session = None
             self._set_phase("off")
@@ -185,19 +269,29 @@ class ScreenWatch:
             with asyncio.Runner() as runner, mss.mss() as capture:
                 try:
                     ocr = WindowsOCR()
-                except Exception:
+                except Exception:  # noqa: BLE001 - missing WinRT or language pack
                     ocr = None
                 if ocr is None and not session.is_set():
                     self._on_update(session, "Windows text recognition is unavailable. Visual changes still work.", "")
 
                 from core.local_vision import LocalVision
-                from memory.config_manager import load_api_keys
                 from core.screen_categories import installed
+                from memory.config_manager import load_api_keys
 
                 default = "clip-local" if installed() else ""
                 model = str(load_api_keys().get("local_vision_model", default) or "")
-                vision = LocalVision(model, lambda: self.can_speak(session) and ready.is_set(),
-                                     lambda text: self._on_update(session, text, ""))
+
+                def make_vision():
+                    # Bind callbacks to this exact monitor layout. Delayed results
+                    # from an unplugged display cannot populate its replacement.
+                    observer = LocalVision(
+                        model, lambda: ready.wait(.5) and self.can_speak(session),
+                        lambda text: self._on_update(session, text, ""),
+                        lambda name, label: self._classified(observer, name, label),
+                    )
+                    return observer
+
+                layout = ()
                 history = {}
                 burst_until = 0
                 deadline = time.monotonic()
@@ -217,7 +311,7 @@ class ScreenWatch:
                     # Grab all displays before OCR so each sample reflects the same interval.
                     frames = []
                     for index, display in enumerate(displays, 1):
-                        if session.is_set() or not ready.is_set():
+                        if session.is_set() or not ready.is_set() or not desktop_unlocked():
                             break
                         try:
                             frames.append((index, display, np.asarray(capture.grab(display.region))))
@@ -225,7 +319,20 @@ class ScreenWatch:
                             # One display can disappear while the other stays active.
                             continue
                     reports, narration = [], []
-                    candidate = None
+                    candidates, readings, positions = [], {}, {}
+                    current = tuple((i, display) for i, display, _ in frames)
+                    with self._lock:
+                        if self._session is not session:
+                            break
+                        if current != layout:
+                            self._clear()
+                            history.clear()
+                            layout = current
+                        if current and self._vision is None:
+                            self._vision = make_vision()
+                        vision = self._vision
+                        labels = dict(self._labels)
+                        self._labels.clear()
                     if frames and not session.is_set():
                         handle, title, pid, rect = foreground_window()
                         stack = window_stack(os.getpid())
@@ -237,12 +344,21 @@ class ScreenWatch:
                             if session.is_set():
                                 break
                             pixels = _omit_jarvis(pixels, display, stack)
-                            first_sample = history[display].previous is None
-                            message, spoken = history[display].inspect(
+                            state = history[display]
+                            name = display_name(index, display)
+                            if name in labels:
+                                state.visual = labels[name]
+                            message, spoken = state.inspect(
                                 pixels, active if n == focus else (0, ""), ocr, runner,
                             )
-                            if n == focus and (message or first_sample):
-                                candidate = (display_name(index, display), pixels)
+                            if state.sampled:
+                                candidates.append((name, pixels))
+                            readings[name] = state.reading(index, name, n == focus and bool(active[0]))
+                            positions[index] = state.positions
+                            signal = readings[name].signal
+                            if signal and signal != state.last_signal:
+                                message = spoken = f"It looks like {signal_phrase(signal)}."
+                            state.last_signal = signal
                             if message:
                                 burst_until = time.monotonic() + 2
                                 reports.append(f"{display_name(index, display)} — {message}")
@@ -251,6 +367,17 @@ class ScreenWatch:
                         history.clear()
                     with self._lock:
                         if self._session is session:
+                            if frames and (not ready.is_set() or not desktop_unlocked()):
+                                self._clear()
+                                layout = ()
+                                history.clear()
+                                frames.clear()
+                                candidates.clear()
+                                readings.clear()
+                                reports.clear()
+                            self._positions = positions if frames else {}
+                            self._readings = readings
+                            self._last_scan = time.monotonic()
                             self._display_count = len(frames)
                             self._set_phase("on" if frames else "paused")
                             if not frames:
@@ -259,18 +386,22 @@ class ScreenWatch:
                                 self._on_update(session, "\n".join(reports), " ".join(narration))
                     # The first frame is eligible only after the border is live and
                     # the session is marked on. Never invoke the model under _lock.
-                    if candidate and ready.is_set() and self.can_speak(session):
-                        vision.offer(*candidate)
-                    candidate = None
+                    for name, masked in candidates:
+                        if not ready.is_set() or not self.can_speak(session):
+                            break
+                        vision.offer(name, masked)
+                    candidates.clear()
                     interval = .35 if frames and time.monotonic() < burst_until else _INTERVAL
+                    frames.clear()
                     deadline = max(deadline + interval, time.monotonic())
                     session.wait(max(0.0, deadline - time.monotonic()))
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - fail closed at the capture thread boundary
             if not session.is_set():
                 self._on_update(session, f"Screen watch stopped because capture failed ({type(exc).__name__}).", "")
         finally:
             with self._lock:
                 if self._session is session:
+                    self._clear()
                     self._session = None
                     self._on_displays(session, ())
                     self._set_phase("off")

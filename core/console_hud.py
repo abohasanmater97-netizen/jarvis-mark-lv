@@ -3,6 +3,7 @@
 from datetime import datetime
 import re
 import threading
+import time
 
 from PyQt6.QtCore import QPointF, QRectF, Qt, QVariantAnimation, pyqtSignal
 from PyQt6.QtGui import (
@@ -416,3 +417,72 @@ def control(button, glyph, text, color, bg):
         QPushButton:hover, QPushButton:focus {{border:1px solid {color};background:#132e40}}
         QPushButton:pressed {{background:#17445b}}
     """)
+
+
+class MonitorStrip(QWidget):
+    """Compact instrument row. Accept immutable summaries, never screenshots."""
+
+    def __init__(self):
+        super().__init__()
+        self.setFixedHeight(72)
+        self.setAccessibleName("Display observations")
+        self.rows = ()
+        self.hide()
+
+    def present(self, rows):
+        self.rows = rows
+        self.setVisible(bool(rows))
+        if rows:
+            self.setAccessibleDescription(" · ".join(f"{r.name} {r.activity} {r.signal}" for r in rows))
+            self.update()
+        else:
+            self.setAccessibleDescription("")
+
+    def paintEvent(self, event):
+        if not self.rows:
+            return
+        with QPainter(self) as p:
+            p.fillRect(self.rect(), QColor("#030e18"))
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            cell = self.width() / len(self.rows)
+            for i, row in enumerate(self.rows):
+                p.save()
+                p.translate(i * cell, 0)
+                p.setClipRect(QRectF(0, 0, cell, self.height()))
+                self._instrument(p, row, cell)
+                p.restore()
+
+    @staticmethod
+    def _instrument(p, row, width):
+        color = QColor(AMBER if row.warning else CYAN if row.focus else "#75bbd2")
+        p.setPen(QColor(EDGE))
+        p.drawLine(0, 0, int(width), 0)
+        p.drawLine(0, 10, 0, 60)
+        p.fillRect(12, 0, 42, 2, color)
+        p.setPen(color)
+        left = 14
+        if width >= 226:
+            p.drawRoundedRect(QRectF(14, 19, 38, 27), 3, 3)
+            p.drawLine(33, 46, 33, 51)
+            p.drawLine(23, 51, 43, 51)
+            p.setFont(font(15, True))
+            p.drawText(QRectF(14, 19, 38, 27), Qt.AlignmentFlag.AlignCenter, f"{row.index:02}")
+            left = 65
+        age = max(0, int(time.monotonic() - row.changed_at))
+        recent = "NOW" if age < 2 else f"{age}s" if age < 60 else f"{age // 60}m"
+        room = max(1, int(width - left - 12))
+        align = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        for y, label, ink, face in (
+            (8, f"DISPLAY {row.index}" + ("   /   FOCUS" if row.focus else ""), color, font(11, True)),
+            (24, row.activity, QColor(ICE), font(15, True, "Segoe UI")),
+            (47, row.signal or row.change, color if row.signal else QColor(MIST), font(11)),
+        ):
+            p.setPen(ink)
+            p.setFont(face)
+            span = room - 40 if y == 47 and width >= 220 else room
+            text = p.fontMetrics().elidedText(label, Qt.TextElideMode.ElideRight, span)
+            p.drawText(QRectF(left, y, span, 20), align, text)
+        if width >= 220:
+            p.setPen(QColor(MIST))
+            p.drawText(QRectF(width - 52, 47, 40, 20),
+                       Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, recent)

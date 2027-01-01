@@ -188,6 +188,10 @@ def direct_phrase(text):
     if re.fullmatch(r"(?:(?:hey )?jarvis[, ]+)?(?:(?:give|read|show) me )?(?:my |a )?(?:daily|morning|evening) (?:brief|briefing|overview)[.!?]*", text.strip(), re.I):
         return "/daily"
     phrase = re.sub(r"^(?:(?:hey )?jarvis|(?:يا )?جار[فڤ]يس)[، ,]+", "", text.strip().casefold()).rstrip(" .!?؟")
+    from core.display_context import command as display_command
+
+    if summary := display_command(phrase):
+        return summary
     if re.fullmatch(r"(?:(?:can you |please )?(?:give me |show me |read me )?(?:a |my |the )?"
                     r"(?:situation report|project priorities|priority report)|what needs (?:my )?attention"
                     r"(?: (?:right now|today|first))?|what should i work on (?:first|next))", phrase):
@@ -393,13 +397,13 @@ def direct_phrase(text):
               r"(?:my |the )?(?:two |dual )?(?:screens|displays|monitors))")
     if re.fullmatch(rf"(?:please )?stop (?:watching|looking(?: at)?|monitoring)(?: {screen})?(?: please)?", lower):
         return "/stop-screen"
-    if lower in {"وقف مراقبة الشاشة", "وقّف مراقبة الشاشة", "توقف عن مراقبة الشاشة"}:
+    if lower in {"وقف مراقبة الشاشتين", "وقف مراقبة الشاشة", "وقّف مراقبة الشاشة", "توقف عن مراقبة الشاشة"}:
         return "/stop-screen"
     if re.fullmatch(rf"(?:(?:please|can you|could you) )?(?:look at|watch|monitor|start watching|"
                     rf"keep (?:watching|looking at)|keep an eye on) {screen}(?: for me)?"
                     r"(?: (?:until i (?:say|tell you to) stop|and (?:tell|show) me .+))?(?: please)?", lower):
         return "/watch-screen"
-    if lower in {"راقب الشاشة", "راقب شاشتي", "طلع على الشاشة", "طالع شاشتي"}:
+    if lower in {"راقب الشاشتين", "راقب الشاشة", "راقب شاشتي", "طلع على الشاشة", "طالع شاشتي"}:
         return "/watch-screen"
     if lower in {"are you watching my screen", "is screen watch on", "screen watch status"}:
         return "/screen-status"
@@ -563,6 +567,13 @@ class TextAssistant:
             if not params:
                 return "Try /site instagram inbox, /site github robotics or /site drive in school."
             return self.registry.run("browser_shortcut", params, {"player": self.player})
+        if command in {"/screen-find", "/screens"}:
+            from actions.screen_watch import lookup_request
+
+            params = lookup_request(text.strip())
+            if params is None:
+                return "Use /screens, /screens 2 or /screens changes."
+            return self.registry.run("screen_watch", params, {"player": self.player})
         if command == "/profile":
             data = personal_memory.parse(value) if value else {"action": "list"}
             if not data:
@@ -598,7 +609,7 @@ class TextAssistant:
                     "/phone-status, /away, /home, /notes, /calendar, /inbox, /school, /windows, /phone, "
                     "/apps [search], /windows-open, /switch <window>, /workspace [name | app, app], "
                     "/note <title> | <text>, /send <app> <recipient> | <message>, "
-                    "/study <question>, /look <question>, /watch-screen, /stop-screen, /screen-status, "
+                    "/study <question>, /look <question>, /watch-screen, /screens [number|changes], /screen-find <label>, /stop-screen, /screen-status, "
                     "/voice [name], /repeat-voice, /style [jarvis|natural|warm|concise], /accent [druze|off], "
                     "/hearing [status|fast|accurate|auto|english|arabic|add <term>|remove <term>], "
                     "/3d <subject|preset|undo|redo|clear>, /3d-real <subject>, /3d-photo, /3d-sketch <subject>, "

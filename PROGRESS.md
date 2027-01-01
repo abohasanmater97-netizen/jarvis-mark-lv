@@ -148,3 +148,21 @@ The CPU session took 4.38 seconds to initialise and 0.17–0.20 seconds per esti
 All 228 tests passed with the optional Holo Forma and Deck suites enabled, including the two-browser reconnect check and CPU classifier. One earlier combined run exited with Windows status 0xC0000005 before the test summary. The traced rerun passed. There is no confirmed cause or proof it cannot recur. The earlier Windows Qt events were a different code. Repeat with `python -X faulthandler -m unittest discover -s tests -v` if it returns.
 
 Next checks are physical audio interruption, headset switching, actual TV certificate trust and display latency, supervised call routing and sustained battery/graphics performance. No real screens, phone calls or camera feeds were used during verification. JARVIS had been closed normally by the end of the update. Launch through the usual shortcut to load the changes.
+
+## Checkpoint 17 • Dual-monitor awareness and stability
+
+Both monitors now receive independent visual estimates, OCR and change summaries. The latest frame per display waits in a bounded-by-display-count queue. The monitor strip shows focus, warnings, activity and recent change age. The desktop and voice paths support /screens, /screens 2, /screens changes and /screen-find. Exact lookups use existing observations and bypass public briefing research. No watch session starts as a side effect. Lock, stop or layout replacement discards current readings. The existing activity log is separate.
+
+A synthetic extended desktop used real Windows OCR plus local CLIP inference. With one monitor left of the primary, JARVIS found the code editor and failed build on display 1, the spreadsheet on display 2 and Save near the top right of display 2. That run took 3.81 seconds to reach the combined answer including initialisation. No physical display capture or external request occurred. Timing varies by device and workload.
+
+## Checkpoint 18 • Crash isolation and verification
+
+Reproduced a Windows 0x800401f0 exception during garbage collection after importing the dashboard alongside audio. It could occur even with a zero exit status. Disabling the previous WMI import or loading pythoncom first removed the fault in comparison runs. The sampler now starts with a dashboard, balances COM calls on its worker, keeps thermal proxies local to that thread and requests a bounded shutdown. Six fresh import and telemetry exit checks completed without that exception. A subprocess regression test checks stderr as well as the return code.
+
+Native screen inference now runs in a disposable Python child. The worker receives a fixed-size image crop over pipes and returns a category number. A kill-and-recover test retained Qt event processing. Stage and the dashboard now unwind their painters on exceptions and handle missing screens during F9. Ninety synthetic offscreen resize and visibility cycles passed. The earlier Qt6Core 0xC0000409 and test-process 0xC0000005 failures did not reproduce. The COM finding does not establish their cause. Keep watching redacted runtime events and exercise an actual display unplug during Stage with the owner.
+
+238 tests passed, including the optional phone and Holo tests. The ten dual-display and shutdown tests passed again after voice wording refinements. Verify with an extended Windows desktop, “Watch both screens”, “What changed on both screens?”, “Which screen shows Save?” and “Stop watching”. Do not start screen observation during an automated update.
+
+## Deployment check
+
+The updated desktop resumed normally. Screen observation stayed off. Windows reported one active monitor, so physical extended-mode behaviour remains to be confirmed. Both local dashboard HTTPS ports passed the asset checks on loopback. Verification against the current LAN address failed an IP certificate name check. Keep the paired Android app's pinned trust and origin intact until its network address and installed build can be checked together. No certificate or device pairing was replaced.

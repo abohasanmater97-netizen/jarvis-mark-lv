@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import atexit
 import json
 import math
 import os
@@ -59,6 +60,7 @@ from PyQt6.QtWidgets import (
 )
 
 from core import console_hud as console
+from core.windows_temperature import temperature as windows_temperature
 from core.desktop_screen import bind_capture_indicator
 from core.screen_border import ScreenBorder
 
@@ -265,27 +267,36 @@ class _SysMetrics:
         self._lock = threading.Lock()
         self._last_net = psutil.net_io_counters()
         self._last_net_t = time.time()
-        self._running = True
-        # Probe caches — GPU (NVML) and temperature (WMI) are the expensive
-        # queries; initialise their handles once and reuse them instead of
-        # rebuilding a connection on every poll.
+        self._stop = threading.Event()
+        self._thread = None
+        # Cache GPU handles only. WMI proxies belong to the thread that created them.
         self._slow_tick = 0            # gpu/temp refreshed every 3rd cycle
         self._pynvml    = None         # cached pynvml module + device handle
         self._pynvml_h  = None
         self._pynvml_ok = None         # None=untested, False=unavailable here
         self._nv_unix   = None         # cached (lib, dev) for Linux/macOS NVML
-        self._wmi_conn  = None         # cached WMI connection (creating one is slow)
-        self._wmi_ok    = None         # None=untested, False=unavailable here
-        t = threading.Thread(target=self._loop, daemon=True)
-        t.start()
+        self._wmi_ok = None
+        atexit.register(self.stop)
+
+    def start(self):
+        if self._thread and self._thread.is_alive():
+            return
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._loop, name="hud-telemetry", daemon=True)
+        self._thread.start()
+
+    def stop(self):
+        self._stop.set()
+        if self._thread and self._thread is not threading.current_thread():
+            self._thread.join(timeout=1)
 
     def _loop(self):
-        while self._running:
+        while not self._stop.is_set():
             try:
                 self._update()
             except Exception:
                 pass
-            time.sleep(2.0)
+            self._stop.wait(2.0)
 
     def _update(self):
         cpu = psutil.cpu_percent(interval=None)
@@ -383,20 +394,10 @@ class _SysMetrics:
         except Exception:
             pass
 
-        # Windows: wmi module (pure Python COM, zero subprocess). Reuse a single
-        # connection — building a fresh wmi.WMI() on every poll spins up a COM
-        # connection each time and is very slow. Give up after one failure.
         if _OS == "Windows" and self._wmi_ok is not False:
-            try:
-                if self._wmi_conn is None:
-                    import wmi  # type: ignore
-                    self._wmi_conn = wmi.WMI(namespace="root/wmi")
-                tz = self._wmi_conn.MSAcpi_ThermalZoneTemperature()
-                if tz:
-                    return (tz[0].CurrentTemperature / 10.0) - 273.15
-            except Exception:
-                self._wmi_ok   = False
-                self._wmi_conn = None
+            value = windows_temperature()
+            self._wmi_ok = value != -1.0
+            return value
 
         return -1.0   # N/A — zero subprocess on all platforms
 
@@ -862,6 +863,12 @@ class HudCanvas(QWidget):
         p = QPainter(self)
         if not p.isActive():      # device not ready (e.g. 0-size during layout) — skip cleanly
             return
+        try:
+            self._paint_dashboard(p)
+        finally:
+            p.end()
+
+    def _paint_dashboard(self, p):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.fillRect(self.rect(), qcol(C.BG))
 
@@ -961,7 +968,6 @@ class HudCanvas(QWidget):
                     cl = qcol(C.BORDER_B)
             p.fillRect(QRectF(wx0 + i * bw, wy + 20 - hgt, bw - 1, hgt), cl)
 
-        p.end()   # end deterministically so the backing store never flushes an active painter
 
 class MetricBar(QWidget):
 
@@ -3128,7 +3134,13 @@ class MainWindow(QMainWindow):
         self._center_split.setStretchFactor(0, 3)
         self._center_split.setStretchFactor(1, 1)
         self._center_split.setCollapsible(0, False)
-        body.addWidget(self._center_split, stretch=5)
+        centre = QVBoxLayout()
+        centre.setSpacing(0)
+        centre.addWidget(self._center_split, stretch=1)
+        self._monitor_strip = console.MonitorStrip()
+        self._monitor_readings = None
+        centre.addWidget(self._monitor_strip)
+        body.addLayout(centre, stretch=5)
 
         self._right_panel = self._build_right_panel()
         body.addWidget(self._right_panel, stretch=0)
@@ -3149,7 +3161,9 @@ class MainWindow(QMainWindow):
         self._clock_tmr.start(1000)
         self._tick_clock()
 
-        # Metric update timer
+        # Defer native probes until a dashboard actually needs telemetry.
+        _metrics.start()
+        QApplication.instance().aboutToQuit.connect(_metrics.stop)
         self._metric_tmr = QTimer(self)
         self._metric_tmr.timeout.connect(self._update_metrics)
         self._metric_tmr.start(2000)
@@ -4384,7 +4398,8 @@ class MainWindow(QMainWindow):
             self.hud.orbit.sample(snap)
             self._live_badges[0].setText("VOICE\n" + ("MIC OFF" if self.hud.muted else self.hud.state))
             self._live_badges[1].setText("SCREEN WATCH\n" + ("OFF" if self._screen_watch_btn.isHidden() else "ENABLED"))
-            self._live_badges[2].setText("DISPLAYS\n" + str(len(QApplication.screens())))
+            count = len(self._monitor_strip.rows) or len(QApplication.screens())
+            self._live_badges[2].setText("DISPLAYS\n" + str(count))
 
         # CPU
         cpu = snap["cpu"]
@@ -4547,6 +4562,8 @@ class MainWindow(QMainWindow):
         return w
 
     def _tick_clock(self):
+        if self._monitor_readings and not self._screen_watch_btn.isHidden():
+            self._monitor_strip.present(self._monitor_readings())
         self._clock_lbl.setText(time.strftime("%H:%M:%S"))
         self._date_lbl.setText(time.strftime("%a %d %b %Y"))
 
@@ -4666,6 +4683,8 @@ class MainWindow(QMainWindow):
         return w
 
     def _show_screen_watch_state(self, state):
+        if state != "on":
+            self._monitor_strip.present(())
         labels = {"on": "SCREEN WATCH ACTIVE  ·  STOP", "starting": "STARTING SCREEN WATCH  ·  STOP",
                   "paused": "SCREEN WATCH PAUSED  ·  STOP"}
         self._screen_watch_btn.setText(labels.get(state, ""))
@@ -6332,6 +6351,7 @@ class JarvisUI:
     def bind_screen_watch(self, watcher):
         self.screen_watch = watcher
         self._win.on_stop_screen_watch = watcher.stop
+        self._win._monitor_readings = watcher.readings
 
     def set_screen_watch_state(self, state):
         self._win._screen_watch_sig.emit(state)
