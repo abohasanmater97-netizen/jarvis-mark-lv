@@ -364,7 +364,12 @@ class GestureCamera(QThread):
                     else:
                         frame = cv2.resize(frame, (480, 360))
                         self._raw = frame
-                    pixels = cv2.cvtColor(cv2.flip(frame, 1), cv2.COLOR_BGR2RGB)
+                    if self.air_threshold is not None:
+                        # At webcam resolution a single copy avoids waking the
+                        # OpenCV thread pool twice for each small inference frame.
+                        pixels = np.ascontiguousarray(frame[:, ::-1, ::-1])
+                    else:
+                        pixels = cv2.cvtColor(cv2.flip(frame, 1), cv2.COLOR_BGR2RGB)
                     image = mp.Image(image_format=mp.ImageFormat.SRGB, data=pixels)
                     result = detector.detect_for_video(image, int(captured_at * 1000))
                     if self.air_threshold is not None:

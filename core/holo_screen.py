@@ -105,7 +105,7 @@ class HoloWindow(HoloView, QWidget):
         self.detections = []
         self.last_frame = 0
         self.preview_until = 0.0
-        self.last_preview_update = 0.0
+        self.last_preview_update = self.last_idle_update = 0.0
         self.shift = P()
         self.started = self.last_tick = time.monotonic()
         self.until = 0.0
@@ -308,6 +308,7 @@ class HoloWindow(HoloView, QWidget):
 
     def clear_preview(self):
         self.preview_until = 0.0
+        self._mirror_key = self._mirror_image = None
         self.frame = self.board.frame = None
         self.landmarks = ()
 
@@ -346,10 +347,14 @@ class HoloWindow(HoloView, QWidget):
                 self.research.pause_videos()
         dt = min(0.12, now - self.last_tick)
         self.last_tick = now
-        if self.last_frame and now - self.last_frame > 0.45:
+        # Do not count inference time twice. The motion handler independently
+        # checks the capture age and resets interrupted gestures before any action.
+        if self.last_frame and now - self.last_preview_update > 0.45:
             self.tracking_lost()
+            self.update()
         if self.preview_until and now >= self.preview_until:
             self.clear_preview()
+            self.update()
         if self.isMinimized():
             return
         if self.companion and self.companion.isVisible():
@@ -363,7 +368,11 @@ class HoloWindow(HoloView, QWidget):
             self.dirty = True
         # A slow camera leaves the same full-screen image on multiple timer ticks.
         # Render new packets immediately and skip redundant idle repaints.
-        if self.dirty or self.mouse or not self.live or now - self.last_preview_update >= 0.10:
+        idle = now - max(self.last_preview_update, self.last_idle_update)
+        if (not self.live or self.mouse or idle >= 0.30 or self.playing
+                or abs(self.model.exploded - self.explode_to) > 0.001
+                or self.mode == "Research" and any(v.playing for v in self.research.videos.values())):
+            self.last_idle_update = now
             self.update()
 
     def async_job(self, key, fn):
@@ -624,6 +633,7 @@ class HoloWindow(HoloView, QWidget):
                 self.camera()
             elif key in ("mirror", "mirror_on", "studio"):
                 self.mirror = not self.mirror if key == "mirror" else key == "mirror_on"
+                self._mirror_key = self._mirror_image = None
                 self.board.frame = None
                 self.cancel()
             else:
@@ -957,7 +967,13 @@ class HoloWindow(HoloView, QWidget):
             return
         age = received - now
         if age > 0.32:
-            # Cancel input immediately. Let the last good image bridge a short stall.
+            # A delayed sample cannot act. Keep an already moving orbit anchored
+            # until the watchdog expires, but never preserve a tap, tool or release.
+            if (not self.mouse and not hand.interrupted and self.drag and self.drag["moved"]
+                    and self.drag["key"] == "stage" and self.tool == "orbit"
+                    and hand.pointer and len(hand.pinches) == 1 and self.last_frame
+                    and received - self.last_preview_update <= 0.45):
+                return
             self.tracking_lost()
             if age >= 0.75 or received >= self.preview_until:
                 self.clear_preview()

@@ -516,7 +516,53 @@ class HoloTests(unittest.TestCase):
         w.command("mirror")
         w.motion(HoloFrame(HandInput(captured_at=time.monotonic() - 2), preview=image))
         self.assertIsNone(w.frame)
+        self.assertIsNone(w._mirror_image)
         self.assertFalse(w.landmarks)
+
+    def test_cached_controls_retain_targets_and_invalidate_on_hover(self):
+        w = self.w
+        w.live = True
+        w.grab()
+        header = w._layers["header"][3].cacheKey()
+        nav = w._layers["navigation"][3].cacheKey()
+        targets = list(w.targets)
+        w.grab()
+        self.assertEqual(w.targets, targets)
+        self.assertEqual(w._layers["header"][3].cacheKey(), header)
+        w.pos = next(rect.center() for rect, key in targets if key == "camera")
+        w.grab()
+        self.assertNotEqual(w._layers["header"][3].cacheKey(), header)
+        self.assertEqual(w._layers["navigation"][3].cacheKey(), nav)
+        self.assertEqual(w.target(w.pos), "camera")
+
+    def test_watchdog_counts_from_delivery_and_expires_during_stall(self):
+        w = self.w
+        w.live = True
+        with patch("core.holo_screen.time.monotonic", return_value=self.t):
+            w.motion(HoloFrame(HandInput(pointer=(.5, .5), captured_at=self.t - .26)))
+        with patch("core.holo_screen.time.monotonic", return_value=self.t + .24):
+            w.tick()
+        self.assertTrue(w.armed)
+        with patch("core.holo_screen.time.monotonic", return_value=self.t + .50):
+            w.tick()
+        self.assertFalse(w.armed)
+        self.assertEqual(w.status, "TRACKING LOST")
+
+    def test_late_orbit_sample_cannot_move_or_trigger_release(self):
+        w = self.w
+        with patch("core.holo_screen.time.monotonic", side_effect=lambda: self.t):
+            self.sample()
+            self.sample(pinches=((.5, .5),))
+            self.sample(pinches=((.57, .5),))
+        self.assertTrue(w.drag["moved"])
+        before = w.canvas.lon
+        with patch("core.holo_screen.time.monotonic", return_value=self.t + .36):
+            w.motion(HoloFrame(HandInput(pointer=(.6, .5), pinches=((.6, .5),), captured_at=self.t)))
+            self.assertEqual(w.canvas.lon, before)
+            self.assertIsNotNone(w.drag)
+            w.motion(HoloFrame(HandInput(pointer=(.6, .5), captured_at=self.t)))
+            self.assertIsNone(w.drag)
+            self.assertEqual(w.canvas.lon, before)
 
     def test_slow_drag_and_brief_preview_stall(self):
         w = self.w

@@ -44,6 +44,8 @@ class CameraTests(unittest.TestCase):
         camera = Mock()
         camera.read.return_value = True, np.zeros((540, 960, 3), dtype=np.uint8)
         cv, mp = Mock(), MagicMock()
+        cv.resize.return_value = np.zeros((216, 384, 3), dtype=np.uint8)
+        cv.resize.return_value[0, -1] = (1, 2, 3)
         engine = mp.tasks.vision.HandLandmarker.create_from_options.return_value
         detector = engine.__enter__.return_value
         clock = Mock(return_value=5.)
@@ -63,6 +65,9 @@ class CameraTests(unittest.TestCase):
             worker.run()
         self.assertEqual(post.call_args.args[0].captured_at, 5.)
         self.assertEqual(cv.resize.call_args.args[1], (384, 216))
+        pixels = mp.Image.call_args.kwargs["data"]
+        self.assertEqual(pixels[0, 0].tolist(), [3, 2, 1])
+        self.assertTrue(pixels.flags.c_contiguous)
         camera.release.assert_called_once()
 
     def test_holo_delivers_latest_and_preserves_loss(self):

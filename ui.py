@@ -691,7 +691,17 @@ class HudCanvas(QWidget):
             if not self.isVisible():
                 return False
             win = self.window()
-            return not (win.isMinimized() or win.isHidden())
+            if win.isMinimized() or win.isHidden():
+                return False
+            holo = getattr(win, "_holo_screen", None)
+            if (holo and holo.isVisible() and not holo.isMinimized()
+                    and holo.isMaximized() and holo.screen() == win.screen() and holo.isActiveWindow()):
+                return False
+            # Leave GUI time for hand input when the dashboard is still visible.
+            air = getattr(win, "_air_control", None)
+            if (air and air.isVisible()) or (holo and holo.live and holo.isVisible()):
+                return self._paint_tick == 0
+            return True
         except Exception:
             return True      # never let a visibility check stop the HUD drawing
 

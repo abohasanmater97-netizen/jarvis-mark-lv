@@ -11,6 +11,7 @@ from PyQt6.QtGui import QColor as C
 from PyQt6.QtGui import (
     QFont,
     QFontMetrics,
+    QImage,
     QPainter,
     QPainterPath,
     QPen,
@@ -218,7 +219,42 @@ class HoloView:
             p.fillRect(R(r.x() + 7, r.bottom() - 2, r.width() - 14, 2), C(glow))
         text(p, r, name, px, glow if active or accent or hover else WHITE, CENTER)
 
-    def ring(self, p):
+    def _layer(self, p, name, area, state, draw):
+        """Reuse unchanged HUD artwork and its hit boxes. Never cache webcam pixels here."""
+        if not self.live:
+            draw(p)
+            return
+        if not hasattr(self, "_layers"):
+            self._layers = {}
+        scale = self.factor() * self.devicePixelRatioF()
+        key = (area, state, scale)
+        cached = self._layers.get(name)
+
+        def hover(targets):
+            if self.pos is not None:
+                return tuple(i for i, (rect, _) in enumerate(targets) if rect.contains(self.pos))
+            return ()
+
+        if cached and cached[0] == key and cached[1] == hover(cached[2]):
+            _, _, targets, pix = cached
+            self.targets.extend(targets)
+        else:
+            start = len(self.targets)
+            pix = QPixmap(math.ceil(area.width() * scale), math.ceil(area.height() * scale))
+            pix.setDevicePixelRatio(scale)
+            pix.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(pix)
+            try:
+                painter.setRenderHints(p.renderHints())
+                painter.translate(-area.topLeft())
+                draw(painter)
+            finally:
+                painter.end()
+            targets = self.targets[start:]
+            self._layers[name] = key, hover(targets), targets, pix
+        p.drawPixmap(area.topLeft(), pix)
+
+    def _ticks(self, p):
         p.save()
         p.setClipRect(R(300, 155, 840, 553))
         p.translate(STAGE.center() + self.shift * 0.5)
@@ -236,6 +272,17 @@ class HoloView:
                     1.3,
                 )
             p.rotate(2.5)
+        p.restore()
+
+    def ring(self, p):
+        if self.shift.isNull():
+            self._layer(p, "ticks", STAGE, (), self._ticks)
+        else:
+            self._ticks(p)
+        p.save()
+        p.setClipRect(R(300, 155, 840, 553))
+        p.translate(STAGE.center() + self.shift * 0.5)
+        p.setBrush(Qt.BrushStyle.NoBrush)
         p.rotate((time.monotonic() - self.started) * 3 % 360)
         for i in range(4):
             for r, start, angle, color, width in (
@@ -365,7 +412,15 @@ class HoloView:
         )
         for name in ("Library", "Inspect", "Control"):
             if name not in self.hidden:
-                self.card(p, name)
+                x, y = self.layout_pos[name]
+                bounds = R(x - 2, y - 2, 280, self.height_for(name) + 4)
+                if name == "Library":
+                    state = (self.mode, self.page, self.model.selection, self.globe_label, id(self.scene))
+                elif name == "Inspect":
+                    state = self.detail()
+                else:
+                    state = self.tool_rows()
+                self._layer(p, name, bounds, state, lambda painter: self.card(painter, name))
         if self.hidden:
             self.button(p, R(20, 710, 146, 40), "Restore panels", "restore")
         if self.mode in DECKS:
@@ -562,25 +617,46 @@ class HoloView:
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-        p.fillRect(self.rect(), C("#040d16"))
+        mirror = self.mirror and self.frame is not None and not self.paused
+        if not mirror:
+            p.fillRect(self.rect(), C("#040d16"))
         p.translate(self.width() / 2, self.height() / 2)
         p.scale(self.factor(), self.factor())
         p.translate(-W / 2, -H / 2)
-        p.drawPixmap(0, 0, self.bg)
-        mirror = self.mirror and self.frame is not None and not self.paused
         if mirror:
+            # The camera covers the whole window. Shade at webcam resolution
+            # instead of blending two full-screen backgrounds on every paint.
             area = self.camera_rect(self.frame.width() / self.frame.height())
-            p.setOpacity(0.94)
-            p.drawImage(area, self.frame)
-            p.setOpacity(1)
-            shade = QRadialGradient(P(W / 2, H / 2), 920)
-            shade.setColorAt(0, C("#07051b2b"))
-            shade.setColorAt(1, C("#ab021323"))
-            p.fillRect(area, shade)
+            if getattr(self, "_mirror_key", None) != (self.frame.cacheKey(), area):
+                image = self.frame.convertToFormat(QImage.Format.Format_RGB32)
+                shade = QRadialGradient(P(image.width() / 2, image.height() / 2), 920 * image.width() / area.width())
+                shade.setColorAt(0, C("#16051b2b"))
+                shade.setColorAt(1, C("#b0021323"))
+                painter = QPainter(image)
+                painter.fillRect(image.rect(), shade)
+                painter.end()
+                self._mirror_key = self.frame.cacheKey(), area
+                self._mirror_image = image
+            # Use an opaque blit on a loaded laptop. Restore filtering as soon
+            # as camera processing recovers its frame budget.
+            if self.last_preview_update - self.last_frame > 0.09:
+                p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
+            p.drawImage(area, self._mirror_image)
+            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
             p.fillRect(R(0, 804, W, 96), C("#d9051420"))
+        else:
+            p.drawPixmap(0, 0, self.bg)
         p.setClipRect(R(0, 0, W, H))
         self.targets = []
         self.render_stage(p)
+        self._layer(p, "header", R(0, 0, W, 70),
+                    (self.live, self.mirror, self.tracking, self.paused), self._header)
+        text(p, R(377, 0, 218, 68), self.status, 15, GOLD if self.paused else ICE, LEFT, True)
+        self._layer(p, "navigation", R(0, 810, W, 54), self.mode, self._navigation)
+        self._foreground(p, mirror)
+        p.end()
+
+    def _header(self, p):
         p.fillRect(R(0, 0, W, 68), C("#ef051420"))
         segment(p, (0, 68), (W, 68), "#28586b")
         p.setPen(QPen(C(ICE), 2))
@@ -588,7 +664,6 @@ class HoloView:
         for radius, offset, length in ((22, 28, 120), (22, 208, 120), (15, 110, 260), (8, 0, 360)):
             p.drawArc(R(44 - radius, 34 - radius, 2 * radius, 2 * radius), offset * 16, length * 16)
         text(p, R(84, 0, 289, 68), "J A R V I S    /    HOLO", 22, WHITE)
-        text(p, R(377, 0, 218, 68), self.status, 15, GOLD if self.paused else ICE, LEFT, True)
         for i, (s, k, on) in enumerate(
             (
                 ("Camera", "camera", self.live),
@@ -603,10 +678,14 @@ class HoloView:
             )
         ):
             self.button(p, R(595 + i * 93, 14, 87, 40), s, k, on, k == "close", 14)
+
+    def _navigation(self, p):
         pitch = (W - 39) / len(MODES)
         for i, mode in enumerate(MODES):
             r = R(23 + i * pitch, 812, pitch - 7, 49)
             self.button(p, r, MODE_LABELS[i], mode.lower(), mode == self.mode, px=16)
+
+    def _foreground(self, p, mirror):
         line = (
             self.hint
             if self.until > time.monotonic()
@@ -638,4 +717,3 @@ class HoloView:
             p.setPen(QPen(C(GOLD if self.drag else ICE), 2.5))
             p.drawEllipse(self.pos, 14, 14)
             p.drawEllipse(self.pos, 3, 3)
-        p.end()
