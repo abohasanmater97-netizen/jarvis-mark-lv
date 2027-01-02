@@ -188,3 +188,7 @@ Added durable night missions through the existing SQLite project queue, includin
 ## Checkpoint 23 • Morning report and gallery
 
 The morning dispatcher checks for recent input on an unlocked desktop, avoids calls and active conversations, and saves delivery state independently of job notifications. The dashboard and README include a queued mission and completed report using the same disposable project and simulated times. 258 tests passed including optional Deck and Holo coverage. All nine dedicated night tests passed again after refining the result summaries. Verified 85 local documentation references and 24 distinct images. Real local maintenance exercised the full queue, private draft, Python syntax and patch applicability checks. Codex replies, the morning clock, input state and voice output were simulated. No user project was submitted to Codex for testing.
+
+## Checkpoint 24 • Double-clap wake
+
+The sleeping desktop accepts local clap status, enable and disable commands without waking the voice session. The local microphone still checks for wake triggers in push-to-talk mode while asleep. Mute and sleep clear any partial pair. A queued clap callback checks mute and call status before acting. Eight targeted tests passed using synthetic microphone input. Physical clap sensitivity still needs a laptop listening check.

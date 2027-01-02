@@ -226,7 +226,7 @@ On a new install, install `requirements-3d.txt` alongside the main requirements.
 - Say **“Create an 80 by 55 by 4 millimeter plate called Desk Plate”**, then **“Show print preview for Desk Plate.”** CAD changes create local STEP and STL revisions under `memory/workshop`. The print preview uses a generic local slice. Select the actual printer and material in the slicer to make a physical print. Local STEP, STL and BREP files can also be opened for inspection.
 - Say **“Show my desk,” “Freeze the camera,” “What am I holding?”** or **“Scan my parts.”** The inventory shows proposed counts before you say **“Save the inventory scan.”**
 - Open a map of London and say **“Switch to Paris.”** Map requests can show weather, air quality, elevation, or straight-line distance between two cities. **Back** and **Forward** revisit recent places.
-- Say **“Get me ready for school”** or **“Draft a callback message.”** The brief reads available sources and the draft is saved locally for review. Double-clap wake uses the laptop microphone. Say **“Go to sleep”** and clap twice, or use `/wake`.
+- Say **“Get me ready for school”** or **“Draft a callback message.”** The brief reads available sources and the draft is saved locally for review. Double-clap wake uses the laptop microphone. Say **“Go to sleep”**, wait for the reply to finish, then clap twice about a third of a second apart. The detector runs locally while JARVIS sleeps. Windows must be awake and the mic active. If you see **MIC MUTED**, press **F4** to unmute. Type `/clap` to check, `/clap enable` to restore the trigger or `/clap disable` to turn it off, even while JARVIS sleeps. Use `/wake` to wake manually.
 
 ### Workshop and task controls
 

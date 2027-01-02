@@ -6,8 +6,11 @@ import numpy as np
 
 class ClapDetector:
     def __init__(self):
-        self.first = 0.0
-        self.last = 0.0
+        self.reset()
+
+    def reset(self):
+        self.first = None
+        self.last = float("-inf")
         self.noise = 0.008
 
     def feed(self, pcm, now=None):
@@ -25,8 +28,8 @@ class ClapDetector:
         if now - self.last < 0.16:
             return False
         self.last = now
-        if 0.16 <= now - self.first <= 0.75:
-            self.first = 0.0
+        if self.first is not None and 0.16 <= now - self.first <= 0.75:
+            self.first = None
             return True
         self.first = now
         return False

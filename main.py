@@ -730,9 +730,14 @@ class JarvisLive:
 
     def _set_clap_settings(self, settings):
         self._clap_settings = settings
-        self._clap.first = 0.0
+        self._clap.reset()
 
     def _on_double_clap(self):
+        from core.whatsapp_attendant import call_active
+
+        # A mute, call or setting change can arrive after the audio callback.
+        if self.ui.muted or self._phone_active or call_active() or not self._clap_settings.get("enabled"):
+            return
         self.ui.open_dashboard()
         self.wake(reason="double clap")
         workspace = self._clap_settings.get("workspace")
@@ -743,6 +748,8 @@ class JarvisLive:
 
     def _on_sleep_request(self):
         self.sleep(reason="on request")
+        if self.ui.muted:
+            return "Sleeping. The microphone is muted. Use /wake or press F4 to unmute."
         if self._clap_settings.get("enabled"):
             return "Sleeping. Double clap to wake me."
         return "Sleeping. Use the wake word or enter /wake."
@@ -757,6 +764,8 @@ class JarvisLive:
 
     def _on_mute_change(self, muted, manual):
         """Mute gates audio only. Resume the normal idle timer from unmute."""
+        if hasattr(self, "_clap"):
+            self._clap.reset()
         if muted:
             self._forma_question = None
             self._mic_turn = TurnAudio()
@@ -776,7 +785,14 @@ class JarvisLive:
         self._mic_turn = TurnAudio()
         self.set_speaking(False)
         self.ui.set_state("SLEEPING")
-        self.ui.write_log(f"SYS: Sleeping — {reason}. Use your wake trigger or enter /wake.")
+        if hasattr(self, "_clap"):
+            self._clap.reset()
+        hint = "Use your wake trigger or enter /wake."
+        if self.ui.muted:
+            hint = "Microphone muted. Press F4 to unmute or enter /wake."
+        elif getattr(self, "_clap_settings", {}).get("enabled"):
+            hint = "Clap twice to wake me or enter /wake."
+        self.ui.write_log(f"SYS: Sleeping — {reason}. {hint}")
 
     async def _run_sleep_watch(self) -> None:
         """Auto-sleep after the configured silence window (wake-word mode only)."""
@@ -924,6 +940,10 @@ class JarvisLive:
             return
         if not self._awake:
             command = direct_phrase(text) or text.strip()
+            # Let the owner restore the local trigger without opening the voice gate.
+            if command in {"/clap", "/clap status", "/clap enable", "/clap disable"}:
+                self.ui.write_log(f"SYS: {self._text_assistant.command(command)}")
+                return
             # Explicitly submitted job controls remain available in wake-word sleep.
             # Keep the resolved due time so the delay is measured from submission.
             if command.split(" ", 1)[0] in {"/schedule-ai", "/job", "/jobs", "/profile", "/recall", "/forma"}:
@@ -1316,7 +1336,9 @@ class JarvisLive:
                         last_block = time.monotonic()
                         await asyncio.sleep(0.04)
                         continue
-                    if self._ptt_enabled and not self._ptt_held and time.monotonic() >= self._local_listen_until:
+                    # While sleeping, consume frames locally for wake detection even
+                    # when push-to-talk is closed. The gate still applies on wake.
+                    if self._awake and self._ptt_enabled and not self._ptt_held and time.monotonic() >= self._local_listen_until:
                         samples = turn.finish()
                         clear_frames()
                         if samples is not None:
