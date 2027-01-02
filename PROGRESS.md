@@ -170,3 +170,13 @@ The updated desktop resumed normally. Screen observation stayed off. Windows rep
 ## Checkpoint 19 • GitHub gallery and setup guides
 
 Refreshed the Windows dashboard and Deck stats screenshots and added Activity Log, Call Notes, Stage, phone Orbit and read-only display previews. The examples use sample conversations, call records, monitor states and telemetry. Updated the screen controls, Studio voice and display pairing instructions. Verified 75 local links and references across the three guides, including 21 distinct images. These documentation changes do not alter the running app or verify physical monitor or phone pairing.
+
+## Checkpoint 20 • Mission Control and voice inspection
+
+Added a read-only laptop preflight, one timed work session, an accessible HUD countdown, optional spoken warnings, elapsed checkpoints and a debrief. Sessions stay in memory. They do not keep Windows awake or replace scheduled jobs. Power forecasts use the operating system estimate, with an explicit unknown state. No new providers or capture permissions were added.
+
+## Checkpoint 21 • Desktop and Holo model controls
+
+Added 21 view commands to the existing show_3d tool. Desktop and Holo models now support named-part inspection, isolation, rotation and tracing direct neighbours without adding geometry. Ambiguous names produce a choice. The trace view reflects stored links and cannot validate a physical circuit. Published examples use synthetic telemetry and the built-in PCB.
+
+Verification covered 249 passing tests including optional Deck and Holo Forma checks. A hidden Qt dashboard exercised the worker-to-UI path with synthetic readings. A separate read-only laptop preflight returned real system measurements. The active microphone, spoken delivery, and Gemini Live routing still need a listening test after launch. Try “Run a preflight check”, “Start a 3 minute mission”, “Mark a checkpoint”, “End mission”. Then try /3d pcb and “Trace connections from the microcontroller”.

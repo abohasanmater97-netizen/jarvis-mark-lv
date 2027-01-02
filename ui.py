@@ -2838,6 +2838,8 @@ class MainWindow(QMainWindow):
     _reconfig_sig   = pyqtSignal()           # trigger setup overlay from any thread
     _camera_sig     = pyqtSignal(bytes)      # show camera frame preview (small overlay)
     _globe_sig      = pyqtSignal(object, object, object, bool)
+    _view_sig       = pyqtSignal(str, str, object)
+    _mission_sig    = pyqtSignal()
     _scene_sig      = pyqtSignal(object, bool)
     _holo_sig       = pyqtSignal()
     _strings_sig    = pyqtSignal()
@@ -3140,6 +3142,12 @@ class MainWindow(QMainWindow):
         self._monitor_strip = console.MonitorStrip()
         self._monitor_readings = None
         centre.addWidget(self._monitor_strip)
+        from core.mission import Mission
+        self.mission = Mission()
+        self._mission_strip = console.MissionStrip()
+        centre.addWidget(self._mission_strip)
+        self._mission_sig.connect(self._update_mission_strip)
+        self._mission_strip.requested.connect(self._mission_command)
         body.addLayout(centre, stretch=5)
 
         self._right_panel = self._build_right_panel()
@@ -3188,6 +3196,7 @@ class MainWindow(QMainWindow):
         self._reconfig_sig.connect(self._show_setup)
         self._camera_sig.connect(self._show_camera_frame)
         self._globe_sig.connect(self._open_globe)
+        self._view_sig.connect(self._control_scene)
         self._scene_sig.connect(self._open_scene)
         self._holo_sig.connect(self._open_holo)
         self._strings_sig.connect(self._open_strings)
@@ -3251,6 +3260,32 @@ class MainWindow(QMainWindow):
             self._visual_stack.addWidget(self._globe)
         self._globe.apply(place, markers, remove, replace)
         self._show_model(self._globe, "3D GLOBE")
+
+    def _mission_command(self, command):
+        if self.on_text_command and self.mission.instrument:
+            threading.Thread(target=self.on_text_command, args=(command,), daemon=True).start()
+
+    def _update_mission_strip(self):
+        row = self.mission.instrument
+        if row and not self._mission_strip.row and self._content_title_lbl.text() == "PREFLIGHT":
+            self._content_panel.hide()
+        self._mission_strip.present(row)
+
+    def _control_scene(self, mode, target, reply):
+        if not reply.set_running_or_notify_cancel():
+            return
+        try:
+            from core.model_controls import apply, apply_holo
+            if self._holo_screen and not self._holo_screen.closing:
+                result = apply_holo(self._holo_screen, mode, target)
+            elif (self._scene is None or self._hud_cam_stack.currentWidget() is not self._video_cont
+                    or self._visual_stack.currentWidget() is not self._scene):
+                result = "Open a 3D model first. Try show me a 3D CPU."
+            else:
+                result = apply(self._scene, mode, target)
+        except Exception as exc:
+            result = f"Model control unavailable ({type(exc).__name__})."
+        reply.set_result(result)
 
     def _open_scene(self, scene, reset):
         if self._holo_screen and not self._holo_screen.closing:
@@ -6178,6 +6213,7 @@ class JarvisUI:
         self._app = QApplication.instance() or QApplication(sys.argv)
         self._app.setStyle("Fusion")
         self._win = MainWindow(face_path)
+        self.mission = self._win.mission
         bind_capture_indicator(self.indicate_screen_capture)
         self.visual_briefs = VisualBriefs(self._win._visual_brief_sig.emit)
         self._win._visual_briefs = self.visual_briefs
@@ -6391,6 +6427,21 @@ class JarvisUI:
     def show_globe(self, place: str = "", *, markers=None, remove=None, replace=False):
         self.visual_briefs.invalidate(artifact=True)
         self._win._globe_sig.emit(place, markers or {}, remove or [], replace)
+
+    def control_scene(self, mode, target=""):
+        reply = Future()
+        if QThread.currentThread() == self._win.thread():
+            self._win._control_scene(mode, target, reply)
+        else:
+            self._win._view_sig.emit(mode, target, reply)
+        try:
+            return reply.result(timeout=4)
+        except TimeoutError:
+            reply.cancel()
+            return "The model did not respond in time. Check the 3D panel."
+
+    def refresh_mission(self):
+        self._win._mission_sig.emit()
 
     def show_scene(self, scene, *, reset=False):
         self.visual_briefs.invalidate(artifact=True)

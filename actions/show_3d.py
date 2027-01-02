@@ -1,3 +1,4 @@
+from core.model_controls import VIEWS
 from core.scene_data import PRESETS, SHAPES, Scene
 from core.reference_models import ASSETS
 
@@ -6,6 +7,8 @@ def show_3d(parameters, player=None):
     if player is None:
         return "Open the desktop HUD to see the 3D model."
     operation = parameters.get("operation", "replace")
+    if operation == "view":
+        return player.control_scene(parameters.get("view", ""), str(parameters.get("part_id") or "")[:120])
     if operation == "close":
         player.close_model()
         return "Closed the 3D panel if it was open."
@@ -119,12 +122,16 @@ TOOL = {
         "Use asset to place a known engineering reference component. Set reference to the exact part designation "
         "if it also appears in an open schematic. For custom assembly layers set a part's layer to its exploded Z offset "
         "and separated between zero and one. Drill into a part, clear, undo or redo the scene on request. "
+        "For the open model use operation=view with view=wireframe, explode, assemble, isolate, whole, "
+        "select, next, previous, connections, explain, parts, reset or a camera view. Supply part_id as an ID "
+        "or label for a named part, omit it for the selection. Never generate a replacement to change the view. "
         "Use operation=close to close an open 3D model or map, operation=holo to open the live camera workspace, "
         "operation=strings for the hand-controlled musical instrument, or holo=true to show the camera alongside a requested model. "
         "Describe guessed details as illustrative."
     ),
     "parameters": {"type": "OBJECT", "properties": {
-        "operation": {"type": "STRING", "enum": ["generate", "sketch", "replace", "update", "inspect", "drill", "undo", "redo", "clear", "close", "holo", "strings"]},
+        "operation": {"type": "STRING", "enum": ["view", "generate", "sketch", "replace", "update", "inspect", "drill", "undo", "redo", "clear", "close", "holo", "strings"]},
+        "view": {"type": "STRING", "enum": list(VIEWS)},
         "subject": STRING,
         "from_image": {"type": "BOOLEAN"},
         "full_detail": {"type": "BOOLEAN"},

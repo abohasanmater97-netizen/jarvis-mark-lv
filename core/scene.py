@@ -299,6 +299,7 @@ class SceneCanvas(OrbitCanvas):
 
     def set_scene(self, scene, *, reset):
         self.scene = scene
+        self.trace_id = None
         if reset:
             self.exploded = scene.separated
             self.visible_parts = None
@@ -370,6 +371,8 @@ class SceneCanvas(OrbitCanvas):
         self.update()
 
     def select(self, ident):
+        if self.trace_id != ident:
+            self.trace_id = None
         self.selection = ident if ident in self.parts else None
         self.hovered = None
         self.inspected.emit(self.parts.get(self.selection))
@@ -412,7 +415,16 @@ class SceneCanvas(OrbitCanvas):
                     nearest, identity = float(depths[i]), ident
         return identity
 
+    def shown_parts(self):
+        if self.isolated:
+            return {self.isolated}
+        if self.trace_id:
+            return {endpoint for link in self.scene.links if self.trace_id in (link.start, link.end)
+                    for endpoint in (link.start, link.end)} | {self.trace_id}
+        return self.visible_parts
+
     def show_part_only(self, ident=None):
+        self.trace_id = None
         self.isolated = ident if ident in self.parts else None
         self.update()
 
@@ -521,7 +533,7 @@ class SceneCanvas(OrbitCanvas):
 
     def _connections(self):
         for link in self.scene.links:
-            if self.isolated:
+            if self.isolated or (self.trace_id and self.trace_id not in (link.start, link.end)):
                 continue
             if self.visible_parts is not None and not {link.start, link.end} <= self.visible_parts:
                 continue
@@ -667,7 +679,7 @@ class SceneCanvas(OrbitCanvas):
                                    ((x - span, y + delta, lower_z), (x + span, y + delta, lower_z))):
                     painter.drawLine(pixel(project(start)), pixel(project(end)))
         offsets = {ident: self._offset(ident) for ident in self.parts}
-        shown = {self.isolated} if self.isolated else self.visible_parts
+        shown = self.shown_parts()
         connections = list(self._connections())
         studio = self._studio_image(projection, center, scale, offsets, shown, connections)
         self._studio_picks = []
@@ -879,14 +891,17 @@ class ScenePanel(ViewportPanel):
         display = QPushButton("Display")
         menu = QMenu(display)
         modes = QActionGroup(menu)
+        self.view_actions = {}
         for title, mode in (("Studio shading", "shaded"), ("Wireframe", "wireframe"), ("Ghost unselected parts", "ghosted")):
             option = menu.addAction(title)
             option.setCheckable(True)
             option.setChecked(mode == "shaded")
             modes.addAction(option)
+            self.view_actions[mode] = option
             option.triggered.connect(lambda _, style=mode: self._display_mode(style))
         menu.addSeparator()
         labels = menu.addAction("Show all part labels")
+        self.label_action = labels
         labels.setCheckable(True)
         labels.setChecked(True)
         labels.toggled.connect(self._show_labels)
@@ -945,7 +960,7 @@ class ScenePanel(ViewportPanel):
         self.canvas.update()
 
     def _isolate(self):
-        active = None if self.canvas.isolated else self.canvas.selection
+        active = None if self.canvas.isolated or self.canvas.trace_id else self.canvas.selection
         self.canvas.show_part_only(active)
         self._inspect(self.canvas.parts.get(self.canvas.selection))
 
@@ -988,6 +1003,7 @@ class ScenePanel(ViewportPanel):
             self.status.setText("Drag to rotate · Right-drag to pan · Scroll to zoom · Double-click a part to open it")
 
     def _study(self, enabled):
+        self.canvas.show_part_only(None)
         self.canvas.visible_parts = {self.canvas.scene.parts[0].id} if enabled and self.canvas.scene.parts else None
         self.next_step.setVisible(enabled)
         self.next_step.setEnabled(enabled and len(self.canvas.parts) > 1)
@@ -1079,7 +1095,8 @@ class ScenePanel(ViewportPanel):
     def _inspect(self, part):
         self.drill_button.setEnabled(self.canvas.selection is not None)
         self.isolate_button.setEnabled(self.canvas.selection is not None or self.canvas.isolated is not None)
-        self.isolate_button.setText("Show whole model" if self.canvas.isolated else "Isolate selected part")
+        filtered = self.canvas.isolated or self.canvas.trace_id
+        self.isolate_button.setText("Show whole model" if filtered else "Isolate selected part")
         if part is None:
             self.part_title.setText("Part details")
             self.part_info.setText("Select or hover a part.")

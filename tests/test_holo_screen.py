@@ -51,6 +51,25 @@ class HoloTests(unittest.TestCase):
         self.w.grab()
         self.t = time.monotonic()
 
+    def test_holo_inspection_preserves_model_and_wiring(self):
+        from core.model_controls import apply_holo
+        from core.scene_data import SceneState
+
+        scene, _ = SceneState().apply({"preset": "pcb"})
+        self.w.load(scene, "chat", "Workshop")
+        self.w.tool = "connect"
+        self.w.cable = "led"
+        apply_holo(self.w, "connections", "mcu")
+        self.assertEqual("mcu", self.w.model.trace_id)
+        self.assertIs(self.w.scene, scene)
+        self.assertEqual("led", self.w.cable)
+        apply_holo(self.w, "whole")
+        self.assertIsNone(self.w.model.shown_parts())
+        apply_holo(self.w, "wireframe")
+        self.assertEqual("wireframe", self.w.model.display_mode)
+        self.w.mode = "Research"
+        self.assertIn("Open a model", apply_holo(self.w, "reset"))
+
     def sample(self, point=(0.5, 0.5), pinches=(), pose="", delay=0.05):
         self.t += delay
         self.w.live = True

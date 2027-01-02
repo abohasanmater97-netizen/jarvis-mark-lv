@@ -19,6 +19,23 @@ For a fresh Python 3.13 setup, run `py -3.13 -m pip install -r requirements.txt 
 | `/say يا هلا، كيف حالك؟` | Plays a local Arabic voice sample. |
 | `/brief` and `/calls` | Read your configured briefing sources and saved phone messages. |
 
+### Mission Control
+
+| Say | Type | What happens |
+|---|---|---|
+| Run a preflight check for 45 minutes | `/mission check 45` | Check estimated battery endurance, memory load and free disk space without starting a session. |
+| Start a 25-minute mission | `/mission start 25` | Start one countdown in the dashboard. The default is 25 minutes. Choose 1–720 minutes. |
+| Mission status | `/mission status` | Report the time remaining, power and checkpoint count. |
+| Mark a checkpoint | `/mission mark` | Record elapsed time, up to 12 marks. **+ Mark** also works with the mic muted. |
+| End mission | `/mission end` | Finish early and show the report. **End** does the same. |
+| Mission debrief | `/mission debrief` | Retrieve the last report when idle or check current progress during a session. |
+
+Arabic examples include **“بلش مهمة لمدة ٢٥ دقيقة”**, **“حالة المهمة”**, **“سجل نقطة”** and **“انهي المهمة”**. Direct local status text is in English.
+
+A mission tracks time while JARVIS is open. It does not keep Windows awake, execute a project, close applications or start screen observation. Use a scheduled job for unattended work. A second start request leaves the current timer intact.
+
+Battery estimates come from the operating system and can change with workload. While unplugged, JARVIS flags low battery or an estimated margin under five minutes. It also checks low disk space and high memory use. The monitor samples about every five seconds and announces each warning at most once per session. Sessions of at least three minutes can give a one-minute reminder. Muting, calls, a locked screen or ongoing speech can suppress spoken notices. The HUD still shows progress.
+
 ### Screen watching on Windows
 
 Say **“JARVIS, watch my screen”** or use `/watch-screen`. Each watched monitor gets a red border that lets mouse clicks pass through. Say **“Stop watching my screen”**, type `/stop-screen`, or use **Stop** on the dashboard to remove it. Screen watching pauses when you lock Windows. A one-time `/look` shows the border briefly during capture.
@@ -142,6 +159,25 @@ Use `/voice jarvis` for the [Studio voice](../readme.md#laptop-voice) in both lo
 Say **“Use the offline voice Alan”** or type `/voice Alan` to use Piper in local mode. Alan and Cori are British English voices. Select `/voice system` to use Windows speech. To install the two Piper voices on a new PC, run `py -3.13 -m piper_tts.download_voices --download-dir $voiceFolder en_GB-alan-medium en_GB-cori-medium`. [Piper](https://github.com/OHF-Voice/piper1-gpl)
 
 JARVIS also supports quick unit conversions for length, temperature, mass, speed, and time. Try **“Convert ten miles to kilometres.”** This feature adapts the unit-conversion idea from [sukeesh/Jarvis](https://github.com/sukeesh/Jarvis). Phone commands use [python-phonenumbers](https://github.com/daviddrysdale/python-phonenumbers) to standardise international numbers.
+
+### Inspect a model by voice
+
+Open `/3d cpu` or a model in Holo Screen. On an editable assembly, voice inspection changes the view and keeps the underlying parts intact. Use part IDs when names overlap.
+
+| Say | Type |
+|---|---|
+| List model parts | `/view parts` |
+| Isolate the compute die | `/view isolate compute` |
+| Explain this part | `/view explain` |
+| Next part or previous part | `/view next` or `/view previous` |
+| Show the whole model | `/view whole` |
+| Explode the model or reassemble the model | `/view explode` or `/view assemble` |
+| Wireframe mode or studio shading | `/view wireframe` or `/view shaded` |
+| Rotate the model left or right | `/view left` or `/view right` |
+| Zoom in on the model or zoom out of the model | `/view closer` or `/view back` |
+| Reset the model view | `/view reset` |
+
+Try `/3d pcb` then `/view connections mcu`. JARVIS highlights only the microcontroller, its immediate neighbours and the direct links between them. Say **“Show the whole model”** to restore the assembly. The result describes the scene data and cannot verify a real circuit. A single reconstructed mesh may have no named internal parts, layers or links.
 
 ### Interactive 3D models
 

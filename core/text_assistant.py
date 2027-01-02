@@ -26,7 +26,7 @@ TOOLS = {
     "cad_workshop", "bench_inventory", "message_draft", "schematic", "clap_wake",
     "routine", "action_activity", "screen_watch", "project_job", "device_hub", "intelligence", "live_traffic",
     "assistant_health", "visual_briefing", "android_phone", "browser_shortcut", "windows_radio", "media_control",
-    "self_upgrade", "dashboard_widget",
+    "self_upgrade", "dashboard_widget", "mission_control",
 }
 
 SYSTEM = (
@@ -188,6 +188,10 @@ def direct_phrase(text):
     if re.fullmatch(r"(?:(?:hey )?jarvis[, ]+)?(?:(?:give|read|show) me )?(?:my |a )?(?:daily|morning|evening) (?:brief|briefing|overview)[.!?]*", text.strip(), re.I):
         return "/daily"
     phrase = re.sub(r"^(?:(?:hey )?jarvis|(?:يا )?جار[فڤ]يس)[، ,]+", "", text.strip().casefold()).rstrip(" .!?؟")
+    from core.model_controls import phrase as model_control
+    from core.mission import phrase as mission_command
+    if control := mission_command(phrase) or model_control(phrase):
+        return control
     from core.display_context import command as display_command
 
     if summary := display_command(phrase):
@@ -546,6 +550,18 @@ class TextAssistant:
         if command == "/forma":
             from core.forma import command as forma_command
             return forma_command(value)
+        if command == "/mission":
+            action, _, length = value.lower().partition(" ")
+            data = {"action": action or "status"}
+            if length:
+                if not length.isdecimal() or len(length) > 4 or action not in {"start", "check"}:
+                    return "Try /mission check 30 or /mission start 30."
+                data["minutes"] = int(length)
+            return self.registry.run("mission_control", data, {"player": self.player})
+        if command == "/view":
+            mode, _, target = value.partition(" ")
+            data = {"operation": "view", "view": mode.lower(), "part_id": target.strip()}
+            return self.registry.run("show_3d", data, {"player": self.player})
         if command == "/daily":
             from core.daily_watch import brief
             return brief()
@@ -612,6 +628,7 @@ class TextAssistant:
                     "/study <question>, /look <question>, /watch-screen, /screens [number|changes], /screen-find <label>, /stop-screen, /screen-status, "
                     "/voice [name], /repeat-voice, /style [jarvis|natural|warm|concise], /accent [druze|off], "
                     "/hearing [status|fast|accurate|auto|english|arabic|add <term>|remove <term>], "
+                    "/mission <check|start|status|mark|end|debrief> [minutes], /view <mode> [part], "
                     "/3d <subject|preset|undo|redo|clear>, /3d-real <subject>, /3d-photo, /3d-sketch <subject>, "
                     "/3d-detail <subject>, /3d-photo-detail, "
                     "/scene <JSON>, /holo, /holoscreen [open|forma|forma water|research <topic>|videos <topic>|play-video <topic>|earth|workshop|whiteboard|explain|close], /strings, /desk, /freeze, "
@@ -857,7 +874,7 @@ class TextAssistant:
                 return self.command("/holoscreen " + holo)
         command = direct_phrase(text) or text
         result = self._reply(command, spoken=spoken)
-        if (command.partition(" ")[0] not in {"/reset", "/profile", "/recall", "/job", "/jobs", "/priorities", "/send", "/forma",
+        if (command.partition(" ")[0] not in {"/mission", "/view", "/reset", "/profile", "/recall", "/job", "/jobs", "/priorities", "/send", "/forma",
                                              "/schedule-ai", "/input", "/learning-profile", "/upgrade", "/widget", "/hearing"} and result
                 and command != "/holoscreen forma water"
                 and not personal_memory.sensitive(text) and not personal_memory.sensitive(result)):

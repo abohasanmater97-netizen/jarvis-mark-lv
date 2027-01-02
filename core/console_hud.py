@@ -486,3 +486,77 @@ class MonitorStrip(QWidget):
             p.setPen(QColor(MIST))
             p.drawText(QRectF(width - 52, 47, 40, 20),
                        Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, recent)
+
+class MissionStrip(QWidget):
+    """A live countdown independent of the model, monitor strip and microphone."""
+
+    requested = pyqtSignal(str)
+
+    def __init__(self):
+        super().__init__()
+        from PyQt6.QtCore import QTimer
+        self.setFixedHeight(50)
+        self.setAccessibleName("Mission timer")
+        self.controls = []
+        for title, action in (("+ MARK", "mark"), ("END", "end")):
+            button = QPushButton(title, self)
+            button.setAccessibleName("Record checkpoint" if action == "mark" else "End mission")
+            button.setToolTip(button.accessibleName())
+            button.setFont(font(12, True))
+            tone = CYAN if action == "mark" else AMBER
+            button.setStyleSheet(f"QPushButton {{color:{tone};border:1px solid {EDGE};background:#0a202e;"
+                                 f"border-radius:4px}} QPushButton:hover {{border-color:{tone}}}")
+            button.clicked.connect(lambda checked, key=action: self.requested.emit("/mission " + key))
+            self.controls.append(button)
+        self.timer = QTimer(self)
+        self.timer.setInterval(250)
+        self.timer.timeout.connect(self.update)
+        self.row = None
+        self.hide()
+
+    def present(self, row):
+        self.row = row
+        self.setVisible(row is not None)
+        if row:
+            self.setAccessibleDescription(row.warning or row.power)
+            self.setToolTip(row.warning or row.power)
+            self.timer.start()
+        else:
+            self.timer.stop()
+        self.update()
+
+    def resizeEvent(self, event):
+        for i, button in enumerate(self.controls):
+            button.setVisible(self.width() >= 470)
+            button.setGeometry(self.width() - 152 + i * 77, 9, 69, 31)
+
+    def paintEvent(self, event):
+        from core.mission import clock
+        row = self.row
+        if not row:
+            return
+        left = min(row.duration, max(0, row.end - time.monotonic()))
+        tone = QColor(AMBER if row.warning or left <= 60 else CYAN)
+        with QPainter(self) as p:
+            w = self.width()
+            p.fillRect(self.rect(), QColor(INK))
+            p.fillRect(0, 0, w, 1, QColor(EDGE))
+            p.setFont(font(11, True, spacing=1))
+            p.setPen(tone)
+            p.drawText(12, 19, "MISSION")
+            p.setFont(font(18, True))
+            p.drawText(12, 40, clock(left))
+            x = 107
+            space = w - x - (165 if w >= 470 else 12)
+            p.setPen(QColor(ICE))
+            p.setFont(font(13, True))
+            line = row.warning or row.power
+            p.drawText(x, 20, p.fontMetrics().elidedText(line, Qt.TextElideMode.ElideRight, max(1, space)))
+            p.setFont(font(11))
+            p.setPen(QColor(MIST))
+            detail = f"{row.marks:02} CHECKPOINT{'S' if row.marks != 1 else ''}   /   {row.duration // 60} MIN"
+            if space > 490 and row.warning:
+                detail += "   /   " + row.power
+            p.drawText(x, 38, p.fontMetrics().elidedText(detail, Qt.TextElideMode.ElideRight, max(1, space)))
+            p.fillRect(0, 47, w, 3, QColor(EDGE))
+            p.fillRect(0, 47, round(w * (1 - left / row.duration)), 3, tone)
