@@ -101,7 +101,7 @@ def meeting_url(value):
 
 
 def create(kind, title, *, project="", steps=None, when="", until="", detail="", guest=False, duration=60,
-           provider="", prompt="", draft=False, app="", routine=""):
+           provider="", prompt="", draft=False, app="", routine="", night_goal=None):
     now = time.time()
     due = _timestamp(when, now)
     if due < now - 60:
@@ -117,12 +117,20 @@ def create(kind, title, *, project="", steps=None, when="", until="", detail="",
     project = project or ""
     if kind == "project":
         project = str(resolve_project(project))
-        if steps is None:
+        if night_goal is not None:
+            from core.night_mission import validate
+            validate(Path(project), night_goal)
+            title = "Night mission · " + Path(project).name
+            steps = [{"kind": "night", "detail": night_goal}]
+        elif steps is None:
             steps = [{"kind": "review"}]
         if not isinstance(steps, list) or not 1 <= len(steps) <= 12:
             raise ValueError("A project job needs one to twelve steps.")
         plan = []
         for step in steps:
+            if night_goal is not None:
+                plan.append(step)
+                continue
             if not isinstance(step, dict) or step.get("kind") not in STEPS:
                 raise ValueError("Project steps can review, plan, test, build, or pause for approval.")
             instruction = str(step.get("detail") or "").strip()[:280]
@@ -183,6 +191,14 @@ def create(kind, title, *, project="", steps=None, when="", until="", detail="",
     with closing(_connect()) as db, db:
         db.execute("BEGIN IMMEDIATE")
         # A repeated transcript or tool call should only queue one copy.
+        if night_goal is not None and kind == "project":
+            duplicate = db.execute(
+                "SELECT id FROM project_jobs WHERE kind='project' AND project=? AND plan=? "
+                "AND (state IN ('queued','running','awaiting approval') OR created>?) ORDER BY id DESC LIMIT 1",
+                (project, encoded, now - 30),
+            ).fetchone()
+            if duplicate:
+                return duplicate["id"]
         if kind == "todo" or when:
             duplicate = db.execute(
                 "SELECT id FROM project_jobs WHERE kind=? AND project=? AND plan=? AND state=? "
@@ -196,6 +212,9 @@ def create(kind, title, *, project="", steps=None, when="", until="", detail="",
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (title, kind, project, encoded, state, due, deadline, now, now),
         )
+        if night_goal is not None and kind == "project":
+            from core.night_mission import register
+            register(db, row.lastrowid, due)
         return int(row.lastrowid)
 
 
@@ -323,6 +342,11 @@ def report(ident):
     lines.extend(f"{n}. {item['summary']}" for n, item in enumerate(results, 1))
     if public(row)["approval"]:
         lines.append(public(row)["approval"])
+    if row["kind"] == "project" and json.loads(row["plan"])[0]["kind"] == "night":
+        goal = json.loads(row["plan"])[0]["detail"]
+        lines.insert(1, "Codex goal · " + goal if goal else "Offline maintenance")
+        if row["state"] == "completed":
+            lines.append(f"Open the report and any draft files with /mission open {ident}.")
     if row["kind"] == "prompt":
         step = json.loads(row["plan"])[0]
         lines.append(f"Scheduled message to {step['provider']}\n{step['detail']}")
@@ -357,6 +381,8 @@ def decide(ident, decision):
             step = row["next_step"] + int(advance and decision == "approve")
             state = ("completed" if step == len(plan) else "queued") if decision == "approve" else "cancelled"
             note = "Owner approved the next step." if decision == "approve" else "Owner declined the requested step."
+        if row["kind"] == "project" and json.loads(row["plan"])[0]["kind"] == "night":
+            db.execute("UPDATE mission_receipts SET delivered=NULL WHERE job=?", (ident,))
         db.execute("UPDATE project_jobs SET state=?, next_step=?, results=?, updated=?, notified=0 WHERE id=?",
                    (state, step, _result(row, note), time.time(), ident))
         return True
@@ -589,6 +615,10 @@ def run_one(stop_event, open_meeting, *, projects=True, only_kind=None, run_acti
         if kind == "approval":
             state = "awaiting approval"
             note = "Waiting for the owner's decision."
+        elif kind == "night":
+            from core.night_work import work
+            note = work(Path(row["project"]), ident, step["detail"],
+                        lambda: stop_event.is_set() or time.time() >= row["deadline"] or not _running(ident))
         elif kind == "review":
             note = review(Path(row["project"]))
         elif kind == "plan":

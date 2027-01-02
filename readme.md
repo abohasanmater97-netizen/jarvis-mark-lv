@@ -2,7 +2,7 @@
 
 Ask what changed on your second monitor, bring up a visual briefing while JARVIS speaks, or control Windows from your phone. JARVIS accepts English and Arabic voice commands, typed requests and webcam gestures.
 
-**[Quick start](#quick-start)** · [Mission Control](#mission-control) · [Dual monitors](#dual-monitor-awareness) · [Stage](#stage-and-orbit) · [Phone deck](#jarvis-deck-on-your-phone) · [TV display](#orbit-on-a-tv-or-projector) · [Voice](#laptop-voice) · [All features](#what-jarvis-can-do) · [Windows guide](docs/windows-guide.md)
+**[Quick start](#quick-start)** · [Night missions](#overnight-project-work) · [Mission Control](#mission-control) · [Dual monitors](#dual-monitor-awareness) · [Stage](#stage-and-orbit) · [Phone deck](#jarvis-deck-on-your-phone) · [TV display](#orbit-on-a-tv-or-projector) · [Voice](#laptop-voice) · [All features](#what-jarvis-can-do) · [Windows guide](docs/windows-guide.md)
 
 ![Orbit dashboard showing live system readings, a build warning on Display 1 and a spreadsheet on Display 2](docs/images/dashboard.png)
 
@@ -40,13 +40,25 @@ The first four commands use the current watch session. Say **“Check JARVIS hea
 * **File Upload** accepts a drop or a click to browse. Check the file name and size, then use the × to detach it.
 * **Command Input** accepts Enter or the send button. Use F4 to toggle the mic and Esc to interrupt speech.
 
+## Overnight project work
+
+Say **“Jarvis, work on Forma while I sleep”** or type `/mission night Forma`. Use `/projects` for tracked names. JARVIS saves a job number, maps the source files, locates TODOs and prepares a separate patch for supported Python fixes. A web project without Python gets a project map. For a specific feature, choose a Codex mission explicitly.
+
+![Night mission queued for a disposable OrbitLab project, with the job number and morning report command](docs/images/night-before.png)
+
+**“What did you do while I was sleeping?”** brings back the report. JARVIS also checks for your first active, unlocked morning session from 06:00 local time. Say **“Open the results for mission 1”** with your job number to inspect the report, source map, proposed files and patch. The screenshots use the same disposable project, with simulated clock and system readings.
+
+![Morning report showing eight mapped files, two revised Python files and verification results](docs/images/night-after.png)
+
+For an opt-in coding task, try `/mission codex OrbitLab | Add a negative input check to speed in orbit.py` with your own Git project and goal. This shares selected committed code with Codex and uses the signed-in account. Drafts stay separate from the project. Review and test them before applying. [Scheduling, privacy and verification](docs/windows-guide.md#overnight-project-work)
+
 ## Mission Control
 
 Ask **“Will my battery last two hours?”** to check the laptop before a work session. Then say **“Start a 25-minute mission.”** The strip below the workspace counts down, shows power status and lets you mark checkpoints without leaving your model.
 
 ![JARVIS tracing the four connections on a sample microcontroller while the mission clock shows 18 minutes and 49 seconds remaining](docs/images/mission-trace.png)
 
-Try **“Mark a checkpoint”** when the first prototype works. Say **“End mission”** or let the timer finish, then ask for a **“Mission debrief.”** The report includes elapsed time, checkpoint times, peak sampled memory and battery change when available. The timer and latest report last until JARVIS exits. [Commands and limits](docs/windows-guide.md#mission-control)
+Try **“Mark a checkpoint”** when the first prototype works. Say **“End mission”** or let the timer finish, then ask for a **“Mission debrief.”** The report includes elapsed time, checkpoint times, peak sampled memory and battery change when available. The timer and its last debrief last until JARVIS exits. Overnight project jobs have a separate persistent history. [Commands and limits](docs/windows-guide.md#mission-control)
 
 ## Project briefings
 
@@ -127,6 +139,7 @@ Holo Research works over the internet without a paid API key. Search terms go to
 | **Windows Air Mouse** | “Start air mouse.” Point across the extended desktop, move apps between screens or adjust volume. Stop with Ctrl+Alt+F10. |
 | **Air Whiteboard** | “Open the whiteboard.” Draw over a live camera mirror, switch to paper or a dark grid, and practise tracing shapes. |
 | **Dashboard widgets** | “Build me a daily habit tracker for gym, reading and coding.” Try “Check habit two” and “Show my habits.” |
+| **[Overnight projects](#overnight-project-work)** | Say “Work on JARVIS while I sleep”, then ask for the morning report. |
 | **[Mission Control](#mission-control)** | Run a preflight check, set a work timer and review the results. |
 | **[Dual monitors](#dual-monitor-awareness)** | Say “Watch both screens”, then “Which monitor shows Save?” Say “Stop watching” to finish. |
 | **[Stage](#stage-and-orbit)** | Press F10 to open a presentation and F9 to move it to the next display. |

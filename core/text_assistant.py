@@ -190,6 +190,14 @@ def direct_phrase(text):
     phrase = re.sub(r"^(?:(?:hey )?jarvis|(?:يا )?جار[فڤ]يس)[، ,]+", "", text.strip().casefold()).rstrip(" .!?؟")
     from core.model_controls import phrase as model_control
     from core.mission import phrase as mission_command
+    from core.night_mission import phrase as night_command
+    if night := night_command(phrase):
+        if night.startswith("/mission codex "):
+            # Preserve case in filenames and exact feature requests.
+            original = re.search(r"codex (?:overnight )?mission (?:on|for) (.+?)[,:] +(.+)", text.strip(), re.I)
+            if original:
+                night = "/mission codex " + original[1] + " | " + original[2]
+        return night
     if control := mission_command(phrase) or model_control(phrase):
         return control
     from core.display_context import command as display_command
@@ -334,7 +342,7 @@ def direct_phrase(text):
     if lower in {"اقرأ ملاحظات المكالمات", "اقرا ملاحظات المكالمات", "ورجيني رسائل المكالمات"}:
         return "/calls"
     if lower in {"show my jobs", "show overnight jobs", "list my jobs", "show project jobs", "show my reminders",
-                 "show my tasks", "what tasks do you have", "what did you do last night", "what did you do while i was sleeping"}:
+                 "show my tasks", "what tasks do you have"}:
         return "/jobs"
     if lower in {"show project updates", "show my project updates", "what's new in my projects", "what is new in my projects",
                  "show project news", "brief me on my projects"}:
@@ -551,9 +559,18 @@ class TextAssistant:
             from core.forma import command as forma_command
             return forma_command(value)
         if command == "/mission":
-            action, _, length = value.lower().partition(" ")
+            action, _, length = value.partition(" ")
+            action, length = action.lower(), length.strip()
             data = {"action": action or "status"}
-            if length:
+            if action in {"night", "codex"}:
+                project, _, goal = length.partition("|")
+                data.update(project=project.strip(), goal=goal.strip())
+            elif action in {"morning", "open", "cancel"}:
+                if length and (not length.isdecimal() or len(length) > 12):
+                    return "Use a mission number from /jobs."
+                if length:
+                    data["id"] = int(length)
+            elif length:
                 if not length.isdecimal() or len(length) > 4 or action not in {"start", "check"}:
                     return "Try /mission check 30 or /mission start 30."
                 data["minutes"] = int(length)
@@ -628,7 +645,8 @@ class TextAssistant:
                     "/study <question>, /look <question>, /watch-screen, /screens [number|changes], /screen-find <label>, /stop-screen, /screen-status, "
                     "/voice [name], /repeat-voice, /style [jarvis|natural|warm|concise], /accent [druze|off], "
                     "/hearing [status|fast|accurate|auto|english|arabic|add <term>|remove <term>], "
-                    "/mission <check|start|status|mark|end|debrief> [minutes], /view <mode> [part], "
+                    "/mission night <project>, /mission codex <project> | <goal>, /mission morning, "
+                    "/mission open <id>, /mission cancel <id>, /mission <check|start|status|mark|end|debrief> [minutes], /view <mode> [part], "
                     "/3d <subject|preset|undo|redo|clear>, /3d-real <subject>, /3d-photo, /3d-sketch <subject>, "
                     "/3d-detail <subject>, /3d-photo-detail, "
                     "/scene <JSON>, /holo, /holoscreen [open|forma|forma water|research <topic>|videos <topic>|play-video <topic>|earth|workshop|whiteboard|explain|close], /strings, /desk, /freeze, "

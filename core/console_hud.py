@@ -487,6 +487,32 @@ class MonitorStrip(QWidget):
             p.drawText(QRectF(width - 52, 47, 40, 20),
                        Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, recent)
 
+def night_cards(title, text):
+    """Render only escaped local job summaries. Never embed file or web links."""
+    from html import escape
+
+    sections = []
+    for card in text.split("\n\n"):
+        heading, *lines = card.splitlines()
+        if title == "NIGHT MISSION SAVED":
+            heading, _, body = card.partition(". ")
+            lines = [body, "QUEUE   /   /jobs       REPORT   /   /mission morning"]
+        label, _, state = heading.partition("   /   ")
+        status = state or "SCHEDULED"
+        color = CYAN if status == "COMPLETED" else AMBER
+        body = []
+        for i,line in enumerate(lines):
+            tone = ICE if i == 0 else CYAN if line.startswith("/") else MIST
+            body.append(f'<span style="color:{tone}">{escape(line)}</span>')
+        sections.append(
+            '<table width="100%" cellpadding="7" cellspacing="0" bgcolor="#071d2c">'
+            f'<tr><td><b style="color:{CYAN}">{escape(label)}</b></td>'
+            f'<td align="right"><b style="color:{color}">{escape(status)}</b></td></tr>'
+            '<tr><td colspan="2" bgcolor="#061421">' + "<br>".join(body) + '</td></tr></table>'
+        )
+    return '<div style="font-family:Consolas;font-size:13px">' + "<br>".join(sections) + "</div>"
+
+
 class MissionStrip(QWidget):
     """A live countdown independent of the model, monitor strip and microphone."""
 

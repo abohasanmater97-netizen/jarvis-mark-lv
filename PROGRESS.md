@@ -180,3 +180,11 @@ Added a read-only laptop preflight, one timed work session, an accessible HUD co
 Added 21 view commands to the existing show_3d tool. Desktop and Holo models now support named-part inspection, isolation, rotation and tracing direct neighbours without adding geometry. Ambiguous names produce a choice. The trace view reflects stored links and cannot validate a physical circuit. Published examples use synthetic telemetry and the built-in PCB.
 
 Verification covered 249 passing tests including optional Deck and Holo Forma checks. A hidden Qt dashboard exercised the worker-to-UI path with synthetic readings. A separate read-only laptop preflight returned real system measurements. The active microphone, spoken delivery, and Gemini Live routing still need a listening test after launch. Try “Run a preflight check”, “Start a 3 minute mission”, “Mark a checkpoint”, “End mission”. Then try /3d pcb and “Trace connections from the microcontroller”.
+
+## Checkpoint 22 • Overnight project jobs
+
+Added durable night missions through the existing SQLite project queue, including duplicate detection, deadlines, Windows idle sleep prevention, cancellation and restart handling. Local maintenance writes a private symbol map, open items, a report and any isolated Ruff fixes. An explicitly selected Codex mission can request exact edits to a few matching clean committed source files. Drafts and patches stay under the Windows user profile, outside the working project. No automatic application, execution of generated code or publication of those drafts.
+
+## Checkpoint 23 • Morning report and gallery
+
+The morning dispatcher checks for recent input on an unlocked desktop, avoids calls and active conversations, and saves delivery state independently of job notifications. The dashboard and README include a queued mission and completed report using the same disposable project and simulated times. 258 tests passed including optional Deck and Holo coverage. All nine dedicated night tests passed again after refining the result summaries. Verified 85 local documentation references and 24 distinct images. Real local maintenance exercised the full queue, private draft, Python syntax and patch applicability checks. Codex replies, the morning clock, input state and voice output were simulated. No user project was submitted to Codex for testing.

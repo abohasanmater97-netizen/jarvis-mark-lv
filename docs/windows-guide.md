@@ -19,6 +19,28 @@ For a fresh Python 3.13 setup, run `py -3.13 -m pip install -r requirements.txt 
 | `/say يا هلا، كيف حالك؟` | Plays a local Arabic voice sample. |
 | `/brief` and `/calls` | Read your configured briefing sources and saved phone messages. |
 
+### Overnight project work
+
+| Request | Action |
+|---|---|
+| `/projects` | List tracked projects. A full project directory also works. |
+| `/mission night JARVIS` | Queue local maintenance now. Say “Work on JARVIS while I sleep” or “اشتغل على جارفيس وأنا نايم”. |
+| `/mission codex MyApp \| Add validation to parseTime in utils.ts` | Explicitly ask Codex to draft a specific change. Use a literal vertical bar between the project and the goal. |
+| `/mission status` or `/jobs` | See progress. The active countdown takes precedence for mission status. |
+| `/mission cancel 12` | Stop the specified night mission. Use the number returned when queuing. |
+| `/mission morning` or `/mission morning 12` | Read the latest eight night jobs or one result. Try “I’m awake” or “شو عملت وأنا نايم”. |
+| `/job 12` and `/mission open 12` | Read the saved report and open the Windows review folder for a completed job. |
+
+**How it runs.** The project queue starts work when a worker is available. Each job has a 12-hour deadline by default. Ask for one project at a time. A repeated active request for the same project and goal returns the existing job number. Leave JARVIS running and the laptop plugged in. The Windows worker requests that the system stay awake during queued or active jobs. Locking Windows is fine. Shutdown, manually putting the computer to sleep or closing the lid with a sleep policy can suspend work. After a restart, queued jobs persist and interrupted work can require an owner decision through `/jobs`.
+
+**Morning delivery.** Starting at the next 06:00 local time after the scheduled start, JARVIS checks every 20 seconds until 18:00 for an unlocked Windows session with keyboard or mouse activity in the last 90 seconds. It does not capture what you typed. It waits during calls or conversations. The report appears once on the HUD, with speech when awake, unmuted and in normal mode. The delivery check looks back seven days. Ask for the report manually at any time. It uses Windows activity as a signal and does not detect sleep.
+
+**Local work.** JARVIS maps up to 400 eligible source files in 500 folders, around eight million characters, skipping files over 200 KB, common private folders and links. It records top-level symbols and TODOs in `PROJECT_MAP.txt`. Ruff runs with isolated settings and a limited set of safe Python fixes on copies. It checks the revised code again. Unsupported languages can still contribute to the project map.
+
+**Codex work.** This separate mode needs Git and an authenticated Codex CLI. The goal and up to four matching source files, each up to 14,000 characters, go to Codex. JARVIS checks each file against the committed Git version, skips common sensitive patterns, and requests exact edits with a single retry for invalid output. Filters can miss secrets. Use this mode only for code you have permission to share. Account usage limits apply. The writer can revise existing files. It cannot install dependencies, run project commands or deploy the project through this workflow.
+
+**Review.** Open `%LOCALAPPDATA%\MARK LV\missions\<job number>`. Read `REPORT.txt` and `PROJECT_MAP.txt`. When changes are available, compare the files under `draft` with your originals and review `changes.patch`. The worker checks Python syntax, uses Node when available for JavaScript syntax, and uses Git when installed to check patch applicability against the snapshot. It does not execute generated code, run project tests, change your working files, make commits or publish drafts. A completed job means the review package is ready. Keep these files private.
+
 ### Mission Control
 
 | Say | Type | What happens |
@@ -32,7 +54,7 @@ For a fresh Python 3.13 setup, run `py -3.13 -m pip install -r requirements.txt 
 
 Arabic examples include **“بلش مهمة لمدة ٢٥ دقيقة”**, **“حالة المهمة”**, **“سجل نقطة”** and **“انهي المهمة”**. Direct local status text is in English.
 
-A mission tracks time while JARVIS is open. It does not keep Windows awake, execute a project, close applications or start screen observation. Use a scheduled job for unattended work. A second start request leaves the current timer intact.
+A countdown mission tracks time while JARVIS is open. It does not keep Windows awake, execute a project, close applications or start screen observation. Use a scheduled job for unattended work. A second start request leaves the current timer intact.
 
 Battery estimates come from the operating system and can change with workload. While unplugged, JARVIS flags low battery or an estimated margin under five minutes. It also checks low disk space and high memory use. The monitor samples about every five seconds and announces each warning at most once per session. Sessions of at least three minutes can give a one-minute reminder. Muting, calls, a locked screen or ongoing speech can suppress spoken notices. The HUD still shows progress.
 
