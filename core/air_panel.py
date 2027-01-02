@@ -153,12 +153,14 @@ class AirPanel(QWidget):
         self.slider.setRange(20, 66)
         self.slider.setToolTip("Slide right for easier clicks, left for fewer accidental taps")
         row.addWidget(self.slider, 1)
-        self.slider.valueChanged.connect(self._threshold)
         try:
             saved = int(self.settings.value(self.key, 40))
         except (ValueError, TypeError):
             saved = 40
         self.slider.setValue(saved if 20 <= saved <= 66 else 40)
+        # Setting the minimum (20) may not emit valueChanged on a new slider.
+        self._threshold(self.slider.value())
+        self.slider.valueChanged.connect(self._threshold)
         self.slider.valueChanged.connect(self._save_manual)
         self.slider.sliderReleased.connect(self.save)
         buttons = QHBoxLayout()

@@ -12,6 +12,10 @@ from core.air_pinch import Pinch
 from core.viewport import GestureTracker, HandInput, _open_palm
 
 
+# Sampling jitter is independent from the maximum age of an actionable frame.
+GESTURE_GAP = 0.42
+
+
 @dataclass(frozen=True)
 class HoloFrame:
     hand: HandInput
@@ -101,7 +105,7 @@ class HoloTracker:
 
     def sample(self, hands, threshold, aspect, pixels, tracking, now=None, preview=None):
         now = time.monotonic() if now is None else now
-        if now - self.last_sample > 0.24:
+        if now - self.last_sample > GESTURE_GAP:
             self.sensor.air_pinch = self.pair = None
             self.sensor._palm_swipe([], (), now)
         self.last_sample = now

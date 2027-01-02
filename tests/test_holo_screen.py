@@ -518,6 +518,36 @@ class HoloTests(unittest.TestCase):
         self.assertIsNone(w.frame)
         self.assertFalse(w.landmarks)
 
+    def test_slow_drag_and_brief_preview_stall(self):
+        w = self.w
+        self.sample()
+        self.sample(pinches=((.5, .5),), delay=.30)
+        grab = w.drag
+        self.assertIsNotNone(grab)
+        self.sample(pinches=((.52, .5),), delay=.30)
+        self.assertIs(w.drag, grab)
+        image = QImage(32, 24, QImage.Format.Format_RGB888)
+        w.frame = image
+        with patch("core.holo_screen.time.monotonic", return_value=self.t + .40):
+            w.motion(HoloFrame(HandInput(captured_at=self.t, pointer=(.5, .5))))
+        self.assertIsNone(w.drag)
+        self.assertFalse(w.armed)
+        self.assertIs(w.frame, image)
+        self.assertFalse(w.landmarks)
+        with patch("core.holo_screen.time.monotonic", return_value=self.t + .8):
+            w.tick()
+        self.assertIsNone(w.frame)
+
+    def test_mouse_drag_survives_camera_stall(self):
+        self.sample()
+        self.w.mouse = True
+        self.w.from_hand = False
+        self.w.begin(P(750, 430))
+        with patch("core.holo_screen.time.monotonic", return_value=self.t + .6):
+            self.w.tick()
+        self.assertTrue(self.w.mouse)
+        self.assertIsNotNone(self.w.drag)
+
     def test_aim_before_bending_and_tracking_loss(self):
         w = self.w
         button = next(r for r, k in w.targets if k == "explode")

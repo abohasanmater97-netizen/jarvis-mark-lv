@@ -120,6 +120,39 @@ class Clicks(unittest.TestCase):
         hands = [hand(gap, **kw)] if gap is not None else []
         self.panel._move(self.tracker.air_input(hands, self.panel.worker.air_threshold, 4 / 3, self.now + t))
 
+    def test_minimum_saved_sensitivity_initialises_detector(self):
+        self.settings.setValue("camera-0/sensitivity", 20)
+        other = GesturePointer(screens()[0], 0, all_displays=True)
+        self.addCleanup(other.close)
+        self.assertEqual(other.worker.air_threshold, .20)
+
+    def test_delayed_release_cannot_click(self):
+        self.step(0, .9)
+        self.step(.10, .2)
+        with patch("core.hud_tools.time.monotonic", return_value=self.now + .60):
+            self.step(.18, .9)
+        self.assertIsNone(self.panel.press.start)
+        self.assertFalse(self.output)
+
+    def test_camera_queue_preserves_tap_across_repeated_poses(self):
+        for pairs in (((0, .9),), ((.04, .9), (.08, .2)), ((.12, .2), (.16, .9))):
+            for t, gap in pairs:
+                event = self.tracker.air_input([hand(gap)], .40, 4 / 3, self.now + t)
+                self.panel.worker._post(event, None)
+            self.app.processEvents()
+        self.assertEqual(self.output, [True, False])
+
+    def test_camera_queue_cancels_click_across_missing_hand(self):
+        self.step(0, .9)
+        self.step(.10, .2)
+        self.assertIsNotNone(self.panel.press.start)
+        for i, hands in enumerate(([], [hand(.9)])):
+            event = self.tracker.air_input(hands, .40, 4 / 3, self.now + .15 + i * .04)
+            self.panel.worker._post(event, None)
+        self.app.processEvents()
+        self.assertIsNone(self.panel.press.start)
+        self.assertEqual(self.output, [])
+
     def test_fast_and_slow_click_and_bend(self):
         self.step(0, 0.9)
         anchor = self.moves[-1]

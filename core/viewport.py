@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import sys
 import threading
 import time
 from dataclasses import dataclass, replace
@@ -34,6 +35,7 @@ class HandInput:
     captured_at: float = 0.
     ink_tip: tuple[float, float] | None = None
     camera_aspect: float = 4 / 3
+    interrupted: bool = False
 
 
 def _open_palm(marks):
@@ -232,7 +234,24 @@ class GestureTracker:
         return HandInput(pointer=pointer, swipe=swipe, volume_y=volume)
 
 
+def _open_camera(cv2, index, stop):
+    # Avoid long Media Foundation startup on Windows. Explicit secondary camera
+    # indices use the existing backend because device ordering can differ.
+    if sys.platform == "win32" and index == 0 and hasattr(cv2, "CAP_DSHOW"):
+        candidate = None
+        try:
+            candidate = cv2.VideoCapture(index, cv2.CAP_DSHOW)
+            if candidate.isOpened() and not stop.is_set() and candidate.grab():
+                return candidate
+        except cv2.error:
+            pass
+        if candidate is not None:
+            candidate.release()
+    return None if stop.is_set() else cv2.VideoCapture(index)
+
+
 class GestureCamera(QThread):
+    _ready = pyqtSignal()
     movement = pyqtSignal(object)
     status = pyqtSignal(str)
     preview = pyqtSignal(QImage)
@@ -248,10 +267,47 @@ class GestureCamera(QThread):
         self.air_threshold = None
         self.holo_screen = False
         self.head_tracking = False
+        self._lock = threading.Lock()
+        self._pending = None
+        self._delivered_state = None
+        self._ready.connect(self._deliver, Qt.ConnectionType.QueuedConnection)
         self._raw = None
 
     def frame(self):
         return self._raw
+
+    def _state(self, movement):
+        hand = movement.hand if self.holo_screen else movement
+        return hand.pointer is not None, len(hand.pinches)
+
+    def _post(self, movement, preview):
+        # A busy GUI must never replay a queue of old pointers and camera images.
+        with self._lock:
+            pending = self._pending
+            if pending is not None:
+                old = pending[0].hand if self.holo_screen else pending[0]
+                hand = movement.hand if self.holo_screen else movement
+                # A skipped loss or pinch transition invalidates any pending click.
+                # Coalescing repeated positions within one gesture is safe.
+                if old.interrupted or self._state(pending[0]) not in (
+                    self._delivered_state, self._state(movement)
+                ):
+                    hand = replace(hand, interrupted=True)
+                    movement = replace(movement, hand=hand) if self.holo_screen else hand
+            self._pending = movement, preview
+        if pending is None:
+            self._ready.emit()
+
+    def _deliver(self):
+        with self._lock:
+            movement, preview = self._pending
+            self._delivered_state = self._state(movement)
+            self._pending = None
+        if self.stop_event.is_set():
+            return
+        if preview is not None and self.preview_enabled:
+            self.preview.emit(preview)
+        self.movement.emit(movement)
 
     def run(self):
         cap = None
@@ -266,7 +322,9 @@ class GestureCamera(QThread):
             )
             if self.stop_event.is_set():
                 return
-            cap = cv2.VideoCapture(self.camera_index)
+            cap = _open_camera(cv2, self.camera_index, self.stop_event)
+            if cap is None or self.stop_event.is_set():
+                return
             if not cap.isOpened():
                 self.status.emit("Camera unavailable. Check camera access and close other camera apps.")
                 return
@@ -277,7 +335,8 @@ class GestureCamera(QThread):
                     from core.holo_input import HoloTracker
                     tracker = HoloTracker()
                 last = None
-                misses = 0
+                misses = fast_frames = 0
+                tracking_width = 384
                 while not self.stop_event.wait(.005 if self.air_threshold is not None else .035):
                     ok, frame = cap.read()
                     if not ok:
@@ -300,19 +359,27 @@ class GestureCamera(QThread):
                                          QImage.Format.Format_BGR888).copy()
                     if self.air_threshold is not None:
                         # Preserve fingertip geometry on widescreen webcams.
-                        width = min(640, frame.shape[1])
-                        frame = cv2.resize(frame, (width, max(1, round(width/aspect))))
+                        if frame.shape[1] > tracking_width:
+                            frame = cv2.resize(frame, (tracking_width, max(1, round(tracking_width / aspect))))
                     else:
                         frame = cv2.resize(frame, (480, 360))
                         self._raw = frame
                     pixels = cv2.cvtColor(cv2.flip(frame, 1), cv2.COLOR_BGR2RGB)
                     image = mp.Image(image_format=mp.ImageFormat.SRGB, data=pixels)
-                    result = detector.detect_for_video(image, time.monotonic_ns() // 1_000_000)
+                    result = detector.detect_for_video(image, int(captured_at * 1000))
+                    if self.air_threshold is not None:
+                        # Restore fine detail when inference can sustain it.
+                        delay = time.monotonic() - captured_at
+                        fast_frames = fast_frames + 1 if delay < .045 else 0
+                        if delay > .09:
+                            tracking_width = 384
+                        elif fast_frames >= 12:
+                            tracking_width = 640
                     if self.holo_screen:
                         movement = tracker.sample(result.hand_landmarks, self.air_threshold, aspect,
                                                   pixels, self.head_tracking, captured_at, preview)
                     elif self.air_threshold is not None:
-                        movement = tracker.air_input(result.hand_landmarks, self.air_threshold, aspect)
+                        movement = tracker.air_input(result.hand_landmarks, self.air_threshold, aspect, captured_at)
                     else:
                         movement = tracker.update(result.hand_landmarks)
                     if self.preview_enabled and not self.holo_screen:
@@ -320,12 +387,17 @@ class GestureCamera(QThread):
                             for point in hand:
                                 cv2.circle(pixels, (round(point.x * pixels.shape[1]), round(point.y * pixels.shape[0])),
                                            3, (112, 255, 203), -1)
-                        self.preview.emit(QImage(pixels.data, pixels.shape[1], pixels.shape[0], pixels.strides[0],
-                                                QImage.Format.Format_RGB888).copy())
-                    if (self.holo_screen or self.continuous or movement != last or movement.rotate != (0, 0)
-                            or movement.pan != (0, 0) or movement.zoom != 1):
-                        self.movement.emit(movement)
-                    last = movement
+                        preview = QImage(pixels.data, pixels.shape[1], pixels.shape[0], pixels.strides[0],
+                                         QImage.Format.Format_RGB888).copy()
+                    if self.air_threshold is not None:
+                        self._post(movement, None if self.holo_screen else preview)
+                    else:
+                        if preview is not None:
+                            self.preview.emit(preview)
+                        if (self.continuous or movement != last or movement.rotate != (0, 0)
+                                or movement.pan != (0, 0) or movement.zoom != 1):
+                            self.movement.emit(movement)
+                        last = movement
         except Exception as exc:
             self.status.emit(f"Hand tracking unavailable ({type(exc).__name__}).")
         finally:

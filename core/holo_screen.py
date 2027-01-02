@@ -16,7 +16,7 @@ from core.air_board import AirBoard, Ink
 from core.globe import GlobeCanvas, geography, place_key
 from core.holo_board import ResearchBoard
 from core.holo_commands import ALIASES, DECKS, FORMA_PAGES, MODES
-from core.holo_input import pair_change
+from core.holo_input import GESTURE_GAP, pair_change
 from core.holo_view import BOARD, FORMA, STAGE, H, HoloView, W, background, font
 from core.scene import SceneCanvas
 from core.scene_data import PRESETS, preset
@@ -104,6 +104,8 @@ class HoloWindow(HoloView, QWidget):
         self.scan_status = ""
         self.detections = []
         self.last_frame = 0
+        self.preview_until = 0.0
+        self.last_preview_update = 0.0
         self.shift = P()
         self.started = self.last_tick = time.monotonic()
         self.until = 0.0
@@ -263,7 +265,7 @@ class HoloWindow(HoloView, QWidget):
             return
         owner = self.parentWidget()
         if owner and not owner._gesture_camera_ready(self):
-            if attempt < 15:
+            if attempt < 50:
                 QTimer.singleShot(120, lambda: self.start_when_ready(attempt + 1))
             else:
                 self.notice("Another tool has the camera. Stop its hand controls and select Camera here.")
@@ -305,6 +307,7 @@ class HoloWindow(HoloView, QWidget):
             self.notice(msg + " Mouse controls are available.")
 
     def clear_preview(self):
+        self.preview_until = 0.0
         self.frame = self.board.frame = None
         self.landmarks = ()
 
@@ -344,11 +347,9 @@ class HoloWindow(HoloView, QWidget):
         dt = min(0.12, now - self.last_tick)
         self.last_tick = now
         if self.last_frame and now - self.last_frame > 0.45:
-            self.cancel()
-            self.last_frame = 0.0
+            self.tracking_lost()
+        if self.preview_until and now >= self.preview_until:
             self.clear_preview()
-            if self.live:
-                self.status = "TRACKING LOST"
         if self.isMinimized():
             return
         if self.companion and self.companion.isVisible():
@@ -360,7 +361,10 @@ class HoloWindow(HoloView, QWidget):
         if abs(self.model.exploded - self.explode_to) > 0.001:
             self.model.exploded += bound(self.explode_to - self.model.exploded, -dt * 2, dt * 2)
             self.dirty = True
-        self.update()
+        # A slow camera leaves the same full-screen image on multiple timer ticks.
+        # Render new packets immediately and skip redundant idle repaints.
+        if self.dirty or self.mouse or not self.live or now - self.last_preview_update >= 0.10:
+            self.update()
 
     def async_job(self, key, fn):
         if key in self.busy:
@@ -933,25 +937,40 @@ class HoloWindow(HoloView, QWidget):
                 self.command(key)
         self.update()
 
+    def tracking_lost(self):
+        if not self.mouse and (self.last_frame or self.armed or self.drag or self.pair):
+            self.cancel()
+        self.landmarks = ()
+        self.last_frame = 0.0
+        if self.live:
+            self.status = "TRACKING LOST"
+
     def motion(self, packet):
         from core.desktop_screen import desktop_unlocked
 
         hand = packet.hand
-        now = hand.captured_at or time.monotonic()
-        if (
-            not self.live
-            or self.closing
-            or self.isMinimized()
-            or time.monotonic() - now > 0.32
-            or not desktop_unlocked()
-        ):
+        received = time.monotonic()
+        now = hand.captured_at or received
+        if not self.live or self.closing or self.isMinimized() or not desktop_unlocked():
             self.cancel()
             self.clear_preview()
             return
-        if self.drag and self.from_hand and now - self.last_frame > 0.24:
+        age = received - now
+        if age > 0.32:
+            # Cancel input immediately. Let the last good image bridge a short stall.
+            self.tracking_lost()
+            if age >= 0.75 or received >= self.preview_until:
+                self.clear_preview()
+            return
+        if not self.mouse and (hand.interrupted or (
+            (self.drag or self.pair) and now - self.last_frame > GESTURE_GAP
+        )):
             self.cancel()
         self.last_frame = now
+        self.last_preview_update = received
+        self.update()
         if not self.paused:
+            self.preview_until = now + 0.75
             self.frame = packet.preview
             self.landmarks = packet.landmarks
             if self.mode == "Whiteboard":

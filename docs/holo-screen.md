@@ -2,6 +2,14 @@
 
 Say **“Jarvis, open Holo Screen”** or **“جارفيس، افتح شاشة الهولو”**. You can type `/holoscreen` or `/holoscreen display 2`. JARVIS opens a separate 3D window and starts the webcam for hand tracking. If the camera is unavailable, use the mouse. Esc dismisses an overlay or closes the workspace.
 
+## Check hand control
+
+Holo and Air Mouse take turns using one camera. Holo moves a ring inside the workspace. **Computer → Start Air Mouse** closes Holo and transfers control to the Windows desktop. **Ctrl+Alt+F10** stops Air Mouse.
+
+- Wait for **TRACKING**, then pinch and release. If you see **OPEN FINGERS**, separate your thumb and index finger first. After a tracking interruption, open them again before a new pinch.
+- **TRACKING LOST** means input has paused. The last good background may remain briefly while the camera catches up. A delayed release cannot click a Holo button.
+- Say **“Calibrate air mouse”** or type `/air calibrate` if pinching is unreliable. Follow the three poses, then practise on the map with Windows input paused. Reopen Holo to use the saved sensitivity for that camera.
+
 ## First minute
 
 1. Hold one hand in view, with thumb and index finger apart. Point at **Simulate** and pinch once. Watch the piston and crank move together.

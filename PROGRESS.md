@@ -192,3 +192,9 @@ The morning dispatcher checks for recent input on an unlocked desktop, avoids ca
 ## Checkpoint 24 • Double-clap wake
 
 The sleeping desktop accepts local clap status, enable and disable commands without waking the voice session. The local microphone still checks for wake triggers in push-to-talk mode while asleep. Mute and sleep clear any partial pair. A queued clap callback checks mute and call status before acting. Eight targeted tests passed using synthetic microphone input. Physical clap sensitivity still needs a laptop listening check.
+
+## Checkpoint 25 • Holo and Air Mouse stability
+
+The Windows default webcam now tries DirectShow first and falls back to the original backend if it cannot grab a frame. Tracking adapts its resolution independently of the mirror. Holo and Air Mouse keep only the newest pending sample, cancel incomplete taps across tracking loss and measure input age from capture. Holo keeps its last valid mirror for up to 750 ms while rejecting input older than 320 ms. The lowest Air Mouse sensitivity now loads correctly.
+
+The local camera worker delivered 53 preview frames at 10.3 fps with 89 ms median delay in a short timing check. The baseline camera benchmark ran at 4.6 fps under heavy CPU load. Results vary with system load. No camera images were saved. The 102-test regression run included the embedded Forma hand editor. Two additional delay tests passed in the 21-test camera and click rerun after fixing the simulated detector context manager. Check a physical pinch on Simulate and a drag in Air Mouse Practice using the [hand control guide](docs/holo-screen.md#check-hand-control).

@@ -248,9 +248,10 @@ class GesturePointer(QWidget):
         if event.captured_at and now - event.captured_at > .35:
             self._cancel_input()
             return
-        if now - self.last_frame > .5:
+        captured = event.captured_at or now
+        if event.interrupted or captured - self.last_frame > .45:
             self._cancel_input()
-        self.last_frame = now
+        self.last_frame = captured
         if self.board is not None:
             self.worker.preview_enabled = self.board.view == "Mirror" and not self.board.isMinimized()
             self.board.hand(event)
